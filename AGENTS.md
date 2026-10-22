@@ -41,6 +41,7 @@ Inside `packages/react-native-app-auth` (or from the root with `yarn workspace r
 ```sh
 yarn typecheck                                   # tsc --noEmit over src/, specs included
 yarn test:types                                  # builds lib/, then compiles type-tests/ against it as an app would
+yarn check:pack                                  # npm pack file list against test-fixtures/package-files.json
 yarn build:lib                                   # lib/ only (bob build)
 yarn build:plugin                                # plugin/build only; watches when run in a terminal
 yarn test --watchman=false                       # if Watchman is unavailable
@@ -80,7 +81,7 @@ Metro's default port may already be in use on your machine. Pass `--port <port>`
 
 ## Verifying a change
 
-1. Static: `yarn lint`, `yarn typecheck`, `yarn test:types` and `yarn build` in the package, `npm pack --dry-run` (check the file list), `git diff --check`.
+1. Static: `yarn lint`, `yarn typecheck`, `yarn test:types`, `yarn build` and `yarn check:pack` in the package, `git diff --check`. If the published files change on purpose, run `yarn check:pack --update` and review the snapshot diff.
 2. Unit: `yarn test`.
 3. Native: any change under `android/`, `ios/` or `plugin/` needs a native build. Build the bare demo for both platforms. For plugin changes, also run the Expo prebuild twice (the output must be identical) and build both platforms. Run `test:ios-presenter` and `test:android-recovery` when you touch presentation or recovery code.
 
