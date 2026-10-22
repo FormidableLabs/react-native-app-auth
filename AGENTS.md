@@ -12,7 +12,7 @@ Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (
 
 - `packages/react-native-app-auth/`: the published package.
   - `src/`: the JS API in TypeScript. `index.ts` is the public entry point, `types.ts` the public types, `requests.ts` the request objects sent to the native module.
-  - `lib/`: build output of `react-native-builder-bob` (ES modules and type declarations). Git-ignored; `prepare` builds it on install.
+  - `lib/`: build output of `react-native-builder-bob` (ES modules and type declarations). Git-ignored; `yarn build` builds it, and `prepare` rebuilds it before `npm pack` and `npm publish`. A root `yarn install` does not.
   - `test-fixtures/`: JSON fixtures shared by the JS and native tests.
   - `android/`: Android native module.
   - `ios/`: iOS native module.
@@ -52,7 +52,7 @@ yarn test:android-recovery <emulator-serial>     # builds the demo, runs the And
 
 Neither native script needs Metro or provider credentials. `test:android-recovery` builds the demo for the emulator's ABI and bakes the dev server port from `RCT_METRO_PORT` into the debug build.
 
-Typecheck the examples with `./node_modules/.bin/tsc --noEmit` inside `examples/demo` or `examples/expo-cng`.
+Typecheck the examples with `./node_modules/.bin/tsc --noEmit` inside `examples/demo` or `examples/expo-cng`, after `yarn build`: they compile against the declarations in `lib/`.
 
 Bare demo (`examples/demo`):
 
