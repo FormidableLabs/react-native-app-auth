@@ -13,6 +13,7 @@ Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (
 - `packages/react-native-app-auth/`: the published package.
   - `src/`: the JS API in TypeScript. `index.ts` is the public entry point, `types.ts` the public types, `requests.ts` the request objects sent to the native module.
   - `lib/`: build output of `react-native-builder-bob` (ES modules and type declarations). Git-ignored; `prepare` builds it on install.
+  - `test-fixtures/`: JSON fixtures shared by the JS and native tests.
   - `android/`: Android native module.
   - `ios/`: iOS native module.
   - `plugin/src/`: Expo config plugin (TypeScript, compiled to the git-ignored `plugin/build/`).
@@ -97,6 +98,7 @@ Read the tests before changing behaviour. Paths are relative to `packages/react-
 
 - JS API, argument validation and per-platform native arguments: `src/__tests__/index.spec.ts`
 - Revoke: `src/__tests__/revoke.spec.ts`. Native error mapping: `src/__tests__/native-auth-errors.spec.ts`. Android process-death recovery API: `src/__tests__/resume-pending-authorize.spec.ts`. Prefetch result: `src/__tests__/prefetch-configuration.spec.ts`.
+- Result keys, absent values and error codes per platform: `test-fixtures/result-shapes.json`. Event sequences for the authorize and logout flows: `test-fixtures/flow-sequences.json`. Both are for the native tests.
 - Expo plugin transforms: `plugin/src/__tests__/` and `plugin.fixture-coverage.spec.ts`
 - iOS presenter selection: `native-tests/ios-presentation.m`
 - Android recovery: `examples/demo/android/app/src/androidTest/java/com/example/RNAppAuthRecoveryInstrumentation.java`
