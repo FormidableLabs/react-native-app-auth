@@ -19,14 +19,24 @@ const forbidden = [
   /\.tsbuildinfo$/,
 ];
 
-const output = execFileSync('npm', ['pack', '--dry-run', '--json'], {
+const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--loglevel=silent'], {
   cwd: root,
   encoding: 'utf8',
   stdio: ['ignore', 'pipe', 'inherit'],
 });
-// The prepare script's log comes first; the JSON report is the rest.
-const [report] = JSON.parse(output.slice(output.search(/^\[/m)));
-const files = report.files.map(file => file.path).sort();
+
+// npm prints the prepare script's own output (bob's log) before the JSON report, whatever the
+// log level, so read the report from the last line that opens a top-level array, and check its
+// shape before trusting it.
+const readReport = text => {
+  const start = text.lastIndexOf('\n[') + 1;
+  const parsed = JSON.parse(text.slice(start));
+  if (!Array.isArray(parsed) || parsed.length !== 1 || !Array.isArray(parsed[0]?.files)) {
+    throw new Error('Unexpected npm pack --json output');
+  }
+  return parsed[0];
+};
+const files = readReport(output).files.map(file => file.path).sort();
 
 if (process.argv.includes('--update')) {
   const snapshot = {

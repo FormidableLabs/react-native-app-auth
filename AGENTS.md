@@ -77,7 +77,7 @@ cd android && ./gradlew :app:assembleDebug
 
 The `portal:` link points at `packages/react-native-app-auth`, so the Expo app sees library edits without reinstalling, and its lockfile entry does not change with library content. Run `yarn build` at the root first: prebuild needs `plugin/build/` and the types need `lib/`. `metro.config.js` adds the library folder to Metro's watch list and resolves the library's imports from the app's `node_modules`, not the library's own.
 
-The package's `exports` map sends installed apps to the built code: Metro resolves `import` (`lib/module`), Jest resolves `require` (`lib/commonjs`). Its first key, `source`, points at `src/index.ts`; both example apps add `source` to Metro's `unstable_conditionNames` in their `metro.config.js`, so they bundle the TypeScript source and pick up library edits without `yarn build`. Apps that install the package never set it.
+The package's `exports` map sends installed apps to the built code: Metro resolves `import` (`lib/module`), Jest resolves `require` (`lib/commonjs`), and a resolver with neither falls back to `default` (`lib/commonjs`). Its first key, `source`, points at `src/index.ts`; both example apps add `source` to Metro's `unstable_conditionNames` in their `metro.config.js`, so they bundle the TypeScript source and pick up library edits without `yarn build`. Apps that install the package never set it.
 
 Metro's default port may already be in use on your machine. Pass `--port <port>` to `react-native start` / `expo start` and the same port to `run-ios`, `run-android`, `expo run:ios` or `expo run:android`.
 
