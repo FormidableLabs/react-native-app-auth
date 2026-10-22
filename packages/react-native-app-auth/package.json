@@ -2,15 +2,20 @@
   "name": "react-native-app-auth",
   "version": "9.0.0",
   "description": "React Native bridge for AppAuth for supporting any OAuth 2 provider",
-  "main": "./lib/module/index.js",
+  "main": "./lib/commonjs/index.js",
   "module": "./lib/module/index.js",
-  "types": "./lib/typescript/src/index.d.ts",
+  "types": "./lib/typescript/commonjs/src/index.d.ts",
   "exports": {
     ".": {
       "source": "./src/index.ts",
-      "types": "./lib/typescript/src/index.d.ts",
-      "react-native": "./src/index.ts",
-      "default": "./lib/module/index.js"
+      "import": {
+        "types": "./lib/typescript/module/src/index.d.ts",
+        "default": "./lib/module/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/src/index.d.ts",
+        "default": "./lib/commonjs/index.js"
+      }
     },
     "./app.plugin.js": "./app.plugin.js",
     "./package.json": "./package.json"
@@ -21,7 +26,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check:pack": "node scripts/check-pack.mjs",
-    "test:types": "bob build && tsc -p type-tests && tsc -p type-tests/tsconfig.rn.json && tsc -p type-tests/tsconfig.node10.json",
+    "test:types": "bob build && tsc -p type-tests && tsc -p type-tests/tsconfig.rn.json && tsc -p type-tests/tsconfig.node10.json && tsc -p type-tests/tsconfig.node16.json",
     "build": "bob build && expo-module build plugin",
     "build:lib": "bob build",
     "build:plugin": "expo-module build plugin",
@@ -100,6 +105,12 @@
     "source": "src",
     "output": "lib",
     "targets": [
+      [
+        "commonjs",
+        {
+          "esm": true
+        }
+      ],
       [
         "module",
         {

@@ -12,7 +12,7 @@ Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (
 
 - `packages/react-native-app-auth/`: the published package.
   - `src/`: the JS API in TypeScript. `index.ts` is the public entry point, `types.ts` the public types, `requests.ts` the request objects sent to the native module.
-  - `lib/`: build output of `react-native-builder-bob` (ES modules and type declarations). Git-ignored; `yarn build` builds it, and `prepare` rebuilds it before `npm pack` and `npm publish`. A root `yarn install` does not.
+  - `lib/`: build output of `react-native-builder-bob`: CommonJS in `lib/commonjs`, ES modules in `lib/module`, and declarations for each under `lib/typescript`. Git-ignored; `yarn build` builds it, and `prepare` rebuilds it before `npm pack` and `npm publish`. A root `yarn install` does not.
   - `test-fixtures/`: JSON fixtures shared by the JS and native tests.
   - `android/`: Android native module.
   - `ios/`: iOS native module.
@@ -76,6 +76,8 @@ cd android && ./gradlew :app:assembleDebug
 ```
 
 The `portal:` link points at `packages/react-native-app-auth`, so the Expo app sees library edits without reinstalling, and its lockfile entry does not change with library content. Run `yarn build` at the root first: prebuild needs `plugin/build/` and the types need `lib/`. `metro.config.js` adds the library folder to Metro's watch list and resolves the library's imports from the app's `node_modules`, not the library's own.
+
+The package's `exports` map sends installed apps to the built code: Metro resolves `import` (`lib/module`), Jest resolves `require` (`lib/commonjs`). Its first key, `source`, points at `src/index.ts`; both example apps add `source` to Metro's `unstable_conditionNames` in their `metro.config.js`, so they bundle the TypeScript source and pick up library edits without `yarn build`. Apps that install the package never set it.
 
 Metro's default port may already be in use on your machine. Pass `--port <port>` to `react-native start` / `expo start` and the same port to `run-ios`, `run-android`, `expo run:ios` or `expo run:android`.
 

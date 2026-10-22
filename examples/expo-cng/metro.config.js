@@ -15,5 +15,8 @@ config.resolver.blockList = [
   new RegExp(`^${escapeRegExp(path.join(libraryRoot, 'node_modules'))}[\\\\/]`),
 ];
 config.resolver.nodeModulesPaths = [path.join(__dirname, 'node_modules')];
+// Read the library's TypeScript source through its `source` export condition instead of the built
+// lib/, so edits show up without `yarn build`. Apps that install the package don't set it.
+config.resolver.unstable_conditionNames = [...config.resolver.unstable_conditionNames, 'source'];
 
 module.exports = config;
