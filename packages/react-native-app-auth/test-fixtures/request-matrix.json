@@ -1,0 +1,1283 @@
+{
+  "version": 1,
+  "description": "Pins the JS adapter for each public native call: the input arguments, the request object build<Method>Request returns (shape from src/requests.ts), and the positional arguments sent to NativeModules.RNAppAuth on each platform. The positional column was recorded from 9.0.0 (index.js at 0a3b5c8) under a mocked native module, so the adapter must reproduce it exactly; the TurboModule step removes that column. \"__undefined__\" marks an undefined argument, which JSON cannot hold. A positional value of null means that platform makes no native call.",
+  "undefinedMarker": "__undefined__",
+  "cases": [
+    {
+      "id": "prefetchConfiguration/minimal",
+      "method": "prefetchConfiguration",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id",
+          "redirectUrl": "com.example.app:/oauthredirect",
+          "scopes": [
+            "openid",
+            "profile"
+          ]
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "warmAndPrefetchChrome": false
+      },
+      "positional": {
+        "ios": null,
+        "android": [
+          false,
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          [
+            "openid",
+            "profile"
+          ],
+          "__undefined__",
+          false,
+          "__undefined__",
+          15000
+        ]
+      }
+    },
+    {
+      "id": "prefetchConfiguration/everything-set",
+      "method": "prefetchConfiguration",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id",
+          "redirectUrl": "com.example.app:/oauthredirect",
+          "scopes": [
+            "openid",
+            "profile"
+          ],
+          "serviceConfiguration": {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          "clientSecret": "client-secret",
+          "additionalParameters": {
+            "state": "app-state",
+            "nonce": "app-nonce",
+            "prompt": "login"
+          },
+          "clientAuthMethod": "post",
+          "dangerouslyAllowInsecureHttpRequests": true,
+          "customHeaders": {
+            "authorize": {
+              "X-Authorize": "a"
+            },
+            "token": {
+              "X-Token": "t"
+            },
+            "register": {
+              "X-Register": "r"
+            }
+          },
+          "additionalHeaders": {
+            "X-Every-Request": "e"
+          },
+          "connectionTimeoutSeconds": 7,
+          "useNonce": false,
+          "usePKCE": false,
+          "warmAndPrefetchChrome": true,
+          "skipCodeExchange": false,
+          "iosCustomBrowser": "chrome",
+          "iosPrefersEphemeralSession": true,
+          "androidAllowCustomBrowsers": [
+            "chrome",
+            "samsungCustomTab"
+          ],
+          "androidTrustedWebActivity": true,
+          "androidPrefersEphemeralSession": true,
+          "androidUseAuthTab": true
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "serviceConfiguration": {
+          "authorizationEndpoint": "https://issuer.example/authorize",
+          "tokenEndpoint": "https://issuer.example/token",
+          "revocationEndpoint": "https://issuer.example/revoke",
+          "registrationEndpoint": "https://issuer.example/register",
+          "endSessionEndpoint": "https://issuer.example/logout"
+        },
+        "customHeaders": {
+          "authorize": {
+            "X-Authorize": "a"
+          },
+          "token": {
+            "X-Token": "t"
+          },
+          "register": {
+            "X-Register": "r"
+          }
+        },
+        "additionalHeaders": {
+          "X-Every-Request": "e"
+        },
+        "connectionTimeoutSeconds": 7,
+        "dangerouslyAllowInsecureHttpRequests": true,
+        "warmAndPrefetchChrome": true
+      },
+      "positional": {
+        "ios": null,
+        "android": [
+          true,
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          [
+            "openid",
+            "profile"
+          ],
+          {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          true,
+          {
+            "authorize": {
+              "X-Authorize": "a"
+            },
+            "token": {
+              "X-Token": "t"
+            },
+            "register": {
+              "X-Register": "r"
+            }
+          },
+          7000
+        ]
+      }
+    },
+    {
+      "id": "register/minimal",
+      "method": "register",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "redirectUrls": [
+            "com.example.app:/oauthredirect"
+          ]
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "redirectUrls": [
+          "com.example.app:/oauthredirect"
+        ]
+      },
+      "positional": {
+        "ios": [
+          "https://issuer.example",
+          [
+            "com.example.app:/oauthredirect"
+          ],
+          "__undefined__",
+          "__undefined__",
+          "__undefined__",
+          "__undefined__",
+          "__undefined__",
+          "__undefined__",
+          60,
+          "__undefined__"
+        ],
+        "android": [
+          "https://issuer.example",
+          [
+            "com.example.app:/oauthredirect"
+          ],
+          "__undefined__",
+          "__undefined__",
+          "__undefined__",
+          "__undefined__",
+          "__undefined__",
+          "__undefined__",
+          15000,
+          false,
+          "__undefined__"
+        ]
+      }
+    },
+    {
+      "id": "register/everything-set",
+      "method": "register",
+      "args": [
+        {
+          "serviceConfiguration": {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          "redirectUrls": [
+            "com.example.app:/oauthredirect",
+            "com.example.app:/other"
+          ],
+          "responseTypes": [
+            "code"
+          ],
+          "grantTypes": [
+            "authorization_code",
+            "refresh_token"
+          ],
+          "subjectType": "public",
+          "tokenEndpointAuthMethod": "client_secret_post",
+          "additionalParameters": {
+            "client_name": "Example",
+            "state": "app-state",
+            "nonce": "app-nonce"
+          },
+          "dangerouslyAllowInsecureHttpRequests": true,
+          "customHeaders": {
+            "authorize": {
+              "X-Authorize": "a"
+            },
+            "token": {
+              "X-Token": "t"
+            },
+            "register": {
+              "X-Register": "r"
+            }
+          },
+          "additionalHeaders": {
+            "X-Every-Request": "e"
+          },
+          "connectionTimeoutSeconds": 7
+        }
+      ],
+      "request": {
+        "serviceConfiguration": {
+          "authorizationEndpoint": "https://issuer.example/authorize",
+          "tokenEndpoint": "https://issuer.example/token",
+          "revocationEndpoint": "https://issuer.example/revoke",
+          "registrationEndpoint": "https://issuer.example/register",
+          "endSessionEndpoint": "https://issuer.example/logout"
+        },
+        "customHeaders": {
+          "authorize": {
+            "X-Authorize": "a"
+          },
+          "token": {
+            "X-Token": "t"
+          },
+          "register": {
+            "X-Register": "r"
+          }
+        },
+        "additionalHeaders": {
+          "X-Every-Request": "e"
+        },
+        "connectionTimeoutSeconds": 7,
+        "dangerouslyAllowInsecureHttpRequests": true,
+        "redirectUrls": [
+          "com.example.app:/oauthredirect",
+          "com.example.app:/other"
+        ],
+        "responseTypes": [
+          "code"
+        ],
+        "grantTypes": [
+          "authorization_code",
+          "refresh_token"
+        ],
+        "subjectType": "public",
+        "tokenEndpointAuthMethod": "client_secret_post",
+        "additionalParameters": {
+          "client_name": "Example",
+          "state": "app-state",
+          "nonce": "app-nonce"
+        }
+      },
+      "positional": {
+        "ios": [
+          "__undefined__",
+          [
+            "com.example.app:/oauthredirect",
+            "com.example.app:/other"
+          ],
+          [
+            "code"
+          ],
+          [
+            "authorization_code",
+            "refresh_token"
+          ],
+          "public",
+          "client_secret_post",
+          {
+            "client_name": "Example",
+            "state": "app-state",
+            "nonce": "app-nonce"
+          },
+          {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          7,
+          {
+            "X-Every-Request": "e"
+          }
+        ],
+        "android": [
+          "__undefined__",
+          [
+            "com.example.app:/oauthredirect",
+            "com.example.app:/other"
+          ],
+          [
+            "code"
+          ],
+          [
+            "authorization_code",
+            "refresh_token"
+          ],
+          "public",
+          "client_secret_post",
+          {
+            "client_name": "Example",
+            "state": "app-state",
+            "nonce": "app-nonce"
+          },
+          {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          7000,
+          true,
+          {
+            "authorize": {
+              "X-Authorize": "a"
+            },
+            "token": {
+              "X-Token": "t"
+            },
+            "register": {
+              "X-Register": "r"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "authorize/minimal",
+      "method": "authorize",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id",
+          "redirectUrl": "com.example.app:/oauthredirect",
+          "scopes": [
+            "openid",
+            "profile"
+          ]
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "clientId": "client-id",
+        "redirectUrl": "com.example.app:/oauthredirect",
+        "scopes": [
+          "openid",
+          "profile"
+        ],
+        "useNonce": true,
+        "usePKCE": true,
+        "clientAuthMethod": "basic",
+        "skipCodeExchange": false,
+        "iosPrefersEphemeralSession": false,
+        "androidTrustedWebActivity": false,
+        "androidPrefersEphemeralSession": false,
+        "androidUseAuthTab": false
+      },
+      "positional": {
+        "ios": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          [
+            "openid",
+            "profile"
+          ],
+          "__undefined__",
+          "__undefined__",
+          false,
+          60,
+          "__undefined__",
+          true,
+          true,
+          null,
+          false
+        ],
+        "android": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          [
+            "openid",
+            "profile"
+          ],
+          "__undefined__",
+          "__undefined__",
+          false,
+          15000,
+          true,
+          true,
+          "basic",
+          false,
+          "__undefined__",
+          null,
+          false,
+          false
+        ]
+      }
+    },
+    {
+      "id": "authorize/everything-set",
+      "method": "authorize",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id",
+          "redirectUrl": "com.example.app:/oauthredirect",
+          "scopes": [
+            "openid",
+            "profile"
+          ],
+          "serviceConfiguration": {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          "clientSecret": "client-secret",
+          "additionalParameters": {
+            "state": "app-state",
+            "nonce": "app-nonce",
+            "prompt": "login"
+          },
+          "clientAuthMethod": "post",
+          "dangerouslyAllowInsecureHttpRequests": true,
+          "customHeaders": {
+            "authorize": {
+              "X-Authorize": "a"
+            },
+            "token": {
+              "X-Token": "t"
+            },
+            "register": {
+              "X-Register": "r"
+            }
+          },
+          "additionalHeaders": {
+            "X-Every-Request": "e"
+          },
+          "connectionTimeoutSeconds": 7,
+          "useNonce": false,
+          "usePKCE": false,
+          "warmAndPrefetchChrome": true,
+          "skipCodeExchange": false,
+          "iosCustomBrowser": "chrome",
+          "iosPrefersEphemeralSession": true,
+          "androidAllowCustomBrowsers": [
+            "chrome",
+            "samsungCustomTab"
+          ],
+          "androidTrustedWebActivity": true,
+          "androidPrefersEphemeralSession": true,
+          "androidUseAuthTab": true
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "serviceConfiguration": {
+          "authorizationEndpoint": "https://issuer.example/authorize",
+          "tokenEndpoint": "https://issuer.example/token",
+          "revocationEndpoint": "https://issuer.example/revoke",
+          "registrationEndpoint": "https://issuer.example/register",
+          "endSessionEndpoint": "https://issuer.example/logout"
+        },
+        "customHeaders": {
+          "authorize": {
+            "X-Authorize": "a"
+          },
+          "token": {
+            "X-Token": "t"
+          },
+          "register": {
+            "X-Register": "r"
+          }
+        },
+        "additionalHeaders": {
+          "X-Every-Request": "e"
+        },
+        "connectionTimeoutSeconds": 7,
+        "dangerouslyAllowInsecureHttpRequests": true,
+        "clientId": "client-id",
+        "clientSecret": "client-secret",
+        "redirectUrl": "com.example.app:/oauthredirect",
+        "scopes": [
+          "openid",
+          "profile"
+        ],
+        "additionalParameters": {
+          "state": "app-state",
+          "nonce": "app-nonce",
+          "prompt": "login"
+        },
+        "useNonce": false,
+        "usePKCE": false,
+        "clientAuthMethod": "post",
+        "skipCodeExchange": false,
+        "iosCustomBrowser": "chrome",
+        "iosPrefersEphemeralSession": true,
+        "androidAllowCustomBrowsers": [
+          "chrome",
+          "samsungCustomTab"
+        ],
+        "androidTrustedWebActivity": true,
+        "androidPrefersEphemeralSession": true,
+        "androidUseAuthTab": true
+      },
+      "positional": {
+        "ios": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "client-secret",
+          [
+            "openid",
+            "profile"
+          ],
+          {
+            "state": "app-state",
+            "nonce": "app-nonce",
+            "prompt": "login"
+          },
+          {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          false,
+          7,
+          {
+            "X-Every-Request": "e"
+          },
+          false,
+          false,
+          "chrome",
+          true
+        ],
+        "android": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "client-secret",
+          [
+            "openid",
+            "profile"
+          ],
+          {
+            "state": "app-state",
+            "nonce": "app-nonce",
+            "prompt": "login"
+          },
+          {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          false,
+          7000,
+          false,
+          false,
+          "post",
+          true,
+          {
+            "authorize": {
+              "X-Authorize": "a"
+            },
+            "token": {
+              "X-Token": "t"
+            },
+            "register": {
+              "X-Register": "r"
+            }
+          },
+          [
+            "chrome",
+            "samsungCustomTab"
+          ],
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "id": "authorize/skip-code-exchange",
+      "method": "authorize",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id",
+          "redirectUrl": "com.example.app:/oauthredirect",
+          "scopes": [
+            "openid",
+            "profile"
+          ],
+          "skipCodeExchange": true,
+          "connectionTimeoutSeconds": 30
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "connectionTimeoutSeconds": 30,
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "clientId": "client-id",
+        "redirectUrl": "com.example.app:/oauthredirect",
+        "scopes": [
+          "openid",
+          "profile"
+        ],
+        "useNonce": true,
+        "usePKCE": true,
+        "clientAuthMethod": "basic",
+        "skipCodeExchange": true,
+        "iosPrefersEphemeralSession": false,
+        "androidTrustedWebActivity": false,
+        "androidPrefersEphemeralSession": false,
+        "androidUseAuthTab": false
+      },
+      "positional": {
+        "ios": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          [
+            "openid",
+            "profile"
+          ],
+          "__undefined__",
+          "__undefined__",
+          true,
+          30,
+          "__undefined__",
+          true,
+          true,
+          null,
+          false
+        ],
+        "android": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          [
+            "openid",
+            "profile"
+          ],
+          "__undefined__",
+          "__undefined__",
+          true,
+          30000,
+          true,
+          true,
+          "basic",
+          false,
+          "__undefined__",
+          null,
+          false,
+          false
+        ]
+      }
+    },
+    {
+      "id": "authorize/explicit-nulls",
+      "note": "The types reject null, but 9.x passed it to native unchanged and so does the adapter.",
+      "method": "authorize",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id",
+          "redirectUrl": "com.example.app:/oauthredirect",
+          "scopes": [
+            "openid",
+            "profile"
+          ],
+          "serviceConfiguration": null,
+          "additionalParameters": null,
+          "customHeaders": null,
+          "additionalHeaders": null,
+          "iosCustomBrowser": null,
+          "androidAllowCustomBrowsers": null
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "serviceConfiguration": null,
+        "customHeaders": null,
+        "additionalHeaders": null,
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "clientId": "client-id",
+        "redirectUrl": "com.example.app:/oauthredirect",
+        "scopes": [
+          "openid",
+          "profile"
+        ],
+        "additionalParameters": null,
+        "useNonce": true,
+        "usePKCE": true,
+        "clientAuthMethod": "basic",
+        "skipCodeExchange": false,
+        "iosCustomBrowser": null,
+        "iosPrefersEphemeralSession": false,
+        "androidAllowCustomBrowsers": null,
+        "androidTrustedWebActivity": false,
+        "androidPrefersEphemeralSession": false,
+        "androidUseAuthTab": false
+      },
+      "positional": {
+        "ios": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          [
+            "openid",
+            "profile"
+          ],
+          null,
+          null,
+          false,
+          60,
+          null,
+          true,
+          true,
+          null,
+          false
+        ],
+        "android": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          [
+            "openid",
+            "profile"
+          ],
+          null,
+          null,
+          false,
+          15000,
+          true,
+          true,
+          "basic",
+          false,
+          null,
+          null,
+          false,
+          false
+        ]
+      }
+    },
+    {
+      "id": "resumePendingAuthorize/no-argument",
+      "method": "resumePendingAuthorize",
+      "args": [],
+      "request": {
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "clientAuthMethod": "basic",
+        "skipCodeExchange": false
+      },
+      "positional": {
+        "ios": null,
+        "android": [
+          "__undefined__",
+          15000,
+          "__undefined__",
+          false,
+          "__undefined__",
+          "basic",
+          false
+        ]
+      }
+    },
+    {
+      "id": "resumePendingAuthorize/everything-set",
+      "method": "resumePendingAuthorize",
+      "args": [
+        {
+          "additionalParameters": {
+            "state": "app-state",
+            "nonce": "app-nonce"
+          },
+          "clientSecret": "client-secret",
+          "clientAuthMethod": "post",
+          "skipCodeExchange": true,
+          "dangerouslyAllowInsecureHttpRequests": true,
+          "customHeaders": {
+            "authorize": {
+              "X-Authorize": "a"
+            },
+            "token": {
+              "X-Token": "t"
+            },
+            "register": {
+              "X-Register": "r"
+            }
+          },
+          "connectionTimeoutSeconds": 7
+        }
+      ],
+      "request": {
+        "customHeaders": {
+          "authorize": {
+            "X-Authorize": "a"
+          },
+          "token": {
+            "X-Token": "t"
+          },
+          "register": {
+            "X-Register": "r"
+          }
+        },
+        "connectionTimeoutSeconds": 7,
+        "dangerouslyAllowInsecureHttpRequests": true,
+        "additionalParameters": {
+          "state": "app-state",
+          "nonce": "app-nonce"
+        },
+        "clientSecret": "client-secret",
+        "clientAuthMethod": "post",
+        "skipCodeExchange": true
+      },
+      "positional": {
+        "ios": null,
+        "android": [
+          {
+            "state": "app-state",
+            "nonce": "app-nonce"
+          },
+          7000,
+          {
+            "authorize": {
+              "X-Authorize": "a"
+            },
+            "token": {
+              "X-Token": "t"
+            },
+            "register": {
+              "X-Register": "r"
+            }
+          },
+          true,
+          "client-secret",
+          "post",
+          true
+        ]
+      }
+    },
+    {
+      "id": "refresh/minimal",
+      "method": "refresh",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id",
+          "redirectUrl": "com.example.app:/oauthredirect",
+          "scopes": [
+            "openid",
+            "profile"
+          ]
+        },
+        {
+          "refreshToken": "refresh-token"
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "clientId": "client-id",
+        "redirectUrl": "com.example.app:/oauthredirect",
+        "refreshToken": "refresh-token",
+        "scopes": [
+          "openid",
+          "profile"
+        ],
+        "additionalParameters": {},
+        "clientAuthMethod": "basic"
+      },
+      "positional": {
+        "ios": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          "refresh-token",
+          [
+            "openid",
+            "profile"
+          ],
+          {},
+          "__undefined__",
+          60,
+          "__undefined__",
+          null
+        ],
+        "android": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          "refresh-token",
+          [
+            "openid",
+            "profile"
+          ],
+          {},
+          "__undefined__",
+          15000,
+          "basic",
+          false,
+          "__undefined__",
+          null
+        ]
+      }
+    },
+    {
+      "id": "refresh/everything-set",
+      "method": "refresh",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id",
+          "redirectUrl": "com.example.app:/oauthredirect",
+          "scopes": [
+            "openid",
+            "profile"
+          ],
+          "serviceConfiguration": {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          "clientSecret": "client-secret",
+          "additionalParameters": {
+            "state": "app-state",
+            "nonce": "app-nonce",
+            "prompt": "login"
+          },
+          "clientAuthMethod": "post",
+          "dangerouslyAllowInsecureHttpRequests": true,
+          "customHeaders": {
+            "authorize": {
+              "X-Authorize": "a"
+            },
+            "token": {
+              "X-Token": "t"
+            },
+            "register": {
+              "X-Register": "r"
+            }
+          },
+          "additionalHeaders": {
+            "X-Every-Request": "e"
+          },
+          "connectionTimeoutSeconds": 7,
+          "useNonce": false,
+          "usePKCE": false,
+          "warmAndPrefetchChrome": true,
+          "skipCodeExchange": false,
+          "iosCustomBrowser": "chrome",
+          "iosPrefersEphemeralSession": true,
+          "androidAllowCustomBrowsers": [
+            "chrome",
+            "samsungCustomTab"
+          ],
+          "androidTrustedWebActivity": true,
+          "androidPrefersEphemeralSession": true,
+          "androidUseAuthTab": true
+        },
+        {
+          "refreshToken": "refresh-token"
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "serviceConfiguration": {
+          "authorizationEndpoint": "https://issuer.example/authorize",
+          "tokenEndpoint": "https://issuer.example/token",
+          "revocationEndpoint": "https://issuer.example/revoke",
+          "registrationEndpoint": "https://issuer.example/register",
+          "endSessionEndpoint": "https://issuer.example/logout"
+        },
+        "customHeaders": {
+          "authorize": {
+            "X-Authorize": "a"
+          },
+          "token": {
+            "X-Token": "t"
+          },
+          "register": {
+            "X-Register": "r"
+          }
+        },
+        "additionalHeaders": {
+          "X-Every-Request": "e"
+        },
+        "connectionTimeoutSeconds": 7,
+        "dangerouslyAllowInsecureHttpRequests": true,
+        "clientId": "client-id",
+        "clientSecret": "client-secret",
+        "redirectUrl": "com.example.app:/oauthredirect",
+        "refreshToken": "refresh-token",
+        "scopes": [
+          "openid",
+          "profile"
+        ],
+        "additionalParameters": {
+          "state": "app-state",
+          "nonce": "app-nonce",
+          "prompt": "login"
+        },
+        "clientAuthMethod": "post",
+        "iosCustomBrowser": "chrome",
+        "androidAllowCustomBrowsers": [
+          "chrome",
+          "samsungCustomTab"
+        ]
+      },
+      "positional": {
+        "ios": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "client-secret",
+          "refresh-token",
+          [
+            "openid",
+            "profile"
+          ],
+          {
+            "state": "app-state",
+            "nonce": "app-nonce",
+            "prompt": "login"
+          },
+          {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          7,
+          {
+            "X-Every-Request": "e"
+          },
+          "chrome"
+        ],
+        "android": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "client-secret",
+          "refresh-token",
+          [
+            "openid",
+            "profile"
+          ],
+          {
+            "state": "app-state",
+            "nonce": "app-nonce",
+            "prompt": "login"
+          },
+          {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          7000,
+          "post",
+          true,
+          {
+            "authorize": {
+              "X-Authorize": "a"
+            },
+            "token": {
+              "X-Token": "t"
+            },
+            "register": {
+              "X-Register": "r"
+            }
+          },
+          [
+            "chrome",
+            "samsungCustomTab"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "logout/minimal",
+      "method": "logout",
+      "args": [
+        {
+          "issuer": "https://issuer.example"
+        },
+        {
+          "idToken": "id-token",
+          "postLogoutRedirectUrl": "com.example.app:/logout"
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "idToken": "id-token",
+        "postLogoutRedirectUrl": "com.example.app:/logout",
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "iosPrefersEphemeralSession": false,
+        "androidPrefersEphemeralSession": false,
+        "androidUseAuthTab": false
+      },
+      "positional": {
+        "ios": [
+          "https://issuer.example",
+          "id-token",
+          "com.example.app:/logout",
+          "__undefined__",
+          "__undefined__",
+          null,
+          false
+        ],
+        "android": [
+          "https://issuer.example",
+          "id-token",
+          "com.example.app:/logout",
+          "__undefined__",
+          "__undefined__",
+          false,
+          null
+        ]
+      }
+    },
+    {
+      "id": "logout/everything-set",
+      "method": "logout",
+      "args": [
+        {
+          "serviceConfiguration": {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          "additionalParameters": {
+            "state": "app-state"
+          },
+          "dangerouslyAllowInsecureHttpRequests": true,
+          "iosCustomBrowser": "safari",
+          "iosPrefersEphemeralSession": true,
+          "androidAllowCustomBrowsers": [
+            "firefox"
+          ],
+          "androidPrefersEphemeralSession": true,
+          "androidUseAuthTab": true
+        },
+        {
+          "idToken": "id-token",
+          "postLogoutRedirectUrl": "com.example.app:/logout"
+        }
+      ],
+      "request": {
+        "serviceConfiguration": {
+          "authorizationEndpoint": "https://issuer.example/authorize",
+          "tokenEndpoint": "https://issuer.example/token",
+          "revocationEndpoint": "https://issuer.example/revoke",
+          "registrationEndpoint": "https://issuer.example/register",
+          "endSessionEndpoint": "https://issuer.example/logout"
+        },
+        "idToken": "id-token",
+        "postLogoutRedirectUrl": "com.example.app:/logout",
+        "additionalParameters": {
+          "state": "app-state"
+        },
+        "dangerouslyAllowInsecureHttpRequests": true,
+        "iosCustomBrowser": "safari",
+        "iosPrefersEphemeralSession": true,
+        "androidAllowCustomBrowsers": [
+          "firefox"
+        ],
+        "androidPrefersEphemeralSession": true,
+        "androidUseAuthTab": true
+      },
+      "positional": {
+        "ios": [
+          "__undefined__",
+          "id-token",
+          "com.example.app:/logout",
+          {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          {
+            "state": "app-state"
+          },
+          "safari",
+          true
+        ],
+        "android": [
+          "__undefined__",
+          "id-token",
+          "com.example.app:/logout",
+          {
+            "authorizationEndpoint": "https://issuer.example/authorize",
+            "tokenEndpoint": "https://issuer.example/token",
+            "revocationEndpoint": "https://issuer.example/revoke",
+            "registrationEndpoint": "https://issuer.example/register",
+            "endSessionEndpoint": "https://issuer.example/logout"
+          },
+          {
+            "state": "app-state"
+          },
+          true,
+          [
+            "firefox"
+          ]
+        ]
+      }
+    }
+  ]
+}
