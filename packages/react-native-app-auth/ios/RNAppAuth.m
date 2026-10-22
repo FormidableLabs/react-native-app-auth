@@ -64,6 +64,121 @@ RCT_REMAP_METHOD(register,
                  resolve: (RCTPromiseResolveBlock) resolve
                  reject: (RCTPromiseRejectBlock)  reject)
 {
+    [self registerWithIssuer:issuer
+                redirectUrls:redirectUrls
+               responseTypes:responseTypes
+                  grantTypes:grantTypes
+                 subjectType:subjectType
+     tokenEndpointAuthMethod:tokenEndpointAuthMethod
+        additionalParameters:additionalParameters
+        serviceConfiguration:serviceConfiguration
+    connectionTimeoutSeconds:connectionTimeoutSeconds
+           additionalHeaders:additionalHeaders
+                     resolve:resolve
+                      reject:reject];
+}
+
+RCT_REMAP_METHOD(authorize,
+                 issuer: (NSString *) issuer
+                 redirectUrl: (NSString *) redirectUrl
+                 clientId: (NSString *) clientId
+                 clientSecret: (NSString *) clientSecret
+                 scopes: (NSArray *) scopes
+                 additionalParameters: (NSDictionary *_Nullable) additionalParameters
+                 serviceConfiguration: (NSDictionary *_Nullable) serviceConfiguration
+                 skipCodeExchange: (BOOL) skipCodeExchange
+                 connectionTimeoutSeconds: (double) connectionTimeoutSeconds
+                 additionalHeaders: (NSDictionary *_Nullable) additionalHeaders
+                 useNonce: (BOOL) useNonce
+                 usePKCE: (BOOL) usePKCE
+                 iosCustomBrowser: (NSString *) iosCustomBrowser
+                 prefersEphemeralSession: (BOOL) prefersEphemeralSession
+                 resolve: (RCTPromiseResolveBlock) resolve
+                 reject: (RCTPromiseRejectBlock)  reject)
+{
+    [self authorizeWithIssuer:issuer
+                  redirectUrl:redirectUrl
+                     clientId:clientId
+                 clientSecret:clientSecret
+                       scopes:scopes
+         additionalParameters:additionalParameters
+         serviceConfiguration:serviceConfiguration
+             skipCodeExchange:skipCodeExchange
+     connectionTimeoutSeconds:connectionTimeoutSeconds
+            additionalHeaders:additionalHeaders
+                     useNonce:useNonce
+                      usePKCE:usePKCE
+             iosCustomBrowser:iosCustomBrowser
+      prefersEphemeralSession:prefersEphemeralSession
+                      resolve:resolve
+                       reject:reject];
+}
+
+RCT_REMAP_METHOD(refresh,
+                 issuer: (NSString *) issuer
+                 redirectUrl: (NSString *) redirectUrl
+                 clientId: (NSString *) clientId
+                 clientSecret: (NSString *) clientSecret
+                 refreshToken: (NSString *) refreshToken
+                 scopes: (NSArray *) scopes
+                 additionalParameters: (NSDictionary *_Nullable) additionalParameters
+                 serviceConfiguration: (NSDictionary *_Nullable) serviceConfiguration
+                 connectionTimeoutSeconds: (double) connectionTimeoutSeconds
+                 additionalHeaders: (NSDictionary *_Nullable) additionalHeaders
+                 iosCustomBrowser: (NSString *) iosCustomBrowser
+                 resolve:(RCTPromiseResolveBlock) resolve
+                 reject: (RCTPromiseRejectBlock)  reject)
+{
+    [self refreshWithIssuer:issuer
+                redirectUrl:redirectUrl
+                   clientId:clientId
+               clientSecret:clientSecret
+               refreshToken:refreshToken
+                     scopes:scopes
+       additionalParameters:additionalParameters
+       serviceConfiguration:serviceConfiguration
+   connectionTimeoutSeconds:connectionTimeoutSeconds
+          additionalHeaders:additionalHeaders
+           iosCustomBrowser:iosCustomBrowser
+                    resolve:resolve
+                     reject:reject];
+}
+
+RCT_REMAP_METHOD(logout,
+                 issuer: (NSString *) issuer
+                 idTokenHint: (NSString *) idTokenHint
+                 postLogoutRedirectURL: (NSString *) postLogoutRedirectURL
+                 serviceConfiguration: (NSDictionary *_Nullable) serviceConfiguration
+                 additionalParameters: (NSDictionary *_Nullable) additionalParameters
+                 iosCustomBrowser: (NSString *) iosCustomBrowser
+                 prefersEphemeralSession: (BOOL) prefersEphemeralSession
+                 resolve:(RCTPromiseResolveBlock) resolve
+                 reject: (RCTPromiseRejectBlock)  reject)
+{
+    [self logoutWithIssuer:issuer
+               idTokenHint:idTokenHint
+     postLogoutRedirectURL:postLogoutRedirectURL
+      serviceConfiguration:serviceConfiguration
+      additionalParameters:additionalParameters
+          iosCustomBrowser:iosCustomBrowser
+   prefersEphemeralSession:prefersEphemeralSession
+                   resolve:resolve
+                    reject:reject];
+}
+
+- (void)registerWithIssuer: (NSString *) issuer
+                 redirectUrls: (NSArray *) redirectUrls
+                 responseTypes: (NSArray *) responseTypes
+                 grantTypes: (NSArray *) grantTypes
+                 subjectType: (NSString *) subjectType
+                 tokenEndpointAuthMethod: (NSString *) tokenEndpointAuthMethod
+                 additionalParameters: (NSDictionary *_Nullable) additionalParameters
+                 serviceConfiguration: (NSDictionary *_Nullable) serviceConfiguration
+                 connectionTimeoutSeconds: (double) connectionTimeoutSeconds
+                 additionalHeaders: (NSDictionary *_Nullable) additionalHeaders
+                 resolve: (RCTPromiseResolveBlock) resolve
+                 reject: (RCTPromiseRejectBlock)  reject
+{
     [self configureUrlSession:additionalHeaders sessionTimeout:connectionTimeoutSeconds];
 
     // if we have manually provided configuration, we can use it and skip the OIDC well-known discovery endpoint call
@@ -96,10 +211,9 @@ RCT_REMAP_METHOD(register,
                                                                                          reject: reject];
                                                             }];
     }
-} // end RCT_REMAP_METHOD(register,
+} // end registerWithIssuer
 
-RCT_REMAP_METHOD(authorize,
-                 issuer: (NSString *) issuer
+- (void)authorizeWithIssuer: (NSString *) issuer
                  redirectUrl: (NSString *) redirectUrl
                  clientId: (NSString *) clientId
                  clientSecret: (NSString *) clientSecret
@@ -114,7 +228,7 @@ RCT_REMAP_METHOD(authorize,
                  iosCustomBrowser: (NSString *) iosCustomBrowser
                  prefersEphemeralSession: (BOOL) prefersEphemeralSession
                  resolve: (RCTPromiseResolveBlock) resolve
-                 reject: (RCTPromiseRejectBlock)  reject)
+                 reject: (RCTPromiseRejectBlock)  reject
 {
     [self configureUrlSession:additionalHeaders sessionTimeout:connectionTimeoutSeconds];
 
@@ -157,10 +271,9 @@ RCT_REMAP_METHOD(authorize,
                                                                                           reject: reject];
                                                             }];
     }
-} // end RCT_REMAP_METHOD(authorize,
+} // end authorizeWithIssuer
 
-RCT_REMAP_METHOD(refresh,
-                 issuer: (NSString *) issuer
+- (void)refreshWithIssuer: (NSString *) issuer
                  redirectUrl: (NSString *) redirectUrl
                  clientId: (NSString *) clientId
                  clientSecret: (NSString *) clientSecret
@@ -172,7 +285,7 @@ RCT_REMAP_METHOD(refresh,
                  additionalHeaders: (NSDictionary *_Nullable) additionalHeaders
                  iosCustomBrowser: (NSString *) iosCustomBrowser
                  resolve:(RCTPromiseResolveBlock) resolve
-                 reject: (RCTPromiseRejectBlock)  reject)
+                 reject: (RCTPromiseRejectBlock)  reject
 {
     [self configureUrlSession:additionalHeaders sessionTimeout:connectionTimeoutSeconds];
 
@@ -207,10 +320,9 @@ RCT_REMAP_METHOD(refresh,
                                                                                         reject: reject];
                                                             }];
     }
-} // end RCT_REMAP_METHOD(refresh,
+} // end refreshWithIssuer
 
-RCT_REMAP_METHOD(logout,
-                 issuer: (NSString *) issuer
+- (void)logoutWithIssuer: (NSString *) issuer
                  idTokenHint: (NSString *) idTokenHint
                  postLogoutRedirectURL: (NSString *) postLogoutRedirectURL
                  serviceConfiguration: (NSDictionary *_Nullable) serviceConfiguration
@@ -218,7 +330,7 @@ RCT_REMAP_METHOD(logout,
                  iosCustomBrowser: (NSString *) iosCustomBrowser
                  prefersEphemeralSession: (BOOL) prefersEphemeralSession
                  resolve:(RCTPromiseResolveBlock) resolve
-                 reject: (RCTPromiseRejectBlock)  reject)
+                 reject: (RCTPromiseRejectBlock)  reject
 {
   if (serviceConfiguration) {
     OIDServiceConfiguration *configuration = [self createServiceConfiguration:serviceConfiguration];
@@ -248,7 +360,7 @@ RCT_REMAP_METHOD(logout,
                                                                                            reject: reject];
                                                         }];
   }
-} // end RCT_REMAP_METHOD(logout,
+} // end logoutWithIssuer
 
 /*
  * Create a OIDServiceConfiguration from passed serviceConfiguration dictionary
