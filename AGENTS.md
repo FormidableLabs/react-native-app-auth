@@ -1,0 +1,98 @@
+# AGENTS.md
+
+Guidance for contributors and coding agents working in this repository.
+
+## What this is
+
+`react-native-app-auth` is a React Native bridge to [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) and [AppAuth-Android](https://github.com/openid/AppAuth-Android) for OAuth 2.0 and OpenID Connect: authorize (with PKCE), token refresh, revoke, end session and dynamic client registration. It also ships an Expo config plugin.
+
+Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (development builds). Node 22.13+.
+
+## Repository layout
+
+- `packages/react-native-app-auth/`: the published package.
+  - `index.js`, `index.d.ts`: JS API and its types.
+  - `android/`: Android native module.
+  - `ios/`: iOS native module.
+  - `plugin/src/`: Expo config plugin (TypeScript, compiled to the git-ignored `plugin/build/`).
+  - `native-tests/`: scripts that run native tests on a simulator or emulator.
+  - `*.spec.js`, `*.spec.ts`: Jest tests.
+- `examples/demo/`: bare React Native app (workspace `rnaa-demo`) that links the library from the workspace.
+- `examples/expo-cng/`: Expo app using Continuous Native Generation. It is not a workspace and has its own Yarn version. It consumes the library as a `file:` copy.
+- `docs/`: the documentation site.
+- `.changeset/`: pending release notes.
+
+## Commands
+
+Root (Yarn 1, pinned through `packageManager`):
+
+```sh
+corepack yarn@1.22.22 install --frozen-lockfile
+yarn build   # compiles the Expo plugin to plugin/build
+yarn lint
+yarn test    # Jest, including the plugin suites
+yarn changeset
+```
+
+Inside `packages/react-native-app-auth` (or from the root with `yarn workspace react-native-app-auth <script>`):
+
+```sh
+yarn test --watchman=false                       # if Watchman is unavailable
+yarn test:ios-presenter <booted-simulator-udid>  # iOS presenter selection cases
+yarn test:android-recovery <emulator-serial>     # builds the demo, runs the Android recovery instrumentation
+```
+
+Neither native script needs Metro or provider credentials. `test:android-recovery` builds the demo for the emulator's ABI and bakes the dev server port from `RCT_METRO_PORT` into the debug build.
+
+Typecheck the examples with `./node_modules/.bin/tsc --noEmit` inside `examples/demo` or `examples/expo-cng`.
+
+Bare demo (`examples/demo`):
+
+```sh
+cd examples/demo/ios && pod install
+xcodebuild -workspace Example.xcworkspace -scheme Example -configuration Debug \
+  -destination 'platform=iOS Simulator,name=<simulator>' build
+cd examples/demo/android && ./gradlew :app:assembleDebug
+```
+
+Expo example (`examples/expo-cng`, Yarn 4 through Corepack):
+
+```sh
+cd examples/expo-cng
+yarn install                         # re-run after every library change and after `yarn build`
+npx expo prebuild --clean --no-install
+cd ios && pod install && cd ..
+xcodebuild -workspace ios/expocng.xcworkspace -scheme expocng -configuration Debug \
+  -destination 'platform=iOS Simulator,name=<simulator>' build
+cd android && ./gradlew :app:assembleDebug
+```
+
+The `file:` dependency is a copy, so the Expo app does not see library edits until you reinstall. Its lockfile entry for `react-native-app-auth` changes whenever the library content does.
+
+Metro's default port may already be in use on your machine. Pass `--port <port>` to `react-native start` / `expo start` and the same port to `run-ios`, `run-android`, `expo run:ios` or `expo run:android`.
+
+## Verifying a change
+
+1. Static: `yarn lint`, `yarn build`, `npm pack --dry-run` in the package (check the file list), `git diff --check`.
+2. Unit: `yarn test`.
+3. Native: any change under `android/`, `ios/` or `plugin/` needs a native build. Build the bare demo for both platforms. For plugin changes, also run the Expo prebuild twice (the output must be identical) and build both platforms. Run `test:ios-presenter` and `test:android-recovery` when you touch presentation or recovery code.
+
+CI runs only install, build, lint and Jest. Green JS tests are not evidence that native code compiles or that an auth flow works, so say exactly which native checks you ran.
+
+## Conventions
+
+- Add a changeset (`yarn changeset`) for every change to the published package.
+- Conventional commit messages: `fix:`, `feat:`, `docs:`, `test:`, `chore:`, `ci:`, with an optional scope such as `fix(ios):`.
+- Do not commit build output (`plugin/build/`, `android/build/`, `ios/build/`, `Pods/`, or the generated `ios/` and `android/` folders in `examples/expo-cng`).
+- Never bypass hooks with `--no-verify`.
+- Keep Android and iOS behaviour in step. A behaviour change on one platform needs the matching change, or an explicit note, on the other.
+
+## Where behaviour is specified
+
+Read the tests before changing behaviour. Paths are relative to `packages/react-native-app-auth/` unless they start with `examples/`.
+
+- JS API, argument validation and per-platform native arguments: `index.spec.js`
+- Revoke: `revoke.spec.js`. Native error mapping: `native-auth-errors.spec.js`. Android process-death recovery API: `resume-pending-authorize.spec.js`.
+- Expo plugin transforms: `plugin/src/__tests__/` and `plugin.fixture-coverage.spec.ts`
+- iOS presenter selection: `native-tests/ios-presentation.m`
+- Android recovery: `examples/demo/android/app/src/androidTest/java/com/example/RNAppAuthRecoveryInstrumentation.java`
