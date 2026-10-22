@@ -1252,7 +1252,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-app-auth (8.4.1):
+  - react-native-app-auth (9.0.0):
     - AppAuth (>= 1.7.6)
     - React-Core
   - react-native-safe-area-context (5.10.1):
@@ -2007,7 +2007,7 @@ SPEC CHECKSUMS:
   React-Mapbuffer: 295203fc648a43acf7fba609ddf573aa9fca849f
   React-microtasksnativemodule: 269f81deee27a2a9bedb6b2d1088c1ae93de9bd3
   React-mutationobservernativemodule: 877e9f730e0d8175c2e952901b55c170fc3d372f
-  react-native-app-auth: cb8c8fc9dd44c4c998cc2cb6340926faaf120411
+  react-native-app-auth: 3920cdf804e985aed95f3516c3bf4c9e52a8ce31
   react-native-safe-area-context: f2bf5d3db254014a48910436c4a58ab0c4e2fe1f
   React-NativeModulesApple: adb1dd8361dff80e9f6652fb3fdbf033cfbe2a89
   React-networking: c00b437c4408f0640ba0d4158357133488521eca
