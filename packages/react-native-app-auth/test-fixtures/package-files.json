@@ -106,10 +106,6 @@
     "src/requests.ts",
     "src/revoke.ts",
     "src/types.ts",
-    "src/validate.ts",
-    "test-fixtures/flow-sequences.json",
-    "test-fixtures/package-files.json",
-    "test-fixtures/request-matrix.json",
-    "test-fixtures/result-shapes.json"
+    "src/validate.ts"
   ]
 }

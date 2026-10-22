@@ -32,7 +32,6 @@
   "files": [
     "src",
     "lib",
-    "test-fixtures",
     "android",
     "ios",
     "plugin/build",
