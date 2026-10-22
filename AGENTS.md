@@ -31,7 +31,7 @@ Root (Yarn 1, pinned through `packageManager`):
 ```sh
 corepack yarn@1.22.22 install --frozen-lockfile
 yarn build   # builds lib/ with bob, then compiles the Expo plugin to plugin/build
-yarn lint
+yarn lint    # ESLint over the JS and TypeScript sources, Expo plugin included
 yarn test    # Jest, including the plugin suites
 yarn changeset
 ```

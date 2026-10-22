@@ -259,7 +259,7 @@ describe('AppAuth', () => {
         });
 
         it('calls the native wrapper with the default value when connectionTimeoutSeconds is undefined', () => {
-          // eslint-disable-next-line no-unused-vars
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
           const { connectionTimeoutSeconds, ...configValues } = registerConfig;
           register(configValues);
           expect(mockRegister).toHaveBeenCalledWith(
@@ -336,7 +336,7 @@ describe('AppAuth', () => {
         });
 
         it('calls the native wrapper with the default value when connectionTimeoutSeconds is undefined', () => {
-          // eslint-disable-next-line no-unused-vars
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
           const { connectionTimeoutSeconds, ...configValues } = registerConfig;
           register(configValues);
           expect(mockRegister).toHaveBeenCalledWith(

@@ -25,7 +25,6 @@
     "build:plugin": "expo-module build plugin",
     "prepare": "bob build",
     "clean": "expo-module clean plugin",
-    "lint:plugin": "expo-module lint plugin",
     "test:plugin": "expo-module test plugin",
     "test:android-recovery": "bash native-tests/android-recovery.sh"
   },
