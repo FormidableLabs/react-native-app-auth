@@ -43,6 +43,7 @@ yarn typecheck                                   # tsc --noEmit over src/, specs
 yarn build:lib                                   # lib/ only (bob build)
 yarn build:plugin                                # plugin/build only; watches when run in a terminal
 yarn test --watchman=false                       # if Watchman is unavailable
+yarn test plugin                                 # only the Expo plugin suites
 yarn test:ios-presenter <booted-simulator-udid>  # iOS presenter selection cases
 yarn test:android-recovery <emulator-serial>     # builds the demo, runs the Android recovery instrumentation
 ```
