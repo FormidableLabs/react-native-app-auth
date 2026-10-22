@@ -28,6 +28,15 @@ jobs:
 
       - name: Lint
         run: yarn run lint
+
+      - name: Typecheck
+        run: yarn workspace react-native-app-auth typecheck
+
+      - name: Type tests
+        run: yarn workspace react-native-app-auth test:types
+
+      - name: Package contents
+        run: yarn workspace react-native-app-auth check:pack
       
       - name: Test
         run: yarn run test

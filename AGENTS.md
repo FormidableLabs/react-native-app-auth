@@ -85,7 +85,7 @@ Metro's default port may already be in use on your machine. Pass `--port <port>`
 2. Unit: `yarn test`.
 3. Native: any change under `android/`, `ios/` or `plugin/` needs a native build. Build the bare demo for both platforms. For plugin changes, also run the Expo prebuild twice (the output must be identical) and build both platforms. Run `test:ios-presenter` and `test:android-recovery` when you touch presentation or recovery code.
 
-CI runs only install, build, lint and Jest. Green JS tests are not evidence that native code compiles or that an auth flow works, so say exactly which native checks you ran.
+CI runs install, build, lint, typecheck, the type tests, the pack check and Jest; nothing native. Green JS tests are not evidence that native code compiles or that an auth flow works, so say exactly which native checks you ran.
 
 ## Conventions
 
