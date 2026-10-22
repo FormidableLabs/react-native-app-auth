@@ -8,6 +8,7 @@ import {
   SECOND_IN_MS,
 } from '../index';
 import type { AuthConfiguration, RegistrationConfiguration } from '../types';
+import { unchecked } from './helpers';
 
 jest.mock('react-native', () => ({
   NativeModules: {
@@ -22,9 +23,6 @@ jest.mock('react-native', () => ({
     OS: 'ios',
   },
 }));
-
-// The runtime checks are under test, so these inputs break the types on purpose.
-const unchecked = <T>(value: unknown): T => value as T;
 
 describe('AppAuth', () => {
   let mockRegister: jest.Mock;

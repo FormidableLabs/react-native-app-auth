@@ -1,17 +1,11 @@
-import { NativeModules, Platform } from 'react-native';
-import type { PlatformOSType } from 'react-native';
+import { NativeModules } from 'react-native';
 import { resumePendingAuthorize } from '../index';
+import { setPlatform, unchecked } from './helpers';
 
 jest.mock('react-native', () => ({
   NativeModules: { RNAppAuth: { resumePendingAuthorize: jest.fn() } },
   Platform: { OS: 'android' },
 }));
-
-// The runtime checks are under test, so these inputs break the types on purpose.
-const unchecked = <T>(value: unknown): T => value as T;
-const setPlatform = (os: PlatformOSType) => {
-  (Platform as { OS: PlatformOSType }).OS = os;
-};
 
 describe('resumePendingAuthorize', () => {
   const nativeResume: jest.Mock = NativeModules.RNAppAuth.resumePendingAuthorize;

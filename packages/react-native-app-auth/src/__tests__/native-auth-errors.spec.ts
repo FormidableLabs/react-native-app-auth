@@ -1,14 +1,12 @@
-import { NativeModules, Platform } from 'react-native';
+import { NativeModules } from 'react-native';
 import type { PlatformOSType } from 'react-native';
 import { register, refresh, logout } from '../index';
+import { setPlatform, unchecked } from './helpers';
 
 jest.mock('react-native', () => ({
   NativeModules: { RNAppAuth: { register: jest.fn(), refresh: jest.fn(), logout: jest.fn() } },
   Platform: { OS: 'ios' },
 }));
-
-// `refresh` types require scopes; the runtime does not, and these cases leave them out.
-const unchecked = <T>(value: unknown): T => value as T;
 
 const config = {
   issuer: 'https://fixture.example',
@@ -17,6 +15,7 @@ const config = {
 };
 const operations: Array<['register' | 'refresh' | 'logout', () => Promise<unknown>]> = [
   ['register', () => register({ ...config, redirectUrls: [config.redirectUrl] })],
+  // `refresh` types require scopes; the runtime does not, and these cases leave them out.
   ['refresh', () => refresh(unchecked(config), { refreshToken: 'fixture-refresh-token' })],
   [
     'logout',
@@ -27,7 +26,7 @@ const operations: Array<['register' | 'refresh' | 'logout', () => Promise<unknow
 
 describe.each<PlatformOSType>(['ios', 'android'])('native authentication errors on %s', platform => {
   beforeEach(() => {
-    (Platform as { OS: PlatformOSType }).OS = platform;
+    setPlatform(platform);
     jest.clearAllMocks();
   });
 

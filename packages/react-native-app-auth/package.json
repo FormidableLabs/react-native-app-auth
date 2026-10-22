@@ -97,6 +97,10 @@
     ],
     "modulePathIgnorePatterns": [
       "<rootDir>/lib/"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "<rootDir>/src/__tests__/helpers.ts"
     ]
   },
   "publishConfig": {

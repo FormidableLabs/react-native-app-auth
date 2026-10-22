@@ -807,6 +807,164 @@
       }
     },
     {
+      "id": "authorize/zero-timeout",
+      "note": "0 is falsy, so 9.x skips the number check, and it is not undefined, so no default applies: 0 on iOS, 0 * 1000 = 0 on Android.",
+      "method": "authorize",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id",
+          "redirectUrl": "com.example.app:/oauthredirect",
+          "scopes": [
+            "openid",
+            "profile"
+          ],
+          "connectionTimeoutSeconds": 0
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "connectionTimeoutSeconds": 0,
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "clientId": "client-id",
+        "redirectUrl": "com.example.app:/oauthredirect",
+        "scopes": [
+          "openid",
+          "profile"
+        ],
+        "useNonce": true,
+        "usePKCE": true,
+        "clientAuthMethod": "basic",
+        "skipCodeExchange": false,
+        "iosPrefersEphemeralSession": false,
+        "androidTrustedWebActivity": false,
+        "androidPrefersEphemeralSession": false,
+        "androidUseAuthTab": false
+      },
+      "positional": {
+        "ios": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          [
+            "openid",
+            "profile"
+          ],
+          "__undefined__",
+          "__undefined__",
+          false,
+          0,
+          "__undefined__",
+          true,
+          true,
+          null,
+          false
+        ],
+        "android": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          [
+            "openid",
+            "profile"
+          ],
+          "__undefined__",
+          "__undefined__",
+          false,
+          0,
+          true,
+          true,
+          "basic",
+          false,
+          "__undefined__",
+          null,
+          false,
+          false
+        ]
+      }
+    },
+    {
+      "id": "authorize/null-timeout",
+      "note": "The types reject null. 9.x skips the number check for it and applies the default only for undefined: null on iOS, null * 1000 = 0 on Android. The request keeps null.",
+      "method": "authorize",
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id",
+          "redirectUrl": "com.example.app:/oauthredirect",
+          "scopes": [
+            "openid",
+            "profile"
+          ],
+          "connectionTimeoutSeconds": null
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "connectionTimeoutSeconds": null,
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "clientId": "client-id",
+        "redirectUrl": "com.example.app:/oauthredirect",
+        "scopes": [
+          "openid",
+          "profile"
+        ],
+        "useNonce": true,
+        "usePKCE": true,
+        "clientAuthMethod": "basic",
+        "skipCodeExchange": false,
+        "iosPrefersEphemeralSession": false,
+        "androidTrustedWebActivity": false,
+        "androidPrefersEphemeralSession": false,
+        "androidUseAuthTab": false
+      },
+      "positional": {
+        "ios": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          [
+            "openid",
+            "profile"
+          ],
+          "__undefined__",
+          "__undefined__",
+          false,
+          null,
+          "__undefined__",
+          true,
+          true,
+          null,
+          false
+        ],
+        "android": [
+          "https://issuer.example",
+          "com.example.app:/oauthredirect",
+          "client-id",
+          "__undefined__",
+          [
+            "openid",
+            "profile"
+          ],
+          "__undefined__",
+          "__undefined__",
+          false,
+          0,
+          true,
+          true,
+          "basic",
+          false,
+          "__undefined__",
+          null,
+          false,
+          false
+        ]
+      }
+    },
+    {
       "id": "resumePendingAuthorize/no-argument",
       "method": "resumePendingAuthorize",
       "args": [],

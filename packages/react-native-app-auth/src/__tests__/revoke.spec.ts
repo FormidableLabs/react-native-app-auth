@@ -1,12 +1,10 @@
 import { encodeBase64 } from '../base64';
 import { revoke } from '../index';
 import type { BaseAuthConfiguration } from '../types';
+import { unchecked } from './helpers';
 
 jest.mock('react-native', () => ({ NativeModules: { RNAppAuth: {} }, Platform: { OS: 'ios' } }));
 jest.mock('../base64', () => ({ encodeBase64: jest.fn() }));
-
-// The runtime checks are under test, so these inputs break the types on purpose.
-const unchecked = <T>(value: unknown): T => value as T;
 
 describe('revoke', () => {
   const endpoint = 'https://fixture.example/revoke';

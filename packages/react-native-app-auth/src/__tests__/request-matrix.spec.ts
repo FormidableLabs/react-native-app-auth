@@ -1,5 +1,4 @@
-import { NativeModules, Platform } from 'react-native';
-import type { PlatformOSType } from 'react-native';
+import { NativeModules } from 'react-native';
 import matrix from '../../test-fixtures/request-matrix.json';
 import {
   buildAuthorizeRequest,
@@ -11,6 +10,7 @@ import {
 } from '../adapter';
 import * as api from '../index';
 import { toPositionalArgs } from '../positional';
+import { setPlatform } from './helpers';
 
 jest.mock('react-native', () => ({
   NativeModules: {
@@ -55,10 +55,6 @@ const nativeModule = NativeModules.RNAppAuth as Record<Method, jest.Mock>;
 
 const revive = (args: unknown[]): unknown[] =>
   args.map(arg => (arg === matrix.undefinedMarker ? undefined : arg));
-
-const setPlatform = (os: PlatformOSType) => {
-  (Platform as { OS: PlatformOSType }).OS = os;
-};
 
 describe('request matrix fixture', () => {
   it('covers every native call', () => {
