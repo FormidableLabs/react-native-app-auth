@@ -14,8 +14,9 @@ This example demonstrates how to use the `react-native-app-auth` Expo config plu
 
 ### 1. Install Dependencies
 
-From the repository root:
+From the repository root, build the library (this example links it in place with `portal:`), then install:
 ```bash
+yarn build
 cd examples/expo-cng
 yarn install --immutable
 ```

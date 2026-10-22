@@ -20,7 +20,7 @@ Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (
   - `native-tests/`: scripts that run native tests on a simulator or emulator.
   - `src/__tests__/`, `plugin/src/__tests__/`, `plugin.fixture-coverage.spec.ts`: Jest tests.
 - `examples/demo/`: bare React Native app (workspace `rnaa-demo`) that links the library from the workspace.
-- `examples/expo-cng/`: Expo app using Continuous Native Generation. It is not a workspace and has its own Yarn version. It consumes the library as a `file:` copy.
+- `examples/expo-cng/`: Expo app using Continuous Native Generation. It is not a workspace and has its own Yarn version. It links the library in place with `portal:`.
 - `docs/`: the documentation site.
 - `.changeset/`: pending release notes.
 
@@ -67,7 +67,7 @@ Expo example (`examples/expo-cng`, Yarn 4 through Corepack):
 
 ```sh
 cd examples/expo-cng
-yarn install                         # re-run after every library change and after `yarn build`
+yarn install --immutable             # links the library; re-run only when its dependencies change
 npx expo prebuild --clean --no-install
 cd ios && pod install && cd ..
 xcodebuild -workspace ios/expocng.xcworkspace -scheme expocng -configuration Debug \
@@ -75,7 +75,7 @@ xcodebuild -workspace ios/expocng.xcworkspace -scheme expocng -configuration Deb
 cd android && ./gradlew :app:assembleDebug
 ```
 
-The `file:` dependency is a copy, so the Expo app does not see library edits until you reinstall. Its lockfile entry for `react-native-app-auth` changes whenever the library content does.
+The `portal:` link points at `packages/react-native-app-auth`, so the Expo app sees library edits without reinstalling, and its lockfile entry does not change with library content. Run `yarn build` at the root first: prebuild needs `plugin/build/` and the types need `lib/`. `metro.config.js` adds the library folder to Metro's watch list and resolves the library's imports from the app's `node_modules`, not the library's own.
 
 Metro's default port may already be in use on your machine. Pass `--port <port>` to `react-native start` / `expo start` and the same port to `run-ios`, `run-android`, `expo run:ios` or `expo run:android`.
 

@@ -2655,7 +2655,7 @@ __metadata:
     expo-status-bar: "npm:~57.0.1"
     react: "npm:19.2.3"
     react-native: "npm:0.86.3"
-    react-native-app-auth: "file:../../packages/react-native-app-auth"
+    react-native-app-auth: "portal:../../packages/react-native-app-auth"
     typescript: "npm:~5.8.3"
   languageName: unknown
   linkType: soft
@@ -4350,17 +4350,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-native-app-auth@file:../../packages/react-native-app-auth::locator=expo-cng%40workspace%3A.":
-  version: 8.5.0
-  resolution: "react-native-app-auth@file:../../packages/react-native-app-auth#../../packages/react-native-app-auth::hash=85cd23&locator=expo-cng%40workspace%3A."
+"react-native-app-auth@portal:../../packages/react-native-app-auth::locator=expo-cng%40workspace%3A.":
+  version: 0.0.0-use.local
+  resolution: "react-native-app-auth@portal:../../packages/react-native-app-auth::locator=expo-cng%40workspace%3A."
   dependencies:
     invariant: "npm:2.2.4"
     react-native-base64: "npm:0.0.2"
   peerDependencies:
     react-native: ">=0.86.0"
-  checksum: 10c0/ef9d4f1f16f15c520787da5c7ccb4ca4916718324a4d99a4dc848596c12412a4e618a2066d8a43b5d00ae17adc5f9ea5e2639dac57d8835f0349028adc101922
   languageName: node
-  linkType: hard
+  linkType: soft
 
 "react-native-base64@npm:0.0.2":
   version: 0.0.2
