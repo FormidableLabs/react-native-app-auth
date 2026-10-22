@@ -15,7 +15,7 @@ Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (
   - `lib/`: build output of `react-native-builder-bob`: CommonJS in `lib/commonjs`, ES modules in `lib/module`, and declarations for each under `lib/typescript`. Git-ignored; `yarn build` builds it, and `prepare` rebuilds it before `npm pack` and `npm publish`. A root `yarn install` does not.
   - `test-fixtures/`: JSON fixtures shared by the JS and native tests.
   - `android/`: Android native module.
-  - `ios/`: iOS native module.
+  - `ios/`: iOS native module. `RNAppAuth.mm` implements the generated `NativeRNAppAuthSpec` protocol: each spec method unpacks the request dictionary and calls the Objective-C flow methods in the same file.
   - `plugin/src/`: Expo config plugin (TypeScript, compiled to the git-ignored `plugin/build/`).
   - `native-tests/`: scripts that run native tests on a simulator or emulator.
   - `src/__tests__/`, `plugin/src/__tests__/`, `plugin.fixture-coverage.spec.ts`: Jest tests.

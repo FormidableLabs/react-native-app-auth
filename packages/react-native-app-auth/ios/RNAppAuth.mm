@@ -8,11 +8,48 @@
 #import <React/RCTConvert.h>
 #import "RNAppAuthAuthorizationFlowManager.h"
 #import "RNAppAuthPresentation.h"
+#import <RNAppAuthSpec/RNAppAuthSpec.h>
 
-@interface RNAppAuth()<RNAppAuthAuthorizationFlowManagerDelegate> {
+// The TurboModule spec is adopted here rather than in RNAppAuth.h, so the header imports without C++.
+@interface RNAppAuth()<RNAppAuthAuthorizationFlowManagerDelegate, NativeRNAppAuthSpec> {
     id<OIDExternalUserAgentSession> _currentSession;
 }
 @end
+
+#pragma mark - Request values
+
+// Each spec method receives the request object from src/requests.ts as a dictionary. React Native
+// leaves out keys whose JS value is null or undefined. A missing key, or a value of the wrong type,
+// takes the default the request contract gives it: nil, the flag's default, or 60 s.
+
+/*! @brief The iOS default for an absent connectionTimeoutSeconds, unchanged from 9.x.
+ */
+static double const kDefaultConnectionTimeoutSeconds = 60;
+
+static NSString *_Nullable RNAppAuthString(NSDictionary *request, NSString *key) {
+    id value = request[key];
+    return [value isKindOfClass:[NSString class]] ? value : nil;
+}
+
+static NSArray *_Nullable RNAppAuthArray(NSDictionary *request, NSString *key) {
+    id value = request[key];
+    return [value isKindOfClass:[NSArray class]] ? value : nil;
+}
+
+static NSDictionary *_Nullable RNAppAuthDictionary(NSDictionary *request, NSString *key) {
+    id value = request[key];
+    return [value isKindOfClass:[NSDictionary class]] ? value : nil;
+}
+
+static BOOL RNAppAuthBool(NSDictionary *request, NSString *key, BOOL defaultValue) {
+    id value = request[key];
+    return [value isKindOfClass:[NSNumber class]] ? [value boolValue] : defaultValue;
+}
+
+static double RNAppAuthTimeoutSeconds(NSDictionary *request) {
+    id value = request[@"connectionTimeoutSeconds"];
+    return [value isKindOfClass:[NSNumber class]] ? [value doubleValue] : kDefaultConnectionTimeoutSeconds;
+}
 
 @implementation RNAppAuth
 
@@ -48,123 +85,122 @@ static NSUInteger const kCodeVerifierBytes = 32;
 
 
 
-RCT_EXPORT_MODULE()
+RCT_EXPORT_MODULE(RNAppAuth)
 
-RCT_REMAP_METHOD(register,
-                 issuer: (NSString *) issuer
-                 redirectUrls: (NSArray *) redirectUrls
-                 responseTypes: (NSArray *) responseTypes
-                 grantTypes: (NSArray *) grantTypes
-                 subjectType: (NSString *) subjectType
-                 tokenEndpointAuthMethod: (NSString *) tokenEndpointAuthMethod
-                 additionalParameters: (NSDictionary *_Nullable) additionalParameters
-                 serviceConfiguration: (NSDictionary *_Nullable) serviceConfiguration
-                 connectionTimeoutSeconds: (double) connectionTimeoutSeconds
-                 additionalHeaders: (NSDictionary *_Nullable) additionalHeaders
-                 resolve: (RCTPromiseResolveBlock) resolve
-                 reject: (RCTPromiseRejectBlock)  reject)
+- (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
+    (const facebook::react::ObjCTurboModule::InitParams &)params
 {
-    [self registerWithIssuer:issuer
-                redirectUrls:redirectUrls
-               responseTypes:responseTypes
-                  grantTypes:grantTypes
-                 subjectType:subjectType
-     tokenEndpointAuthMethod:tokenEndpointAuthMethod
-        additionalParameters:additionalParameters
-        serviceConfiguration:serviceConfiguration
-    connectionTimeoutSeconds:connectionTimeoutSeconds
-           additionalHeaders:additionalHeaders
+    return std::make_shared<facebook::react::NativeRNAppAuthSpecJSI>(params);
+}
+
+#pragma mark - NativeRNAppAuthSpec
+
+- (void)prefetchConfiguration:(NSDictionary *)request
+                      resolve:(RCTPromiseResolveBlock)resolve
+                       reject:(RCTPromiseRejectBlock)reject
+{
+    // Nothing to prefetch on iOS. The JS API resolves false without calling this.
+    resolve(@NO);
+}
+
+- (void)registerClient:(NSDictionary *)request
+               resolve:(RCTPromiseResolveBlock)resolve
+                reject:(RCTPromiseRejectBlock)reject
+{
+    [self registerWithIssuer:RNAppAuthString(request, @"issuer")
+                redirectUrls:RNAppAuthArray(request, @"redirectUrls")
+               responseTypes:RNAppAuthArray(request, @"responseTypes")
+                  grantTypes:RNAppAuthArray(request, @"grantTypes")
+                 subjectType:RNAppAuthString(request, @"subjectType")
+     tokenEndpointAuthMethod:RNAppAuthString(request, @"tokenEndpointAuthMethod")
+        additionalParameters:RNAppAuthDictionary(request, @"additionalParameters")
+        serviceConfiguration:RNAppAuthDictionary(request, @"serviceConfiguration")
+    connectionTimeoutSeconds:RNAppAuthTimeoutSeconds(request)
+           additionalHeaders:RNAppAuthDictionary(request, @"additionalHeaders")
                      resolve:resolve
                       reject:reject];
 }
 
-RCT_REMAP_METHOD(authorize,
-                 issuer: (NSString *) issuer
-                 redirectUrl: (NSString *) redirectUrl
-                 clientId: (NSString *) clientId
-                 clientSecret: (NSString *) clientSecret
-                 scopes: (NSArray *) scopes
-                 additionalParameters: (NSDictionary *_Nullable) additionalParameters
-                 serviceConfiguration: (NSDictionary *_Nullable) serviceConfiguration
-                 skipCodeExchange: (BOOL) skipCodeExchange
-                 connectionTimeoutSeconds: (double) connectionTimeoutSeconds
-                 additionalHeaders: (NSDictionary *_Nullable) additionalHeaders
-                 useNonce: (BOOL) useNonce
-                 usePKCE: (BOOL) usePKCE
-                 iosCustomBrowser: (NSString *) iosCustomBrowser
-                 prefersEphemeralSession: (BOOL) prefersEphemeralSession
-                 resolve: (RCTPromiseResolveBlock) resolve
-                 reject: (RCTPromiseRejectBlock)  reject)
+- (void)authorize:(NSDictionary *)request
+          resolve:(RCTPromiseResolveBlock)resolve
+           reject:(RCTPromiseRejectBlock)reject
 {
-    [self authorizeWithIssuer:issuer
-                  redirectUrl:redirectUrl
-                     clientId:clientId
-                 clientSecret:clientSecret
-                       scopes:scopes
-         additionalParameters:additionalParameters
-         serviceConfiguration:serviceConfiguration
-             skipCodeExchange:skipCodeExchange
-     connectionTimeoutSeconds:connectionTimeoutSeconds
-            additionalHeaders:additionalHeaders
-                     useNonce:useNonce
-                      usePKCE:usePKCE
-             iosCustomBrowser:iosCustomBrowser
-      prefersEphemeralSession:prefersEphemeralSession
+    [self authorizeWithIssuer:RNAppAuthString(request, @"issuer")
+                  redirectUrl:RNAppAuthString(request, @"redirectUrl")
+                     clientId:RNAppAuthString(request, @"clientId")
+                 clientSecret:RNAppAuthString(request, @"clientSecret")
+                       scopes:RNAppAuthArray(request, @"scopes")
+         additionalParameters:RNAppAuthDictionary(request, @"additionalParameters")
+         serviceConfiguration:RNAppAuthDictionary(request, @"serviceConfiguration")
+             skipCodeExchange:RNAppAuthBool(request, @"skipCodeExchange", NO)
+     connectionTimeoutSeconds:RNAppAuthTimeoutSeconds(request)
+            additionalHeaders:RNAppAuthDictionary(request, @"additionalHeaders")
+                     useNonce:RNAppAuthBool(request, @"useNonce", YES)
+                      usePKCE:RNAppAuthBool(request, @"usePKCE", YES)
+             iosCustomBrowser:RNAppAuthString(request, @"iosCustomBrowser")
+      prefersEphemeralSession:RNAppAuthBool(request, @"iosPrefersEphemeralSession", NO)
                       resolve:resolve
                        reject:reject];
 }
 
-RCT_REMAP_METHOD(refresh,
-                 issuer: (NSString *) issuer
-                 redirectUrl: (NSString *) redirectUrl
-                 clientId: (NSString *) clientId
-                 clientSecret: (NSString *) clientSecret
-                 refreshToken: (NSString *) refreshToken
-                 scopes: (NSArray *) scopes
-                 additionalParameters: (NSDictionary *_Nullable) additionalParameters
-                 serviceConfiguration: (NSDictionary *_Nullable) serviceConfiguration
-                 connectionTimeoutSeconds: (double) connectionTimeoutSeconds
-                 additionalHeaders: (NSDictionary *_Nullable) additionalHeaders
-                 iosCustomBrowser: (NSString *) iosCustomBrowser
-                 resolve:(RCTPromiseResolveBlock) resolve
-                 reject: (RCTPromiseRejectBlock)  reject)
+- (void)resumePendingAuthorize:(NSDictionary *)request
+                       resolve:(RCTPromiseResolveBlock)resolve
+                        reject:(RCTPromiseRejectBlock)reject
 {
-    [self refreshWithIssuer:issuer
-                redirectUrl:redirectUrl
-                   clientId:clientId
-               clientSecret:clientSecret
-               refreshToken:refreshToken
-                     scopes:scopes
-       additionalParameters:additionalParameters
-       serviceConfiguration:serviceConfiguration
-   connectionTimeoutSeconds:connectionTimeoutSeconds
-          additionalHeaders:additionalHeaders
-           iosCustomBrowser:iosCustomBrowser
+    // Only Android can orphan an authorization result. The JS API resolves null without calling this.
+    resolve(nil);
+}
+
+- (void)refresh:(NSDictionary *)request
+        resolve:(RCTPromiseResolveBlock)resolve
+         reject:(RCTPromiseRejectBlock)reject
+{
+    [self refreshWithIssuer:RNAppAuthString(request, @"issuer")
+                redirectUrl:RNAppAuthString(request, @"redirectUrl")
+                   clientId:RNAppAuthString(request, @"clientId")
+               clientSecret:RNAppAuthString(request, @"clientSecret")
+               refreshToken:RNAppAuthString(request, @"refreshToken")
+                     scopes:RNAppAuthArray(request, @"scopes")
+       additionalParameters:RNAppAuthDictionary(request, @"additionalParameters")
+       serviceConfiguration:RNAppAuthDictionary(request, @"serviceConfiguration")
+   connectionTimeoutSeconds:RNAppAuthTimeoutSeconds(request)
+          additionalHeaders:RNAppAuthDictionary(request, @"additionalHeaders")
+           iosCustomBrowser:RNAppAuthString(request, @"iosCustomBrowser")
                     resolve:resolve
                      reject:reject];
 }
 
-RCT_REMAP_METHOD(logout,
-                 issuer: (NSString *) issuer
-                 idTokenHint: (NSString *) idTokenHint
-                 postLogoutRedirectURL: (NSString *) postLogoutRedirectURL
-                 serviceConfiguration: (NSDictionary *_Nullable) serviceConfiguration
-                 additionalParameters: (NSDictionary *_Nullable) additionalParameters
-                 iosCustomBrowser: (NSString *) iosCustomBrowser
-                 prefersEphemeralSession: (BOOL) prefersEphemeralSession
-                 resolve:(RCTPromiseResolveBlock) resolve
-                 reject: (RCTPromiseRejectBlock)  reject)
+- (void)logout:(NSDictionary *)request
+       resolve:(RCTPromiseResolveBlock)resolve
+        reject:(RCTPromiseRejectBlock)reject
 {
-    [self logoutWithIssuer:issuer
-               idTokenHint:idTokenHint
-     postLogoutRedirectURL:postLogoutRedirectURL
-      serviceConfiguration:serviceConfiguration
-      additionalParameters:additionalParameters
-          iosCustomBrowser:iosCustomBrowser
-   prefersEphemeralSession:prefersEphemeralSession
+    [self logoutWithIssuer:RNAppAuthString(request, @"issuer")
+               idTokenHint:RNAppAuthString(request, @"idToken")
+     postLogoutRedirectURL:RNAppAuthString(request, @"postLogoutRedirectUrl")
+      serviceConfiguration:RNAppAuthDictionary(request, @"serviceConfiguration")
+      additionalParameters:RNAppAuthDictionary(request, @"additionalParameters")
+          iosCustomBrowser:RNAppAuthString(request, @"iosCustomBrowser")
+   prefersEphemeralSession:RNAppAuthBool(request, @"iosPrefersEphemeralSession", NO)
                    resolve:resolve
                     reject:reject];
 }
+
+- (void)cancel:(RCTPromiseResolveBlock)resolve
+        reject:(RCTPromiseRejectBlock)reject
+{
+    id<OIDExternalUserAgentSession> session = _currentSession;
+    if (session == nil) {
+        // Nothing in flight, or the redirect was already accepted and the code exchange is running.
+        resolve(@NO);
+        return;
+    }
+    // AppAuth calls the flow's callback with a cancellation error, which rejects the pending
+    // authorize or logout promise with the code it uses today.
+    [session cancel];
+    resolve(@YES);
+}
+
+#pragma mark - Flows
 
 - (void)registerWithIssuer: (NSString *) issuer
                  redirectUrls: (NSArray *) redirectUrls
@@ -496,7 +532,7 @@ RCT_REMAP_METHOD(logout,
         return;
     }
     appDelegate.authorizationFlowManagerDelegate = self;
-    __weak typeof(self) weakSelf = self;
+    __weak __typeof(self) weakSelf = self;
     // Set when the flow's callback has run. The callback can run synchronously, before the
     // presenting call below returns (e.g. when the user-agent fails to open).
     __block BOOL flowCompleted = NO;
@@ -513,7 +549,7 @@ RCT_REMAP_METHOD(logout,
 #endif
     
     OIDAuthorizationCallback callback = ^(OIDAuthorizationResponse *_Nullable authorizationResponse, NSError *_Nullable error) {
-                                                   typeof(self) strongSelf = weakSelf;
+                                                   __typeof(self) strongSelf = weakSelf;
                                                    flowCompleted = YES;
                                                    strongSelf->_currentSession = nil;
                                                    [UIApplication.sharedApplication endBackgroundTask:rnAppAuthTaskId];
@@ -550,7 +586,7 @@ RCT_REMAP_METHOD(logout,
                                                        OIDAuthState *_Nullable authState,
                                                        NSError *_Nullable error
                                                        ) {
-                                                           typeof(self) strongSelf = weakSelf;
+                                                           __typeof(self) strongSelf = weakSelf;
                                                            flowCompleted = YES;
                                                            strongSelf->_currentSession = nil;
                                                            [UIApplication.sharedApplication endBackgroundTask:rnAppAuthTaskId];
@@ -656,7 +692,7 @@ RCT_REMAP_METHOD(logout,
         return;
     }
     appDelegate.authorizationFlowManagerDelegate = self;
-    __weak typeof(self) weakSelf = self;
+    __weak __typeof(self) weakSelf = self;
     // Set when the flow's callback has run. The callback can run synchronously, before the
     // presenting call below returns (e.g. when the user-agent fails to open).
     __block BOOL flowCompleted = NO;
@@ -676,7 +712,7 @@ RCT_REMAP_METHOD(logout,
     _currentSession = [OIDAuthorizationService presentEndSessionRequest: endSessionRequest
                                                       externalUserAgent: externalUserAgent
                                              callback: ^(OIDEndSessionResponse *_Nullable response, NSError *_Nullable error) {
-                                                          typeof(self) strongSelf = weakSelf;
+                                                          __typeof(self) strongSelf = weakSelf;
                                                           flowCompleted = YES;
                                                           strongSelf->_currentSession = nil;
                                                           [UIApplication.sharedApplication endBackgroundTask:rnAppAuthTaskId];

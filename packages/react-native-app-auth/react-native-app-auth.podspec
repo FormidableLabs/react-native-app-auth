@@ -11,8 +11,11 @@ Pod::Spec.new do |s|
   s.homepage     = package['homepage']
   s.platform     = :ios, '15.1'
   s.source       = { :git => 'https://github.com/FormidableLabs/react-native-app-auth.git', :tag => "v#{s.version}" }
-  s.source_files  = 'ios/**/*.{h,m}'
+  s.source_files  = 'ios/**/*.{h,m,mm}'
   s.requires_arc = true
-  s.dependency 'React-Core'
   s.dependency 'AppAuth', '>= 1.7.6'
+
+  # React Native's helper adds React-Core, the generated RNAppAuthSpec code (ReactCodegen) and the
+  # TurboModule headers and C++ flags the .mm needs.
+  install_modules_dependencies(s)
 end
