@@ -18,9 +18,11 @@ import {
 import type {
   AdditionalHeaders,
   AndroidBrowser,
+  AnyAuthConfiguration,
   AppAuthError,
   AppAuthErrorCode,
   AuthConfiguration,
+  AuthOptions,
   AuthorizeCodeResult,
   AuthorizeResult,
   AuthorizeTokenResult,
@@ -29,6 +31,7 @@ import type {
   BuiltInParameters,
   BuiltInRegistrationParameters,
   ClientAuthMethod,
+  CodeAuthConfiguration,
   CustomHeaders,
   EndSessionConfiguration,
   EndSessionResult,
@@ -54,12 +57,17 @@ type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ?
 type Expect<T extends true> = T;
 
 const issuer = 'https://issuer.example';
+// Configs declared with each flow type, as apps declare them.
 const config: AuthConfiguration = {
   issuer,
   clientId: 'client-id',
   redirectUrl: 'com.example.app:/oauthredirect',
   scopes: ['openid', 'profile'],
 };
+const codeConfig: CodeAuthConfiguration = { ...config, skipCodeExchange: true };
+const options: AuthOptions = config;
+// @ts-expect-error skipping the exchange needs CodeAuthConfiguration, not AuthConfiguration
+const bad: AuthConfiguration = { ...config, skipCodeExchange: true };
 
 export async function everyPublicCall(skipCodeExchange: boolean) {
   const prefetched = await prefetchConfiguration({ ...config, warmAndPrefetchChrome: true });
@@ -71,8 +79,10 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     additionalHeaders: { 'X-Example': 'value' },
   });
 
-  // No skipCodeExchange, or a literal false: the token result.
-  const tokens = await authorize({
+  // The config type selects the result. A declared AuthConfiguration, an inline config
+  // without the flag, or a literal false: tokens.
+  const tokens = await authorize(config);
+  const inlineTokens = await authorize({
     issuer,
     clientId: 'client-id',
     redirectUrl: 'com.example.app:/oauthredirect',
@@ -82,15 +92,17 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
   // @ts-expect-error a full exchange consumes the authorization code
   tokens.authorizationCode;
 
-  // A literal true: the code result.
-  const code = await authorize({ ...config, skipCodeExchange: true });
+  // A declared CodeAuthConfiguration, or a literal true: the code.
+  const code = await authorize(codeConfig);
+  const inlineCode = await authorize({ ...config, skipCodeExchange: true });
   const verifier: string | undefined = code.codeVerifier;
   // @ts-expect-error the code result carries no refresh token
   code.refreshToken;
 
-  // A boolean, or a config declared as AuthConfiguration: the union, which has to be narrowed.
-  const either = await authorize({ ...config, skipCodeExchange });
-  const fromDeclaredConfig = await authorize(config);
+  // A runtime boolean or an AnyAuthConfiguration: the union, which has to be narrowed.
+  const either = await authorize({ ...options, skipCodeExchange });
+  const anyConfig: AnyAuthConfiguration = { ...options, skipCodeExchange };
+  const fromAnyConfig = await authorize(anyConfig);
   // @ts-expect-error refreshToken exists on only one member of the union
   either.refreshToken;
   if ('authorizationCode' in either) {
@@ -99,10 +111,17 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     type _tokens = Expect<Equal<typeof either, AuthorizeTokenResult>>;
   }
 
+  // resumePendingAuthorize follows the same rule; no argument means the token flow.
   const resumed = await resumePendingAuthorize();
-  await resumePendingAuthorize({ skipCodeExchange: true, connectionTimeoutSeconds: 5 });
+  const resumedFromConfig = await resumePendingAuthorize(config);
+  const resumedCode = await resumePendingAuthorize({ skipCodeExchange: true, connectionTimeoutSeconds: 5 });
+  const resumedEither = await resumePendingAuthorize({ skipCodeExchange });
 
+  // refresh and prefetchConfiguration take either flow's config.
   const refreshed = await refresh(config, { refreshToken: 'refresh-token' });
+  await refresh(codeConfig, { refreshToken: 'refresh-token' });
+  await refresh(anyConfig, { refreshToken: 'refresh-token' });
+  await prefetchConfiguration(codeConfig);
 
   const response = await revoke(
     { ...config, clientSecret: 'client-secret' },
@@ -127,11 +146,16 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     Expect<Equal<typeof prefetched, boolean>>,
     Expect<Equal<typeof registration, RegistrationResponse>>,
     Expect<Equal<typeof tokens, AuthorizeTokenResult>>,
+    Expect<Equal<typeof inlineTokens, AuthorizeTokenResult>>,
     Expect<Equal<typeof explicitTokens, AuthorizeTokenResult>>,
     Expect<Equal<typeof code, AuthorizeCodeResult>>,
+    Expect<Equal<typeof inlineCode, AuthorizeCodeResult>>,
     Expect<Equal<typeof either, AuthorizeResult>>,
-    Expect<Equal<typeof fromDeclaredConfig, AuthorizeResult>>,
-    Expect<Equal<typeof resumed, AuthorizeResult | null>>,
+    Expect<Equal<typeof fromAnyConfig, AuthorizeResult>>,
+    Expect<Equal<typeof resumed, AuthorizeTokenResult | null>>,
+    Expect<Equal<typeof resumedFromConfig, AuthorizeTokenResult | null>>,
+    Expect<Equal<typeof resumedCode, AuthorizeCodeResult | null>>,
+    Expect<Equal<typeof resumedEither, AuthorizeResult | null>>,
     Expect<Equal<typeof refreshed, RefreshResult>>,
     Expect<Equal<typeof response, Response>>,
     Expect<Equal<typeof ended, EndSessionResult>>,
@@ -190,4 +214,4 @@ export type PublicTypes = [
   RevokeConfiguration,
   ServiceConfiguration,
 ];
-export { supportedCodes, unknownCode, timeouts };
+export { bad, supportedCodes, unknownCode, timeouts };

@@ -76,7 +76,8 @@ export interface BuiltInParameters {
 
 export type BaseAuthConfiguration = BaseConfiguration & { clientId: string };
 
-export type AuthConfiguration = BaseAuthConfiguration & {
+/** Everything `authorize`, `refresh` and `prefetchConfiguration` accept, except the flow selector. */
+export type AuthOptions = BaseAuthConfiguration & {
   clientSecret?: string;
   scopes: string[];
   redirectUrl: string;
@@ -91,7 +92,6 @@ export type AuthConfiguration = BaseAuthConfiguration & {
   useNonce?: boolean;
   usePKCE?: boolean;
   warmAndPrefetchChrome?: boolean;
-  skipCodeExchange?: boolean;
   iosCustomBrowser?: IOSCustomBrowser;
   androidAllowCustomBrowsers?: AndroidBrowser[];
   androidTrustedWebActivity?: boolean;
@@ -101,6 +101,21 @@ export type AuthConfiguration = BaseAuthConfiguration & {
    *  Opt-in during the betas. */
   androidUseAuthTab?: boolean;
 };
+
+/**
+ * The token flow: `authorize` exchanges the code and resolves tokens. Declare configs with this type.
+ * 10.0: `skipCodeExchange` may only be `false` here. A config that skips the exchange is a
+ * `CodeAuthConfiguration`, so the compiler knows which result `authorize` returns from the config's
+ * type alone. A 9.x config object that set `skipCodeExchange: true` under this type fails to compile
+ * and the error names the fix; configs that never set the flag change nothing.
+ */
+export type AuthConfiguration = AuthOptions & { skipCodeExchange?: false };
+
+/** The code flow: `authorize` resolves the authorization code and the app exchanges it itself. */
+export type CodeAuthConfiguration = AuthOptions & { skipCodeExchange: true };
+
+/** Either flow, when the choice is only known at runtime. `authorize` then resolves the union. */
+export type AnyAuthConfiguration = AuthOptions & { skipCodeExchange?: boolean };
 
 /** 10.0: `clientId` is no longer required (9.x required it and never used it). Browser options
  *  that the runtime already honoured are now typed. */
@@ -149,8 +164,8 @@ export interface AuthorizeCodeResult {
   tokenType?: string;
 }
 
-/** 10.0: a union. `authorize` has overloads keyed on `skipCodeExchange` so most apps see the right member
- *  without narrowing. */
+/** 10.0: a union. `authorize` picks the member from the config type (`AuthConfiguration` → tokens,
+ *  `CodeAuthConfiguration` → code, `AnyAuthConfiguration` → this union). */
 export type AuthorizeResult = AuthorizeTokenResult | AuthorizeCodeResult;
 
 export interface RefreshResult {
@@ -246,13 +261,15 @@ export interface AppAuthError extends Error {
 /*
  * Public function signatures (implemented in src/index.ts):
  *
- *   prefetchConfiguration(config: AuthConfiguration): Promise<boolean>;           // 10.0: was Promise<void>
+ *   prefetchConfiguration(config: AnyAuthConfiguration): Promise<boolean>;        // 10.0: was Promise<void>
  *   register(config: RegistrationConfiguration): Promise<RegistrationResponse>;
- *   authorize(config: AuthConfiguration & { skipCodeExchange: true }): Promise<AuthorizeCodeResult>;
- *   authorize(config: AuthConfiguration & { skipCodeExchange?: false }): Promise<AuthorizeTokenResult>;
- *   authorize(config: AuthConfiguration): Promise<AuthorizeResult>;
+ *   authorize(config: CodeAuthConfiguration): Promise<AuthorizeCodeResult>;
+ *   authorize(config: AuthConfiguration): Promise<AuthorizeTokenResult>;
+ *   authorize(config: AnyAuthConfiguration): Promise<AuthorizeResult>;
+ *   resumePendingAuthorize(config: ResumePendingAuthorizeConfiguration & { skipCodeExchange: true }): Promise<AuthorizeCodeResult | null>;
+ *   resumePendingAuthorize(config?: ResumePendingAuthorizeConfiguration & { skipCodeExchange?: false }): Promise<AuthorizeTokenResult | null>;
  *   resumePendingAuthorize(config?: ResumePendingAuthorizeConfiguration): Promise<AuthorizeResult | null>;
- *   refresh(config: AuthConfiguration, refreshConfig: RefreshConfiguration): Promise<RefreshResult>;
+ *   refresh(config: AnyAuthConfiguration, refreshConfig: RefreshConfiguration): Promise<RefreshResult>;
  *   revoke(config: BaseAuthConfiguration & { clientSecret?: string }, revokeConfig: RevokeConfiguration): Promise<Response>;
  *                                                                                  // 10.0: typed as it behaves (was Promise<void>)
  *   logout(config: EndSessionConfiguration, logoutConfig: LogoutConfiguration): Promise<EndSessionResult>;

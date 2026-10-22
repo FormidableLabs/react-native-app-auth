@@ -10,10 +10,12 @@ import {
 import { wrapNativeAuthPromise } from './errors';
 import { toPositionalArgs } from './positional';
 import type {
+  AnyAuthConfiguration,
   AuthConfiguration,
   AuthorizeCodeResult,
   AuthorizeResult,
   AuthorizeTokenResult,
+  CodeAuthConfiguration,
   EndSessionConfiguration,
   EndSessionResult,
   LogoutConfiguration,
@@ -44,9 +46,11 @@ export { revoke } from './revoke';
 export type {
   AdditionalHeaders,
   AndroidBrowser,
+  AnyAuthConfiguration,
   AppAuthError,
   AppAuthErrorCode,
   AuthConfiguration,
+  AuthOptions,
   AuthorizeCodeResult,
   AuthorizeResult,
   AuthorizeTokenResult,
@@ -55,6 +59,7 @@ export type {
   BuiltInParameters,
   BuiltInRegistrationParameters,
   ClientAuthMethod,
+  CodeAuthConfiguration,
   CustomHeaders,
   EndSessionConfiguration,
   EndSessionResult,
@@ -95,7 +100,7 @@ const callNative = <T>(method: keyof LegacyNativeModule, args: unknown[]): Promi
  * Resolves `true` when Android's native prefetch settles successfully and `false` when it rejects.
  * Other platforms resolve `false` without a native call.
  */
-export const prefetchConfiguration = async (config: AuthConfiguration): Promise<boolean> => {
+export const prefetchConfiguration = async (config: AnyAuthConfiguration): Promise<boolean> => {
   const request = buildPrefetchConfigurationRequest(config);
   if (Platform.OS !== 'android') {
     return false;
@@ -137,14 +142,11 @@ export const register = (config: RegistrationConfiguration): Promise<Registratio
   return callNative('register', toPositionalArgs.register(Platform.OS, request));
 };
 
-export function authorize(
-  config: AuthConfiguration & { skipCodeExchange: true }
-): Promise<AuthorizeCodeResult>;
-export function authorize(
-  config: AuthConfiguration & { skipCodeExchange?: false }
-): Promise<AuthorizeTokenResult>;
-export function authorize(config: AuthConfiguration): Promise<AuthorizeResult>;
-export function authorize(config: AuthConfiguration): Promise<AuthorizeResult> {
+// The config type selects the flow and so the result type.
+export function authorize(config: CodeAuthConfiguration): Promise<AuthorizeCodeResult>;
+export function authorize(config: AuthConfiguration): Promise<AuthorizeTokenResult>;
+export function authorize(config: AnyAuthConfiguration): Promise<AuthorizeResult>;
+export function authorize(config: AnyAuthConfiguration): Promise<AuthorizeResult> {
   const request = buildAuthorizeRequest(config);
   validateIssuerOrServiceConfigurationEndpoints(config.issuer, config.serviceConfiguration);
   validateClientId(config.clientId);
@@ -157,9 +159,18 @@ export function authorize(config: AuthConfiguration): Promise<AuthorizeResult> {
 }
 
 /** Android only: claims an authorization result orphaned by process death. Other platforms resolve `null`. */
-export const resumePendingAuthorize = (
+export function resumePendingAuthorize(
+  config: ResumePendingAuthorizeConfiguration & { skipCodeExchange: true }
+): Promise<AuthorizeCodeResult | null>;
+export function resumePendingAuthorize(
+  config?: ResumePendingAuthorizeConfiguration & { skipCodeExchange?: false }
+): Promise<AuthorizeTokenResult | null>;
+export function resumePendingAuthorize(
+  config?: ResumePendingAuthorizeConfiguration
+): Promise<AuthorizeResult | null>;
+export function resumePendingAuthorize(
   config: ResumePendingAuthorizeConfiguration = {}
-): Promise<AuthorizeResult | null> => {
+): Promise<AuthorizeResult | null> {
   const request = buildResumePendingAuthorizeRequest(config);
   const platform = Platform.OS;
   if (platform !== 'android') {
@@ -173,10 +184,10 @@ export const resumePendingAuthorize = (
     'resumePendingAuthorize',
     toPositionalArgs.resumePendingAuthorize(platform, request)
   );
-};
+}
 
 export const refresh = (
-  config: AuthConfiguration,
+  config: AnyAuthConfiguration,
   refreshConfig: RefreshConfiguration
 ): Promise<RefreshResult> => {
   const request = buildRefreshRequest(config, refreshConfig);

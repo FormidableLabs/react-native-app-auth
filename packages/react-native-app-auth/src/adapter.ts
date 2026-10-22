@@ -8,7 +8,7 @@
  * default parameters used in 9.x, so a `null` passes through to native unchanged.
  */
 import type {
-  AuthConfiguration,
+  AnyAuthConfiguration,
   EndSessionConfiguration,
   LogoutConfiguration,
   RefreshConfiguration,
@@ -32,7 +32,7 @@ const definedOnly = <T extends object>(request: T): T =>
   Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined)) as T;
 
 export const buildPrefetchConfigurationRequest = (
-  config: AuthConfiguration
+  config: AnyAuthConfiguration
 ): PrefetchConfigurationRequest =>
   definedOnly({
     issuer: config.issuer,
@@ -66,7 +66,7 @@ export const buildRegisterRequest = (config: RegistrationConfiguration): Registe
     additionalParameters: config.additionalParameters,
   });
 
-export const buildAuthorizeRequest = (config: AuthConfiguration): AuthorizeRequest =>
+export const buildAuthorizeRequest = (config: AnyAuthConfiguration): AuthorizeRequest =>
   definedOnly({
     issuer: config.issuer,
     serviceConfiguration: config.serviceConfiguration,
@@ -111,7 +111,7 @@ export const buildResumePendingAuthorizeRequest = (
   });
 
 export const buildRefreshRequest = (
-  config: AuthConfiguration,
+  config: AnyAuthConfiguration,
   refreshConfig: RefreshConfiguration
 ): RefreshRequest =>
   definedOnly({

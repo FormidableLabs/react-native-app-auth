@@ -13,7 +13,7 @@ import type {
   RegisterRequest,
   ResumePendingAuthorizeRequest,
 } from './requests';
-import type { AuthConfiguration } from './types';
+import type { AnyAuthConfiguration } from './types';
 
 // 9.x `convertTimeoutForPlatform`: the platform default when unset, then milliseconds on Android.
 const convertTimeoutForPlatform = (
@@ -22,7 +22,7 @@ const convertTimeoutForPlatform = (
 ): number => (platform === 'android' ? connectionTimeout * SECOND_IN_MS : connectionTimeout);
 
 /** Fields Android's 9.x `prefetchConfiguration` receives but never reads; the 10.0 request drops them. */
-export type LegacyPrefetchFields = Pick<AuthConfiguration, 'redirectUrl' | 'clientId' | 'scopes'>;
+export type LegacyPrefetchFields = Pick<AnyAuthConfiguration, 'redirectUrl' | 'clientId' | 'scopes'>;
 
 export const toPositionalArgs = {
   /** Android only; 9.x makes no native call on other platforms. */

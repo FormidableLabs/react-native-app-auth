@@ -9,7 +9,6 @@ import {
   prefetchConfiguration,
   resumePendingAuthorize,
   AuthConfiguration,
-  AuthorizeResult,
   AuthorizeTokenResult,
 } from 'react-native-app-auth';
 
@@ -22,11 +21,7 @@ const duendeConfig: AuthConfiguration = {
 };
 
 const postLogoutRedirectUrl = 'io.identityserver.demo:/oauthredirect';
-let startupRecovery: Promise<AuthorizeResult | null> | undefined;
-
-// A result without an authorization code is a completed token exchange. This app never skips it.
-const isTokenResult = (result: AuthorizeResult): result is AuthorizeTokenResult =>
-  !('authorizationCode' in result);
+let startupRecovery: Promise<AuthorizeTokenResult | null> | undefined;
 
 export default function App() {
   const [authState, setAuthState] = useState<AuthorizeTokenResult | null>(null);
@@ -37,7 +32,7 @@ export default function App() {
     // Share the claim across development Strict Mode's effect remounts.
     startupRecovery = startupRecovery || resumePendingAuthorize(duendeConfig);
     startupRecovery.then(result => {
-      if (mounted && result && isTokenResult(result)) {
+      if (mounted && result) {
         setAuthState(result);
       }
     }).catch(error => {
@@ -79,8 +74,6 @@ export default function App() {
         ...duendeConfig,
         connectionTimeoutSeconds: 5,
         iosPrefersEphemeralSession: true,
-        // A literal `false` selects the token result type.
-        skipCodeExchange: false,
       })
     );
 
