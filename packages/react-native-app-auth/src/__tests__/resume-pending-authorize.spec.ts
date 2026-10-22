@@ -1,14 +1,18 @@
-import { NativeModules } from 'react-native';
+import { TurboModuleRegistry } from 'react-native';
 import { resumePendingAuthorize } from '../index';
 import { setPlatform, unchecked } from './helpers';
 
-jest.mock('react-native', () => ({
-  NativeModules: { RNAppAuth: { resumePendingAuthorize: jest.fn() } },
-  Platform: { OS: 'android' },
-}));
+jest.mock('react-native', () => {
+  const RNAppAuth = { resumePendingAuthorize: jest.fn() };
+  return {
+    TurboModuleRegistry: { get: (name: string) => (name === 'RNAppAuth' ? RNAppAuth : null) },
+    Platform: { OS: 'android' },
+  };
+});
 
 describe('resumePendingAuthorize', () => {
-  const nativeResume: jest.Mock = NativeModules.RNAppAuth.resumePendingAuthorize;
+  const nativeResume = (TurboModuleRegistry.get('RNAppAuth') as unknown as Record<string, jest.Mock>)
+    .resumePendingAuthorize!;
 
   beforeEach(() => {
     setPlatform('android');
@@ -18,7 +22,12 @@ describe('resumePendingAuthorize', () => {
 
   it('supports an unconditional startup call with the Android defaults', async () => {
     await expect(resumePendingAuthorize()).resolves.toBeNull();
-    expect(nativeResume).toHaveBeenCalledWith(undefined, 15000, undefined, false, undefined, 'basic', false);
+    // The 15 s timeout default is applied natively (RequestParser), so no timeout is sent.
+    expect(nativeResume).toHaveBeenCalledWith({
+      dangerouslyAllowInsecureHttpRequests: false,
+      clientAuthMethod: 'basic',
+      skipCodeExchange: false,
+    });
   });
 
   it('preserves client authentication, exchange mode and transport options', async () => {
@@ -33,7 +42,15 @@ describe('resumePendingAuthorize', () => {
       dangerouslyAllowInsecureHttpRequests: true,
       connectionTimeoutSeconds: 5,
     });
-    expect(nativeResume).toHaveBeenCalledWith(parameters, 5000, headers, true, 'fixture-secret', 'post', true);
+    expect(nativeResume).toHaveBeenCalledWith({
+      customHeaders: headers,
+      connectionTimeoutSeconds: 5,
+      dangerouslyAllowInsecureHttpRequests: true,
+      additionalParameters: parameters,
+      clientSecret: 'fixture-secret',
+      clientAuthMethod: 'post',
+      skipCodeExchange: true,
+    });
   });
 
   it('returns a recovered result unchanged', async () => {

@@ -11,7 +11,7 @@ Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (
 ## Repository layout
 
 - `packages/react-native-app-auth/`: the published package.
-  - `src/`: the JS API in TypeScript. `index.ts` is the public entry point, `types.ts` the public types, `requests.ts` the request objects sent to the native module.
+  - `src/`: the JS API in TypeScript. `index.ts` is the public entry point, `types.ts` the public types, `requests.ts` the request objects sent to the native module. `NativeRNAppAuth.ts` is the Codegen spec of the TurboModule; the `codegenConfig` block in `package.json` (`RNAppAuthSpec`) generates the native interfaces for both platforms from it.
   - `lib/`: build output of `react-native-builder-bob`: CommonJS in `lib/commonjs`, ES modules in `lib/module`, and declarations for each under `lib/typescript`. Git-ignored; `yarn build` builds it, and `prepare` rebuilds it before `npm pack` and `npm publish`. A root `yarn install` does not.
   - `test-fixtures/`: JSON fixtures shared by the JS and native tests.
   - `android/`: Android native module.
@@ -101,8 +101,9 @@ CI runs install, build, lint, typecheck, the type tests, the pack check and Jest
 
 Read the tests before changing behaviour. Paths are relative to `packages/react-native-app-auth/` unless they start with `examples/`.
 
-- JS API, argument validation and per-platform native arguments: `src/__tests__/index.spec.ts`
-- Request object and exact native arguments for each call and platform: `test-fixtures/request-matrix.json`, run by `src/__tests__/request-matrix.spec.ts`.
+- JS API, argument validation and the request each call sends to the TurboModule: `src/__tests__/index.spec.ts`
+- Request object for each call, the spec method that receives it and the platforms that call native code: `test-fixtures/request-matrix.json`, run by `src/__tests__/request-matrix.spec.ts`.
+- Importing without the native module, and the linking error a call then raises: `src/__tests__/unlinked-native-module.spec.ts`.
 - Revoke: `src/__tests__/revoke.spec.ts`; its Basic auth encoding: `src/__tests__/base64.spec.ts`. Native error mapping: `src/__tests__/native-auth-errors.spec.ts`. Android process-death recovery API: `src/__tests__/resume-pending-authorize.spec.ts`. Prefetch result: `src/__tests__/prefetch-configuration.spec.ts`.
 - Result keys, absent values and error codes per platform: `test-fixtures/result-shapes.json`. Event sequences for the authorize and logout flows: `test-fixtures/flow-sequences.json`. Both are for the native tests.
 - Public types as an app sees them, including the `authorize` overloads: `type-tests/consumer.ts`.

@@ -3,7 +3,11 @@ import { revoke } from '../index';
 import type { BaseAuthConfiguration } from '../types';
 import { unchecked } from './helpers';
 
-jest.mock('react-native', () => ({ NativeModules: { RNAppAuth: {} }, Platform: { OS: 'ios' } }));
+// revoke runs in JS; the native module is never called.
+jest.mock('react-native', () => ({
+  TurboModuleRegistry: { get: () => ({}) },
+  Platform: { OS: 'ios' },
+}));
 jest.mock('../base64', () => ({ encodeBase64: jest.fn() }));
 
 describe('revoke', () => {

@@ -1,16 +1,20 @@
-import { NativeModules } from 'react-native';
+import { TurboModuleRegistry } from 'react-native';
 import type { PlatformOSType } from 'react-native';
 import { prefetchConfiguration } from '../index';
 import type { AuthConfiguration } from '../types';
 import { setPlatform, unchecked } from './helpers';
 
-jest.mock('react-native', () => ({
-  NativeModules: { RNAppAuth: { prefetchConfiguration: jest.fn() } },
-  Platform: { OS: 'android' },
-}));
+jest.mock('react-native', () => {
+  const RNAppAuth = { prefetchConfiguration: jest.fn() };
+  return {
+    TurboModuleRegistry: { get: (name: string) => (name === 'RNAppAuth' ? RNAppAuth : null) },
+    Platform: { OS: 'android' },
+  };
+});
 
 describe('prefetchConfiguration', () => {
-  const nativePrefetch: jest.Mock = NativeModules.RNAppAuth.prefetchConfiguration;
+  const nativePrefetch = (TurboModuleRegistry.get('RNAppAuth') as unknown as Record<string, jest.Mock>)
+    .prefetchConfiguration!;
   const config: AuthConfiguration = {
     issuer: 'https://fixture.example',
     clientId: 'fixture-client',

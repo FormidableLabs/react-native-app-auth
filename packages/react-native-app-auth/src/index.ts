@@ -1,4 +1,6 @@
-import { NativeModules, Platform } from 'react-native';
+import { Platform } from 'react-native';
+import NativeRNAppAuth from './NativeRNAppAuth';
+import type { Spec } from './NativeRNAppAuth';
 import {
   buildAuthorizeRequest,
   buildLogoutRequest,
@@ -8,9 +10,9 @@ import {
   buildResumePendingAuthorizeRequest,
 } from './adapter';
 import { wrapNativeAuthPromise } from './errors';
-import { toPositionalArgs } from './positional';
 import type {
   AnyAuthConfiguration,
+  AppAuthError,
   AuthConfiguration,
   AuthorizeCodeResult,
   AuthorizeResult,
@@ -78,20 +80,26 @@ export type {
   ServiceConfiguration,
 } from './types';
 
-type LegacyNativeMethod = (...args: unknown[]) => unknown;
+const linkingErrorMessage = (): string =>
+  "The package 'react-native-app-auth' doesn't seem to be linked. Make sure: \n\n" +
+  (Platform.OS === 'ios' ? "- You have run 'pod install'\n" : '') +
+  '- You rebuilt the app after installing the package\n' +
+  '- You are not using Expo Go\n';
 
-/** The 9.x native module, called with positional arguments until the module moves to the TurboModule. */
-type LegacyNativeModule = Record<
-  'prefetchConfiguration' | 'register' | 'authorize' | 'resumePendingAuthorize' | 'refresh' | 'logout',
-  LegacyNativeMethod
->;
-
-const { RNAppAuth } = NativeModules as { RNAppAuth: LegacyNativeModule };
+// Checked when a call is made, not on import, so importing the package never throws (as in 9.x).
+const nativeModule = (): Spec => {
+  if (!NativeRNAppAuth) {
+    const error = new Error(linkingErrorMessage()) as AppAuthError;
+    error.code = 'configuration_error';
+    throw error;
+  }
+  return NativeRNAppAuth;
+};
 
 // Native results are not checked at runtime; their per-platform shapes are pinned in
 // test-fixtures/result-shapes.json.
-const callNative = <T>(method: keyof LegacyNativeModule, args: unknown[]): Promise<T> =>
-  wrapNativeAuthPromise(RNAppAuth[method](...args) as T | PromiseLike<T>);
+const callNative = <T>(call: (module: Spec) => Promise<unknown>): Promise<T> =>
+  wrapNativeAuthPromise(call(nativeModule()) as Promise<T>);
 
 // Every public call builds its request first: that reads the configuration exactly as the 9.x
 // parameter destructuring did, so a missing configuration fails the same way.
@@ -113,9 +121,7 @@ export const prefetchConfiguration = async (config: AnyAuthConfiguration): Promi
   validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
 
   // A synchronous throw (no native module) rejects, as in 9.x; only the native promise maps to false.
-  const pending = RNAppAuth.prefetchConfiguration(
-    ...toPositionalArgs.prefetchConfiguration(Platform.OS, request, config)
-  );
+  const pending = nativeModule().prefetchConfiguration(request);
   try {
     await pending;
     return true;
@@ -139,7 +145,7 @@ export const register = (config: RegistrationConfiguration): Promise<Registratio
   validateOptionalString(config.subjectType, 'subjectType');
   validateOptionalString(config.tokenEndpointAuthMethod, 'tokenEndpointAuthMethod');
 
-  return callNative('register', toPositionalArgs.register(Platform.OS, request));
+  return callNative(module => module.registerClient(request));
 };
 
 // The config type selects the flow and so the result type.
@@ -155,7 +161,7 @@ export function authorize(config: AnyAuthConfiguration): Promise<AuthorizeResult
   validateAdditionalHeaders(config.additionalHeaders);
   validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
 
-  return callNative('authorize', toPositionalArgs.authorize(Platform.OS, request));
+  return callNative(module => module.authorize(request));
 }
 
 /** Android only: claims an authorization result orphaned by process death. Other platforms resolve `null`. */
@@ -172,18 +178,14 @@ export function resumePendingAuthorize(
   config: ResumePendingAuthorizeConfiguration = {}
 ): Promise<AuthorizeResult | null> {
   const request = buildResumePendingAuthorizeRequest(config);
-  const platform = Platform.OS;
-  if (platform !== 'android') {
+  if (Platform.OS !== 'android') {
     return Promise.resolve(null);
   }
 
   validateHeaders(config.customHeaders);
   validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
 
-  return callNative(
-    'resumePendingAuthorize',
-    toPositionalArgs.resumePendingAuthorize(platform, request)
-  );
+  return callNative(module => module.resumePendingAuthorize(request));
 }
 
 export const refresh = (
@@ -199,7 +201,7 @@ export const refresh = (
   validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
   validateRefreshToken(refreshConfig.refreshToken);
 
-  return callNative('refresh', toPositionalArgs.refresh(Platform.OS, request));
+  return callNative(module => module.refresh(request));
 };
 
 export const logout = (
@@ -211,5 +213,5 @@ export const logout = (
   validateRedirectUrl(logoutConfig.postLogoutRedirectUrl);
   validateIdToken(logoutConfig.idToken);
 
-  return callNative('logout', toPositionalArgs.logout(Platform.OS, request));
+  return callNative(module => module.logout(request));
 };

@@ -1,11 +1,13 @@
 /**
  * Builds the request object for each native call from the public configuration. Pure: no
- * validation, no platform logic. For now these become the 9.x positional arguments
- * (`positional.ts`); later they go to the TurboModule as they are.
+ * validation, no platform logic. The objects go to the TurboModule as they are; each native
+ * module applies its platform defaults (the timeout) itself.
  *
  * Defaults follow `requests.ts`: protocol flags are always present, everything else is present
  * only when the app set it. A value counts as set unless it is `undefined`, the rule JavaScript
- * default parameters used in 9.x, so a `null` passes through to native unchanged.
+ * default parameters used in 9.x, so a `null` passes through to native unchanged. Android reads
+ * it as `null`; React Native drops `null` values from the dictionary iOS receives, so iOS reads it
+ * as absent.
  */
 import type {
   AnyAuthConfiguration,

@@ -129,5 +129,13 @@
         }
       ]
     ]
+  },
+  "codegenConfig": {
+    "name": "RNAppAuthSpec",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "com.rnappauth"
+    }
   }
 }

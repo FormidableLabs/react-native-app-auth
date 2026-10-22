@@ -1,12 +1,19 @@
-import { NativeModules } from 'react-native';
+import { TurboModuleRegistry } from 'react-native';
 import type { PlatformOSType } from 'react-native';
 import { register, refresh, logout } from '../index';
 import { setPlatform, unchecked } from './helpers';
 
-jest.mock('react-native', () => ({
-  NativeModules: { RNAppAuth: { register: jest.fn(), refresh: jest.fn(), logout: jest.fn() } },
-  Platform: { OS: 'ios' },
-}));
+jest.mock('react-native', () => {
+  const RNAppAuth = { registerClient: jest.fn(), refresh: jest.fn(), logout: jest.fn() };
+  return {
+    TurboModuleRegistry: { get: (name: string) => (name === 'RNAppAuth' ? RNAppAuth : null) },
+    Platform: { OS: 'ios' },
+  };
+});
+
+const nativeModule = TurboModuleRegistry.get('RNAppAuth') as unknown as Record<string, jest.Mock>;
+// `register` is `registerClient` in the TurboModule spec.
+const nativeMethod = { register: 'registerClient', refresh: 'refresh', logout: 'logout' } as const;
 
 const config = {
   issuer: 'https://fixture.example',
@@ -37,7 +44,7 @@ describe.each<PlatformOSType>(['ios', 'android'])('native authentication errors 
       );
       error.code = 'fixture_auth_error';
       error.userInfo = { nativeError: 'Fixture native detail' };
-      NativeModules.RNAppAuth[method].mockRejectedValueOnce(error);
+      nativeModule[nativeMethod[method]]!.mockRejectedValueOnce(error);
       await expect(invoke()).rejects.toBe(error);
       expect(error).toMatchObject({
         code: 'fixture_auth_error',
@@ -52,14 +59,14 @@ describe.each<PlatformOSType>(['ios', 'android'])('native authentication errors 
         nativeError: 'Original detail',
         userInfo: { nativeError: 'Other detail' },
       };
-      NativeModules.RNAppAuth[method].mockRejectedValueOnce(error);
+      nativeModule[nativeMethod[method]]!.mockRejectedValueOnce(error);
       await expect(invoke()).rejects.toBe(error);
       expect(error.nativeError).toBe('Original detail');
     });
 
     it('preserves ordinary errors without adding native details', async () => {
       const error = new Error('Fixture failure without native metadata');
-      NativeModules.RNAppAuth[method].mockRejectedValueOnce(error);
+      nativeModule[nativeMethod[method]]!.mockRejectedValueOnce(error);
       await expect(invoke()).rejects.toBe(error);
       expect(error).not.toHaveProperty('nativeError');
     });

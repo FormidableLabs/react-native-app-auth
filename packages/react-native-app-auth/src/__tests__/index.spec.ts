@@ -10,19 +10,22 @@ import {
 import type { AuthConfiguration, RegistrationConfiguration } from '../types';
 import { unchecked } from './helpers';
 
-jest.mock('react-native', () => ({
-  NativeModules: {
-    RNAppAuth: {
-      register: jest.fn(),
-      authorize: jest.fn(),
-      refresh: jest.fn(),
-      logout: jest.fn(),
+jest.mock('react-native', () => {
+  const RNAppAuth = {
+    registerClient: jest.fn(),
+    authorize: jest.fn(),
+    refresh: jest.fn(),
+    logout: jest.fn(),
+  };
+  return {
+    TurboModuleRegistry: {
+      get: jest.fn((name: string) => (name === 'RNAppAuth' ? RNAppAuth : null)),
     },
-  },
-  Platform: {
-    OS: 'ios',
-  },
-}));
+    Platform: {
+      OS: 'ios',
+    },
+  };
+});
 
 describe('AppAuth', () => {
   let mockRegister: jest.Mock;
@@ -31,21 +34,22 @@ describe('AppAuth', () => {
   let mockLogout: jest.Mock;
 
   beforeAll(() => {
-    mockRegister = require('react-native').NativeModules.RNAppAuth.register;
+    const nativeModule = require('react-native').TurboModuleRegistry.get('RNAppAuth');
+
+    mockRegister = nativeModule.registerClient;
     mockRegister.mockReturnValue('REGISTERED');
 
-    mockAuthorize = require('react-native').NativeModules.RNAppAuth.authorize;
+    mockAuthorize = nativeModule.authorize;
     mockAuthorize.mockReturnValue('AUTHORIZED');
 
-    mockRefresh = require('react-native').NativeModules.RNAppAuth.refresh;
+    mockRefresh = nativeModule.refresh;
     mockRefresh.mockReturnValue('REFRESHED');
 
-    mockLogout = require('react-native').NativeModules.RNAppAuth.logout;
+    mockLogout = nativeModule.logout;
     mockLogout.mockReturnValue('LOGOUT');
   });
 
   const TIMEOUT_SEC = 5;
-  const TIMEOUT_MILLIS = TIMEOUT_SEC * SECOND_IN_MS;
 
   const config: AuthConfiguration = unchecked({
     issuer: 'test-issuer',
@@ -80,6 +84,89 @@ describe('AppAuth', () => {
     additionalHeaders: { header: 'value' },
     serviceConfiguration: null,
     connectionTimeoutSeconds: TIMEOUT_SEC,
+  });
+
+  // The request objects sent to the TurboModule (src/requests.ts): the same object on both
+  // platforms. Timeouts stay in seconds; each native module applies its default and Android
+  // converts to milliseconds (covered by the native parser tests).
+  const registerRequest = (overrides: object = {}) => ({
+    issuer: registerConfig.issuer,
+    serviceConfiguration: registerConfig.serviceConfiguration,
+    additionalHeaders: registerConfig.additionalHeaders,
+    connectionTimeoutSeconds: registerConfig.connectionTimeoutSeconds,
+    dangerouslyAllowInsecureHttpRequests: false,
+    redirectUrls: registerConfig.redirectUrls,
+    responseTypes: registerConfig.responseTypes,
+    grantTypes: registerConfig.grantTypes,
+    subjectType: registerConfig.subjectType,
+    tokenEndpointAuthMethod: registerConfig.tokenEndpointAuthMethod,
+    additionalParameters: registerConfig.additionalParameters,
+    ...overrides,
+  });
+
+  const authorizeRequest = (overrides: object = {}) => ({
+    issuer: config.issuer,
+    serviceConfiguration: config.serviceConfiguration,
+    customHeaders: config.customHeaders,
+    additionalHeaders: config.additionalHeaders,
+    connectionTimeoutSeconds: config.connectionTimeoutSeconds,
+    dangerouslyAllowInsecureHttpRequests: false,
+    clientId: config.clientId,
+    clientSecret: config.clientSecret,
+    redirectUrl: config.redirectUrl,
+    scopes: config.scopes,
+    additionalParameters: config.additionalParameters,
+    useNonce: config.useNonce,
+    usePKCE: config.usePKCE,
+    clientAuthMethod: config.clientAuthMethod,
+    skipCodeExchange: config.skipCodeExchange,
+    iosCustomBrowser: config.iosCustomBrowser,
+    iosPrefersEphemeralSession: config.iosPrefersEphemeralSession,
+    androidAllowCustomBrowsers: config.androidAllowCustomBrowsers,
+    androidTrustedWebActivity: config.androidTrustedWebActivity,
+    androidPrefersEphemeralSession: config.androidPrefersEphemeralSession,
+    androidUseAuthTab: false,
+    ...overrides,
+  });
+
+  const refreshToken = 'abc-token';
+
+  const refreshRequest = (overrides: object = {}) => ({
+    issuer: config.issuer,
+    serviceConfiguration: config.serviceConfiguration,
+    customHeaders: config.customHeaders,
+    additionalHeaders: config.additionalHeaders,
+    connectionTimeoutSeconds: config.connectionTimeoutSeconds,
+    dangerouslyAllowInsecureHttpRequests: false,
+    clientId: config.clientId,
+    clientSecret: config.clientSecret,
+    redirectUrl: config.redirectUrl,
+    refreshToken,
+    scopes: config.scopes,
+    additionalParameters: config.additionalParameters,
+    clientAuthMethod: config.clientAuthMethod,
+    iosCustomBrowser: config.iosCustomBrowser,
+    androidAllowCustomBrowsers: config.androidAllowCustomBrowsers,
+    ...overrides,
+  });
+
+  const logoutRequest = (overrides: object = {}) => ({
+    issuer: config.issuer,
+    serviceConfiguration: config.serviceConfiguration,
+    idToken: '_token_',
+    postLogoutRedirectUrl: '_redirect_',
+    additionalParameters: config.additionalParameters,
+    dangerouslyAllowInsecureHttpRequests: false,
+    iosCustomBrowser: config.iosCustomBrowser,
+    iosPrefersEphemeralSession: config.iosPrefersEphemeralSession,
+    androidAllowCustomBrowsers: config.androidAllowCustomBrowsers,
+    androidPrefersEphemeralSession: config.androidPrefersEphemeralSession,
+    androidUseAuthTab: false,
+    ...overrides,
+  });
+
+  it('keeps the 9.x timeout constants exported', () => {
+    expect([DEFAULT_TIMEOUT_IOS, DEFAULT_TIMEOUT_ANDROID, SECOND_IN_MS]).toStrictEqual([60, 15, 1000]);
   });
 
   describe('register', () => {
@@ -215,18 +302,7 @@ describe('AppAuth', () => {
 
     it('calls the native wrapper with the correct args on iOS', () => {
       register(registerConfig);
-      expect(mockRegister).toHaveBeenCalledWith(
-        registerConfig.issuer,
-        registerConfig.redirectUrls,
-        registerConfig.responseTypes,
-        registerConfig.grantTypes,
-        registerConfig.subjectType,
-        registerConfig.tokenEndpointAuthMethod,
-        registerConfig.additionalParameters,
-        registerConfig.serviceConfiguration,
-        registerConfig.connectionTimeoutSeconds,
-        registerConfig.additionalHeaders
-      );
+      expect(mockRegister).toHaveBeenCalledWith(registerRequest());
     });
 
     describe('iOS-specific', () => {
@@ -237,36 +313,15 @@ describe('AppAuth', () => {
       describe('connectionTimeoutSeconds parameter', () => {
         it('calls the native wrapper with the non-converted value', () => {
           register(registerConfig);
-          expect(mockRegister).toHaveBeenCalledWith(
-            registerConfig.issuer,
-            registerConfig.redirectUrls,
-            registerConfig.responseTypes,
-            registerConfig.grantTypes,
-            registerConfig.subjectType,
-            registerConfig.tokenEndpointAuthMethod,
-            registerConfig.additionalParameters,
-            registerConfig.serviceConfiguration,
-            registerConfig.connectionTimeoutSeconds,
-            registerConfig.additionalHeaders
-          );
+          expect(mockRegister).toHaveBeenCalledWith(registerRequest());
         });
 
-        it('calls the native wrapper with the default value when connectionTimeoutSeconds is undefined', () => {
+        it('leaves connectionTimeoutSeconds out when it is undefined, so native applies its default', () => {
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
           const { connectionTimeoutSeconds, ...configValues } = registerConfig;
           register(configValues);
-          expect(mockRegister).toHaveBeenCalledWith(
-            registerConfig.issuer,
-            registerConfig.redirectUrls,
-            registerConfig.responseTypes,
-            registerConfig.grantTypes,
-            registerConfig.subjectType,
-            registerConfig.tokenEndpointAuthMethod,
-            registerConfig.additionalParameters,
-            registerConfig.serviceConfiguration,
-            DEFAULT_TIMEOUT_IOS,
-            registerConfig.additionalHeaders
-          );
+          expect(mockRegister).toHaveBeenCalledWith(registerRequest({ connectionTimeoutSeconds: undefined }));
+          expect(mockRegister.mock.calls[0][0]).not.toHaveProperty('connectionTimeoutSeconds');
         });
       });
 
@@ -274,18 +329,7 @@ describe('AppAuth', () => {
         it('calls the native wrapper with additional headers', () => {
           const additionalHeaders = { header: 'value' };
           register({ ...registerConfig, additionalHeaders });
-          expect(mockRegister).toHaveBeenCalledWith(
-            registerConfig.issuer,
-            registerConfig.redirectUrls,
-            registerConfig.responseTypes,
-            registerConfig.grantTypes,
-            registerConfig.subjectType,
-            registerConfig.tokenEndpointAuthMethod,
-            registerConfig.additionalParameters,
-            registerConfig.serviceConfiguration,
-            registerConfig.connectionTimeoutSeconds,
-            additionalHeaders
-          );
+          expect(mockRegister).toHaveBeenCalledWith(registerRequest({ additionalHeaders }));
         });
 
         it('it throws an error when values are not Record<string,string>', () => {
@@ -311,93 +355,34 @@ describe('AppAuth', () => {
       });
 
       describe('connectionTimeoutSeconds parameter', () => {
-        it('calls the native wrapper with the value converted to milliseconds', () => {
+        it('calls the native wrapper with the value in seconds, which Android converts to milliseconds', () => {
           register(registerConfig);
-          expect(mockRegister).toHaveBeenCalledWith(
-            registerConfig.issuer,
-            registerConfig.redirectUrls,
-            registerConfig.responseTypes,
-            registerConfig.grantTypes,
-            registerConfig.subjectType,
-            registerConfig.tokenEndpointAuthMethod,
-            registerConfig.additionalParameters,
-            registerConfig.serviceConfiguration,
-            TIMEOUT_MILLIS,
-            false,
-            registerConfig.customHeaders
-          );
+          expect(mockRegister).toHaveBeenCalledWith(registerRequest());
         });
 
-        it('calls the native wrapper with the default value when connectionTimeoutSeconds is undefined', () => {
+        it('leaves connectionTimeoutSeconds out when it is undefined, so native applies its default', () => {
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
           const { connectionTimeoutSeconds, ...configValues } = registerConfig;
           register(configValues);
-          expect(mockRegister).toHaveBeenCalledWith(
-            registerConfig.issuer,
-            registerConfig.redirectUrls,
-            registerConfig.responseTypes,
-            registerConfig.grantTypes,
-            registerConfig.subjectType,
-            registerConfig.tokenEndpointAuthMethod,
-            registerConfig.additionalParameters,
-            registerConfig.serviceConfiguration,
-            DEFAULT_TIMEOUT_ANDROID * SECOND_IN_MS,
-            false,
-            registerConfig.customHeaders
-          );
+          expect(mockRegister).toHaveBeenCalledWith(registerRequest({ connectionTimeoutSeconds: undefined }));
+          expect(mockRegister.mock.calls[0][0]).not.toHaveProperty('connectionTimeoutSeconds');
         });
       });
 
       describe('dangerouslyAllowInsecureHttpRequests parameter', () => {
         it('calls the native wrapper with default value `false`', () => {
           register(registerConfig);
-          expect(mockRegister).toHaveBeenCalledWith(
-            registerConfig.issuer,
-            registerConfig.redirectUrls,
-            registerConfig.responseTypes,
-            registerConfig.grantTypes,
-            registerConfig.subjectType,
-            registerConfig.tokenEndpointAuthMethod,
-            registerConfig.additionalParameters,
-            registerConfig.serviceConfiguration,
-            TIMEOUT_MILLIS,
-            false,
-            registerConfig.customHeaders
-          );
+          expect(mockRegister).toHaveBeenCalledWith(registerRequest({ dangerouslyAllowInsecureHttpRequests: false }));
         });
 
         it('calls the native wrapper with passed value `false`', () => {
           register({ ...registerConfig, dangerouslyAllowInsecureHttpRequests: false });
-          expect(mockRegister).toHaveBeenCalledWith(
-            registerConfig.issuer,
-            registerConfig.redirectUrls,
-            registerConfig.responseTypes,
-            registerConfig.grantTypes,
-            registerConfig.subjectType,
-            registerConfig.tokenEndpointAuthMethod,
-            registerConfig.additionalParameters,
-            registerConfig.serviceConfiguration,
-            TIMEOUT_MILLIS,
-            false,
-            registerConfig.customHeaders
-          );
+          expect(mockRegister).toHaveBeenCalledWith(registerRequest({ dangerouslyAllowInsecureHttpRequests: false }));
         });
 
         it('calls the native wrapper with passed value `true`', () => {
           register({ ...registerConfig, dangerouslyAllowInsecureHttpRequests: true });
-          expect(mockRegister).toHaveBeenCalledWith(
-            registerConfig.issuer,
-            registerConfig.redirectUrls,
-            registerConfig.responseTypes,
-            registerConfig.grantTypes,
-            registerConfig.subjectType,
-            registerConfig.tokenEndpointAuthMethod,
-            registerConfig.additionalParameters,
-            registerConfig.serviceConfiguration,
-            TIMEOUT_MILLIS,
-            true,
-            registerConfig.customHeaders
-          );
+          expect(mockRegister).toHaveBeenCalledWith(registerRequest({ dangerouslyAllowInsecureHttpRequests: true }));
         });
       });
 
@@ -412,19 +397,7 @@ describe('AppAuth', () => {
             register: customRegisterHeaders,
           };
           register({ ...registerConfig, customHeaders });
-          expect(mockRegister).toHaveBeenCalledWith(
-            registerConfig.issuer,
-            registerConfig.redirectUrls,
-            registerConfig.responseTypes,
-            registerConfig.grantTypes,
-            registerConfig.subjectType,
-            registerConfig.tokenEndpointAuthMethod,
-            registerConfig.additionalParameters,
-            registerConfig.serviceConfiguration,
-            TIMEOUT_MILLIS,
-            false,
-            customHeaders
-          );
+          expect(mockRegister).toHaveBeenCalledWith(registerRequest({ customHeaders }));
         });
       });
     });
@@ -525,22 +498,7 @@ describe('AppAuth', () => {
 
     it('calls the native wrapper with the correct args on iOS', () => {
       authorize(config);
-      expect(mockAuthorize).toHaveBeenCalledWith(
-        config.issuer,
-        config.redirectUrl,
-        config.clientId,
-        config.clientSecret,
-        config.scopes,
-        config.additionalParameters,
-        config.serviceConfiguration,
-        config.skipCodeExchange,
-        config.connectionTimeoutSeconds,
-        config.additionalHeaders,
-        config.useNonce,
-        config.usePKCE,
-        config.iosCustomBrowser,
-        config.iosPrefersEphemeralSession
-      );
+      expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest());
     });
 
     it('calls the native wrapper with the default value `false`, `true`, `true`', () => {
@@ -555,22 +513,27 @@ describe('AppAuth', () => {
         additionalHeaders: null,
         scopes: ['openid'],
       }));
-      expect(mockAuthorize).toHaveBeenCalledWith(
-        'test-issuer',
-        'test-redirectUrl',
-        'test-clientId',
-        'test-clientSecret',
-        ['openid'],
-        null,
-        null,
-        false,
-        DEFAULT_TIMEOUT_IOS,
-        null,
-        true,
-        true,
-        null,
-        false
-      );
+      expect(mockAuthorize).toHaveBeenCalledWith({
+        issuer: 'test-issuer',
+        serviceConfiguration: null,
+        customHeaders: null,
+        additionalHeaders: null,
+        dangerouslyAllowInsecureHttpRequests: false,
+        clientId: 'test-clientId',
+        clientSecret: 'test-clientSecret',
+        redirectUrl: 'test-redirectUrl',
+        scopes: ['openid'],
+        additionalParameters: null,
+        useNonce: true,
+        usePKCE: true,
+        clientAuthMethod: 'basic',
+        skipCodeExchange: false,
+        iosPrefersEphemeralSession: false,
+        androidTrustedWebActivity: false,
+        androidPrefersEphemeralSession: false,
+        androidUseAuthTab: false,
+      });
+      expect(mockAuthorize.mock.calls[0][0]).not.toHaveProperty('connectionTimeoutSeconds');
     });
 
     it('exposes native auth errors without changing the message', async () => {
@@ -594,22 +557,7 @@ describe('AppAuth', () => {
       describe('connectionTimeoutSeconds parameter', () => {
         it('calls the native wrapper with the non-converted value', () => {
           authorize(config);
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            config.skipCodeExchange,
-            config.connectionTimeoutSeconds,
-            config.additionalHeaders,
-            config.useNonce,
-            config.usePKCE,
-            config.iosCustomBrowser,
-            config.iosPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest());
         });
       });
 
@@ -617,22 +565,7 @@ describe('AppAuth', () => {
         it('calls the native wrapper with additional headers', () => {
           const additionalHeaders = { header: 'a-value' };
           authorize({ ...config, additionalHeaders });
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            config.skipCodeExchange,
-            config.connectionTimeoutSeconds,
-            additionalHeaders,
-            config.useNonce,
-            config.usePKCE,
-            config.iosCustomBrowser,
-            config.iosPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ additionalHeaders }));
         });
 
         it('throws an error when values are not Record<string,string>', () => {
@@ -650,84 +583,24 @@ describe('AppAuth', () => {
       describe('useNonce parameter', () => {
         it('calls the native wrapper with default value `true`', () => {
           authorize(config);
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            false,
-            config.connectionTimeoutSeconds,
-            config.additionalHeaders,
-            true,
-            true,
-            config.iosCustomBrowser,
-            config.iosPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ skipCodeExchange: false, useNonce: true, usePKCE: true }));
         });
 
         it('calls the native wrapper with passed value `false`', () => {
           authorize({ ...config, useNonce: false });
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            false,
-            config.connectionTimeoutSeconds,
-            config.additionalHeaders,
-            false,
-            true,
-            config.iosCustomBrowser,
-            config.iosPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ skipCodeExchange: false, useNonce: false, usePKCE: true }));
         });
       });
 
       describe('usePKCE parameter', () => {
         it('calls the native wrapper with default value `true`', () => {
           authorize(config);
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            config.skipCodeExchange,
-            config.connectionTimeoutSeconds,
-            config.additionalHeaders,
-            config.useNonce,
-            true,
-            config.iosCustomBrowser,
-            config.iosPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ usePKCE: true }));
         });
 
         it('calls the native wrapper with passed value `false`', () => {
           authorize({ ...config, usePKCE: false });
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            config.skipCodeExchange,
-            config.connectionTimeoutSeconds,
-            config.additionalHeaders,
-            config.useNonce,
-            false,
-            config.iosCustomBrowser,
-            config.iosPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ usePKCE: false }));
         });
       });
     });
@@ -738,98 +611,26 @@ describe('AppAuth', () => {
       });
 
       describe('connectionTimeoutSeconds parameter', () => {
-        it('calls the native wrapper with the value converted to milliseconds', () => {
+        it('calls the native wrapper with the value in seconds, which Android converts to milliseconds', () => {
           authorize(config);
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            config.skipCodeExchange,
-            TIMEOUT_MILLIS,
-            config.useNonce,
-            config.usePKCE,
-            config.clientAuthMethod,
-            false,
-            config.customHeaders,
-            config.androidAllowCustomBrowsers,
-            config.androidTrustedWebActivity,
-            config.androidPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest());
         });
       });
 
       describe('dangerouslyAllowInsecureHttpRequests parameter', () => {
         it('calls the native wrapper with default value `false`', () => {
           authorize(config);
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            config.skipCodeExchange,
-            TIMEOUT_MILLIS,
-            config.useNonce,
-            config.usePKCE,
-            config.clientAuthMethod,
-            false,
-            config.customHeaders,
-            config.androidAllowCustomBrowsers,
-            config.androidTrustedWebActivity,
-            config.androidPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ dangerouslyAllowInsecureHttpRequests: false }));
         });
 
         it('calls the native wrapper with passed value `false`', () => {
           authorize({ ...config, dangerouslyAllowInsecureHttpRequests: false });
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            false,
-            TIMEOUT_MILLIS,
-            config.useNonce,
-            config.usePKCE,
-            config.clientAuthMethod,
-            false,
-            config.customHeaders,
-            config.androidAllowCustomBrowsers,
-            config.androidTrustedWebActivity,
-            config.androidPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ skipCodeExchange: false, dangerouslyAllowInsecureHttpRequests: false }));
         });
 
         it('calls the native wrapper with passed value `true`', () => {
           authorize({ ...config, dangerouslyAllowInsecureHttpRequests: true });
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            false,
-            TIMEOUT_MILLIS,
-            config.useNonce,
-            config.usePKCE,
-            config.clientAuthMethod,
-            true,
-            config.customHeaders,
-            config.androidAllowCustomBrowsers,
-            config.androidTrustedWebActivity,
-            config.androidPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ skipCodeExchange: false, dangerouslyAllowInsecureHttpRequests: true }));
         });
       });
       describe('customHeaders parameter', () => {
@@ -843,25 +644,7 @@ describe('AppAuth', () => {
             register: customRegisterHeaders,
           };
           authorize({ ...config, customHeaders });
-          expect(mockAuthorize).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            false,
-            TIMEOUT_MILLIS,
-            config.useNonce,
-            config.usePKCE,
-            config.clientAuthMethod,
-            false,
-            customHeaders,
-            config.androidAllowCustomBrowsers,
-            config.androidTrustedWebActivity,
-            config.androidPrefersEphemeralSession
-          );
+          expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ skipCodeExchange: false, customHeaders }));
         });
       });
     });
@@ -875,8 +658,6 @@ describe('AppAuth', () => {
       mockLogout.mockReset();
       require('react-native').Platform.OS = 'ios';
     });
-
-    const refreshToken = 'abc-token';
 
     it('throws an error when issuer is not a string and serviceConfiguration is not passed', () => {
       expect(() => {
@@ -928,19 +709,7 @@ describe('AppAuth', () => {
 
     it('calls the native wrapper with the correct args on iOS', () => {
       refresh({ ...config }, { refreshToken });
-      expect(mockRefresh).toHaveBeenCalledWith(
-        config.issuer,
-        config.redirectUrl,
-        config.clientId,
-        config.clientSecret,
-        refreshToken,
-        config.scopes,
-        config.additionalParameters,
-        config.serviceConfiguration,
-        config.connectionTimeoutSeconds,
-        config.additionalHeaders,
-        config.iosCustomBrowser
-      );
+      expect(mockRefresh).toHaveBeenCalledWith(refreshRequest());
     });
 
     describe('iOS-specific', () => {
@@ -951,19 +720,7 @@ describe('AppAuth', () => {
       describe('connectionTimeoutSeconds parameter', () => {
         it('calls the native wrapper with the non-converted value', () => {
           refresh(config, { refreshToken });
-          expect(mockRefresh).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            refreshToken,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            config.connectionTimeoutSeconds,
-            config.additionalHeaders,
-            config.iosCustomBrowser
-          );
+          expect(mockRefresh).toHaveBeenCalledWith(refreshRequest());
         });
       });
 
@@ -971,19 +728,7 @@ describe('AppAuth', () => {
         it('calls the native wrapper with additional headers', () => {
           const additionalHeaders = { header: 'value' };
           refresh({ ...config, additionalHeaders }, { refreshToken });
-          expect(mockRefresh).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            refreshToken,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            config.connectionTimeoutSeconds,
-            additionalHeaders,
-            config.iosCustomBrowser
-          );
+          expect(mockRefresh).toHaveBeenCalledWith(refreshRequest({ additionalHeaders }));
         });
 
         it('throws an error when values are not Record<string,string>', () => {
@@ -1000,82 +745,26 @@ describe('AppAuth', () => {
       });
 
       describe('connectionTimeoutSeconds parameter', () => {
-        it('calls the native wrapper with the value converted to milliseconds', () => {
+        it('calls the native wrapper with the value in seconds, which Android converts to milliseconds', () => {
           refresh(config, { refreshToken });
-          expect(mockRefresh).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            refreshToken,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            TIMEOUT_MILLIS,
-            config.clientAuthMethod,
-            false,
-            config.customHeaders,
-            config.androidAllowCustomBrowsers
-          );
+          expect(mockRefresh).toHaveBeenCalledWith(refreshRequest());
         });
       });
 
       describe(' dangerouslyAllowInsecureHttpRequests parameter', () => {
         it('calls the native wrapper with default value `false`', () => {
           refresh(config, { refreshToken });
-          expect(mockRefresh).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            refreshToken,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            TIMEOUT_MILLIS,
-            config.clientAuthMethod,
-            false,
-            config.customHeaders,
-            config.androidAllowCustomBrowsers
-          );
+          expect(mockRefresh).toHaveBeenCalledWith(refreshRequest({ dangerouslyAllowInsecureHttpRequests: false }));
         });
 
         it('calls the native wrapper with passed value `false`', () => {
           refresh({ ...config, dangerouslyAllowInsecureHttpRequests: false }, { refreshToken });
-          expect(mockRefresh).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            refreshToken,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            TIMEOUT_MILLIS,
-            config.clientAuthMethod,
-            false,
-            config.customHeaders,
-            config.androidAllowCustomBrowsers
-          );
+          expect(mockRefresh).toHaveBeenCalledWith(refreshRequest({ dangerouslyAllowInsecureHttpRequests: false }));
         });
 
         it('calls the native wrapper with passed value `true`', () => {
           refresh({ ...config, dangerouslyAllowInsecureHttpRequests: true }, { refreshToken });
-          expect(mockRefresh).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            refreshToken,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            TIMEOUT_MILLIS,
-            config.clientAuthMethod,
-            true,
-            config.customHeaders,
-            config.androidAllowCustomBrowsers
-          );
+          expect(mockRefresh).toHaveBeenCalledWith(refreshRequest({ dangerouslyAllowInsecureHttpRequests: true }));
         });
       });
 
@@ -1085,21 +774,7 @@ describe('AppAuth', () => {
           const customAuthorizeHeaders = { Authorization: 'Basic someOtherBase64Value' };
           const customHeaders = { token: customTokenHeaders, authorize: customAuthorizeHeaders };
           refresh({ ...config, customHeaders }, { refreshToken });
-          expect(mockRefresh).toHaveBeenCalledWith(
-            config.issuer,
-            config.redirectUrl,
-            config.clientId,
-            config.clientSecret,
-            refreshToken,
-            config.scopes,
-            config.additionalParameters,
-            config.serviceConfiguration,
-            TIMEOUT_MILLIS,
-            config.clientAuthMethod,
-            false,
-            customHeaders,
-            config.androidAllowCustomBrowsers
-          );
+          expect(mockRefresh).toHaveBeenCalledWith(refreshRequest({ customHeaders }));
         });
       });
     });
@@ -1150,15 +825,7 @@ describe('AppAuth', () => {
 
       it('calls the native wrapper with the correct args', () => {
         logout({ ...config }, { idToken: '_token_', postLogoutRedirectUrl: '_redirect_' });
-        expect(mockLogout).toHaveBeenCalledWith(
-          config.issuer,
-          '_token_',
-          '_redirect_',
-          config.serviceConfiguration,
-          config.additionalParameters,
-          config.iosCustomBrowser,
-          config.iosPrefersEphemeralSession
-        );
+        expect(mockLogout).toHaveBeenCalledWith(logoutRequest());
       });
     });
 
@@ -1169,15 +836,7 @@ describe('AppAuth', () => {
 
       it('calls the native wrapper with the correct args and undefined dangerouslyAllowInsecureHttpRequests', () => {
         logout({ ...config }, { idToken: '_token_', postLogoutRedirectUrl: '_redirect_' });
-        expect(mockLogout).toHaveBeenCalledWith(
-          config.issuer,
-          '_token_',
-          '_redirect_',
-          config.serviceConfiguration,
-          config.additionalParameters,
-          false,
-          config.androidAllowCustomBrowsers
-        );
+        expect(mockLogout).toHaveBeenCalledWith(logoutRequest({ dangerouslyAllowInsecureHttpRequests: false }));
       });
 
       it('calls the native wrapper with the correct args and dangerouslyAllowInsecureHttpRequests set to `true`', () => {
@@ -1185,15 +844,7 @@ describe('AppAuth', () => {
           { ...config, dangerouslyAllowInsecureHttpRequests: true },
           { idToken: '_token_', postLogoutRedirectUrl: '_redirect_' }
         );
-        expect(mockLogout).toHaveBeenCalledWith(
-          config.issuer,
-          '_token_',
-          '_redirect_',
-          config.serviceConfiguration,
-          config.additionalParameters,
-          true,
-          config.androidAllowCustomBrowsers
-        );
+        expect(mockLogout).toHaveBeenCalledWith(logoutRequest({ dangerouslyAllowInsecureHttpRequests: true }));
       });
 
       it('calls the native wrapper with the correct args and dangerouslyAllowInsecureHttpRequests set to `false`', () => {
@@ -1201,15 +852,7 @@ describe('AppAuth', () => {
           { ...config, dangerouslyAllowInsecureHttpRequests: false },
           { idToken: '_token_', postLogoutRedirectUrl: '_redirect_' }
         );
-        expect(mockLogout).toHaveBeenCalledWith(
-          config.issuer,
-          '_token_',
-          '_redirect_',
-          config.serviceConfiguration,
-          config.additionalParameters,
-          false,
-          config.androidAllowCustomBrowsers
-        );
+        expect(mockLogout).toHaveBeenCalledWith(logoutRequest({ dangerouslyAllowInsecureHttpRequests: false }));
       });
     });
   });
