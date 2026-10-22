@@ -47,6 +47,9 @@ yarn-error.log
 #
 *.tsbuildinfo
 
+# builder-bob output, built by `prepare`
+packages/react-native-app-auth/lib/
+
 # BUCK
 buck-out/
 \.buckd/

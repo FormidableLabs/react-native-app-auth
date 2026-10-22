@@ -134,6 +134,8 @@ function App(): React.JSX.Element {
           ...config,
           connectionTimeoutSeconds: 5,
           iosPrefersEphemeralSession: true,
+          // A literal `false` selects the token result type.
+          skipCodeExchange: false,
         });
 
         setAuthState({

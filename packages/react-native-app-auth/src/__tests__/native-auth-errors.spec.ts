@@ -1,5 +1,6 @@
 import { NativeModules, Platform } from 'react-native';
-import { register, refresh, logout } from './';
+import type { PlatformOSType } from 'react-native';
+import { register, refresh, logout } from '../index';
 
 jest.mock('react-native', () => ({
   NativeModules: { RNAppAuth: { register: jest.fn(), refresh: jest.fn(), logout: jest.fn() } },
@@ -7,14 +8,17 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('react-native-base64', () => ({ encode: jest.fn() }));
 
+// `refresh` types require scopes; the runtime does not, and these cases leave them out.
+const unchecked = <T>(value: unknown): T => value as T;
+
 const config = {
   issuer: 'https://fixture.example',
   clientId: 'fixture-client',
   redirectUrl: 'com.fixture:/callback',
 };
-const operations = [
+const operations: Array<['register' | 'refresh' | 'logout', () => Promise<unknown>]> = [
   ['register', () => register({ ...config, redirectUrls: [config.redirectUrl] })],
-  ['refresh', () => refresh(config, { refreshToken: 'fixture-refresh-token' })],
+  ['refresh', () => refresh(unchecked(config), { refreshToken: 'fixture-refresh-token' })],
   [
     'logout',
     () =>
@@ -22,15 +26,17 @@ const operations = [
   ],
 ];
 
-describe.each(['ios', 'android'])('native authentication errors on %s', platform => {
+describe.each<PlatformOSType>(['ios', 'android'])('native authentication errors on %s', platform => {
   beforeEach(() => {
-    Platform.OS = platform;
+    (Platform as { OS: PlatformOSType }).OS = platform;
     jest.clearAllMocks();
   });
 
   describe.each(operations)('%s', (method, invoke) => {
     it('preserves the original error, code and message while exposing native details', async () => {
-      const error = new Error('Fixture authentication failure');
+      const error: Error & { code?: string; userInfo?: { nativeError: string } } = new Error(
+        'Fixture authentication failure'
+      );
       error.code = 'fixture_auth_error';
       error.userInfo = { nativeError: 'Fixture native detail' };
       NativeModules.RNAppAuth[method].mockRejectedValueOnce(error);

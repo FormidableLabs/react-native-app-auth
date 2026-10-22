@@ -6,7 +6,8 @@ import {
   DEFAULT_TIMEOUT_IOS,
   DEFAULT_TIMEOUT_ANDROID,
   SECOND_IN_MS,
-} from './';
+} from '../index';
+import type { AuthConfiguration, RegistrationConfiguration } from '../types';
 
 jest.mock('react-native', () => ({
   NativeModules: {
@@ -27,11 +28,14 @@ jest.mock('react-native-base64', () => ({
   decode: jest.fn(),
 }));
 
+// The runtime checks are under test, so these inputs break the types on purpose.
+const unchecked = <T>(value: unknown): T => value as T;
+
 describe('AppAuth', () => {
-  let mockRegister;
-  let mockAuthorize;
-  let mockRefresh;
-  let mockLogout;
+  let mockRegister: jest.Mock;
+  let mockAuthorize: jest.Mock;
+  let mockRefresh: jest.Mock;
+  let mockLogout: jest.Mock;
 
   beforeAll(() => {
     mockRegister = require('react-native').NativeModules.RNAppAuth.register;
@@ -50,7 +54,7 @@ describe('AppAuth', () => {
   const TIMEOUT_SEC = 5;
   const TIMEOUT_MILLIS = TIMEOUT_SEC * SECOND_IN_MS;
 
-  const config = {
+  const config: AuthConfiguration = unchecked({
     issuer: 'test-issuer',
     redirectUrl: 'test-redirectUrl',
     clientId: 'test-clientId',
@@ -70,9 +74,9 @@ describe('AppAuth', () => {
     androidAllowCustomBrowsers: ['chrome'],
     androidTrustedWebActivity: false,
     androidPrefersEphemeralSession: true,
-  };
+  });
 
-  const registerConfig = {
+  const registerConfig: RegistrationConfiguration = unchecked({
     issuer: 'test-issuer',
     redirectUrls: ['test-redirectUrl'],
     responseTypes: ['code'],
@@ -83,7 +87,7 @@ describe('AppAuth', () => {
     additionalHeaders: { header: 'value' },
     serviceConfiguration: null,
     connectionTimeoutSeconds: TIMEOUT_SEC,
-  };
+  });
 
   describe('register', () => {
     beforeEach(() => {
@@ -95,65 +99,65 @@ describe('AppAuth', () => {
 
     it('throws an error when issuer is not a string and serviceConfiguration is not passed', () => {
       expect(() => {
-        register({ ...registerConfig, issuer: () => ({}) });
+        register(unchecked({ ...registerConfig, issuer: () => ({}) }));
       }).toThrow('Config error: you must provide either an issuer or a registration endpoint');
     });
 
     it('throws an error when serviceConfiguration does not have registrationEndpoint and issuer is not passed', () => {
       expect(() => {
-        register({
+        register(unchecked({
           ...registerConfig,
           issuer: undefined,
           serviceConfiguration: { authorizationEndpoint: '' },
-        });
+        }));
       }).toThrow('Config error: you must provide either an issuer or a registration endpoint');
     });
 
     it('throws an error when redirectUrls is not an Array', () => {
       expect(() => {
-        register({ ...registerConfig, redirectUrls: 'test-url' });
+        register(unchecked({ ...registerConfig, redirectUrls: 'test-url' }));
       }).toThrow('Config error: redirectUrls must be an Array of strings');
     });
 
     it('throws an error when redirectUrls does not contain strings', () => {
       expect(() => {
-        register({ ...registerConfig, redirectUrls: [null] });
+        register(unchecked({ ...registerConfig, redirectUrls: [null] }));
       }).toThrow('Config error: redirectUrls must be an Array of strings');
     });
 
     it('throws an error when responseTypes is not an Array', () => {
       expect(() => {
-        register({ ...registerConfig, responseTypes: 'test-type' });
+        register(unchecked({ ...registerConfig, responseTypes: 'test-type' }));
       }).toThrow('Config error: if provided, responseTypes must be an Array of strings');
     });
 
     it('throws an error when responseTypes does not contain strings', () => {
       expect(() => {
-        register({ ...registerConfig, responseTypes: [null] });
+        register(unchecked({ ...registerConfig, responseTypes: [null] }));
       }).toThrow('Config error: if provided, responseTypes must be an Array of strings');
     });
 
     it('throws an error when grantTypes is not an Array', () => {
       expect(() => {
-        register({ ...registerConfig, grantTypes: 'test-type' });
+        register(unchecked({ ...registerConfig, grantTypes: 'test-type' }));
       }).toThrow('Config error: if provided, grantTypes must be an Array of strings');
     });
 
     it('throws an error when grantTypes does not contain strings', () => {
       expect(() => {
-        register({ ...registerConfig, grantTypes: [null] });
+        register(unchecked({ ...registerConfig, grantTypes: [null] }));
       }).toThrow('Config error: if provided, grantTypes must be an Array of strings');
     });
 
     it('throws an error when subjectType is not a string', () => {
       expect(() => {
-        register({ ...registerConfig, subjectType: 7 });
+        register(unchecked({ ...registerConfig, subjectType: 7 }));
       }).toThrow('Config error: if provided, subjectType must be a string');
     });
 
     it('throws an error when tokenEndpointAuthMethod is not a string', () => {
       expect(() => {
-        register({ ...registerConfig, tokenEndpointAuthMethod: () => 'test-method' });
+        register(unchecked({ ...registerConfig, tokenEndpointAuthMethod: () => 'test-method' }));
       }).toThrow('Config error: if provided, tokenEndpointAuthMethod must be a string');
     });
 
@@ -165,54 +169,54 @@ describe('AppAuth', () => {
 
     it('throws an error when customHeaders has too many keys', () => {
       expect(() => {
-        register({
+        register(unchecked({
           ...registerConfig,
           customHeaders: {
             register: { toto: 'titi' },
             authorize: { toto: 'titi' },
             unknownKey: { toto: 'titi' },
           },
-        });
+        }));
       }).toThrow();
     });
 
     it('throws an error when customHeaders has unknown keys', () => {
       expect(() => {
-        register({
+        register(unchecked({
           ...registerConfig,
           customHeaders: {
             reg: { toto: 'titi' },
             authorize: { toto: 'titi' },
           },
-        });
+        }));
       }).toThrow();
       expect(() => {
-        register({
+        register(unchecked({
           ...registerConfig,
           customHeaders: {
             reg: { toto: 'titi' },
           },
-        });
+        }));
       }).toThrow();
     });
 
     it('throws an error when customHeaders values arent Record<string,string>', () => {
       expect(() => {
-        register({
+        register(unchecked({
           ...registerConfig,
           customHeaders: {
             register: { toto: {} },
           },
-        });
+        }));
       }).toThrow();
     });
 
     it('throws an error when connectionTimeoutSeconds value isnt a number', () => {
       expect(() => {
-        register({
+        register(unchecked({
           ...registerConfig,
           connectionTimeoutSeconds: 'blah',
-        });
+        }));
       }).toThrow('Config error: connectionTimeoutSeconds must be a number');
     });
 
@@ -293,12 +297,12 @@ describe('AppAuth', () => {
 
         it('it throws an error when values are not Record<string,string>', () => {
           expect(() => {
-            register({
+            register(unchecked({
               ...registerConfig,
               additionalHeaders: {
                 notString: {},
               },
-            });
+            }));
           }).toThrow();
         });
       });
@@ -443,29 +447,29 @@ describe('AppAuth', () => {
 
     it('throws an error when issuer is not a string and serviceConfiguration is not passed', () => {
       expect(() => {
-        authorize({ ...config, issuer: () => ({}) });
+        authorize(unchecked({ ...config, issuer: () => ({}) }));
       }).toThrow('Config error: you must provide either an issuer or a service endpoints');
     });
 
     it('throws an error when serviceConfiguration does not have tokenEndpoint and issuer is not passed', () => {
       expect(() => {
-        authorize({
+        authorize(unchecked({
           ...config,
           issuer: undefined,
           serviceConfiguration: { authorizationEndpoint: '' },
-        });
+        }));
       }).toThrow('Config error: you must provide either an issuer or a service endpoints');
     });
 
     it('throws an error when redirectUrl is not a string', () => {
       expect(() => {
-        authorize({ ...config, redirectUrl: {} });
+        authorize(unchecked({ ...config, redirectUrl: {} }));
       }).toThrow('Config error: redirectUrl must be a string');
     });
 
     it('throws an error when clientId is not a string', () => {
       expect(() => {
-        authorize({ ...config, clientId: 123 });
+        authorize(unchecked({ ...config, clientId: 123 }));
       }).toThrow('Config error: clientId must be a string');
     });
 
@@ -477,52 +481,52 @@ describe('AppAuth', () => {
 
     it('throws an error when customHeaders has too many keys', () => {
       expect(() => {
-        authorize({
+        authorize(unchecked({
           ...config,
           customHeaders: {
             token: { toto: 'titi' },
             authorize: { toto: 'titi' },
             unknownKey: { toto: 'titi' },
           },
-        });
+        }));
       }).toThrow();
     });
 
     it('throws an error when customHeaders has unknown keys', () => {
       expect(() => {
-        authorize({
+        authorize(unchecked({
           ...config,
           customHeaders: {
             tokn: { toto: 'titi' },
             authorize: { toto: 'titi' },
           },
-        });
+        }));
       }).toThrow();
       expect(() => {
-        authorize({
+        authorize(unchecked({
           ...config,
           customHeaders: {
             tokn: { toto: 'titi' },
           },
-        });
+        }));
       }).toThrow();
     });
     it('throws an error when customHeaders values arent Record<string,string>', () => {
       expect(() => {
-        authorize({
+        authorize(unchecked({
           ...config,
           customHeaders: {
             token: { toto: {} },
           },
-        });
+        }));
       }).toThrow();
     });
     it('throws an error when connectionTimeoutSeconds value isnt a number', () => {
       expect(() => {
-        authorize({
+        authorize(unchecked({
           ...config,
           connectionTimeoutSeconds: 'blah',
-        });
+        }));
       }).toThrow('Config error: connectionTimeoutSeconds must be a number');
     });
 
@@ -547,7 +551,7 @@ describe('AppAuth', () => {
     });
 
     it('calls the native wrapper with the default value `false`, `true`, `true`', () => {
-      authorize({
+      authorize(unchecked({
         issuer: 'test-issuer',
         redirectUrl: 'test-redirectUrl',
         clientId: 'test-clientId',
@@ -557,7 +561,7 @@ describe('AppAuth', () => {
         serviceConfiguration: null,
         additionalHeaders: null,
         scopes: ['openid'],
-      });
+      }));
       expect(mockAuthorize).toHaveBeenCalledWith(
         'test-issuer',
         'test-redirectUrl',
@@ -577,7 +581,7 @@ describe('AppAuth', () => {
     });
 
     it('exposes native auth errors without changing the message', async () => {
-      const error = new Error('Network error');
+      const error: Error & { userInfo?: { nativeError: string } } = new Error('Network error');
       error.userInfo = {
         nativeError: 'Unacceptable certificate',
       };
@@ -640,12 +644,12 @@ describe('AppAuth', () => {
 
         it('throws an error when values are not Record<string,string>', () => {
           expect(() => {
-            authorize({
+            authorize(unchecked({
               ...config,
               additionalHeaders: {
                 notString: {},
               },
-            });
+            }));
           }).toThrow();
         });
       });
@@ -883,18 +887,18 @@ describe('AppAuth', () => {
 
     it('throws an error when issuer is not a string and serviceConfiguration is not passed', () => {
       expect(() => {
-        refresh({ ...config, issuer: () => ({}) }, { refreshToken });
+        refresh(unchecked({ ...config, issuer: () => ({}) }), { refreshToken });
       }).toThrow('Config error: you must provide either an issuer or a service endpoints');
     });
 
     it('throws an error when serviceConfiguration does not have tokenEndpoint and issuer is not passed', () => {
       expect(() => {
         refresh(
-          {
+          unchecked({
             ...config,
             issuer: undefined,
             serviceConfiguration: { authorizationEndpoint: '' },
-          },
+          }),
           { refreshToken }
         );
       }).toThrow('Config error: you must provide either an issuer or a service endpoints');
@@ -902,28 +906,28 @@ describe('AppAuth', () => {
 
     it('throws an error when redirectUrl is not a string', () => {
       expect(() => {
-        refresh({ ...config, redirectUrl: {} }, { refreshToken });
+        refresh(unchecked({ ...config, redirectUrl: {} }), { refreshToken });
       }).toThrow('Config error: redirectUrl must be a string');
     });
 
     it('throws an error when clientId is not a string', () => {
       expect(() => {
-        refresh({ ...config, clientId: 123 }, { refreshToken });
+        refresh(unchecked({ ...config, clientId: 123 }), { refreshToken });
       }).toThrow('Config error: clientId must be a string');
     });
 
     it('throws an error when no refreshToken is passed in', () => {
       expect(() => {
-        refresh(config, {});
+        refresh(config, unchecked({}));
       }).toThrow('Please pass in a refresh token');
     });
     it('throws an error when connectionTimeoutSeconds value isnt a number', () => {
       expect(() => {
         refresh(
-          {
+          unchecked({
             ...config,
             connectionTimeoutSeconds: 'blah',
-          },
+          }),
           { refreshToken }
         );
       }).toThrow('Config error: connectionTimeoutSeconds must be a number');
@@ -991,7 +995,7 @@ describe('AppAuth', () => {
 
         it('throws an error when values are not Record<string,string>', () => {
           expect(() => {
-            refresh({ ...config, additionalHeaders: { notString: {} } }, { refreshToken });
+            refresh(unchecked({ ...config, additionalHeaders: { notString: {} } }), { refreshToken });
           }).toThrow();
         });
       });
@@ -1119,7 +1123,7 @@ describe('AppAuth', () => {
     it('throws an error when issuer is not a string and serviceConfiguration is not passed', () => {
       expect(() => {
         logout(
-          { ...config, issuer: () => ({}) },
+          unchecked({ ...config, issuer: () => ({}) }),
           { idToken: 'token', postLogoutRedirectUrl: 'redirect' }
         );
       }).toThrow('Config error: you must provide either an issuer or an end session endpoint');
@@ -1128,7 +1132,7 @@ describe('AppAuth', () => {
     it('throws an error when serviceConfiguration does not have endSessionEndpoint and issuer is not passed', () => {
       expect(() => {
         logout(
-          { ...config, issuer: undefined },
+          unchecked({ ...config, issuer: undefined }),
           { idToken: 'token', postLogoutRedirectUrl: 'redirect' }
         );
       }).toThrow('Config error: you must provide either an issuer or an end session endpoint');
@@ -1136,13 +1140,13 @@ describe('AppAuth', () => {
 
     it('throws an error when postLogoutRedirectUrl is not a string', () => {
       expect(() => {
-        logout(config, { idToken: 'token', postLogoutRedirectUrl: {} });
+        logout(config, unchecked({ idToken: 'token', postLogoutRedirectUrl: {} }));
       }).toThrow('Config error: redirectUrl must be a string');
     });
 
     it('throws an error when idToken is not passed in', () => {
       expect(() => {
-        logout({ ...config }, { postLogoutRedirectUrl: 'redirect' });
+        logout({ ...config }, unchecked({ postLogoutRedirectUrl: 'redirect' }));
       }).toThrow('Please pass in the ID token');
     });
 

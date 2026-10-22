@@ -14,6 +14,7 @@ module.exports = {
     fetch: 'readonly', // Add fetch as a global
   },
   ignorePatterns: [
+    'lib/',
     'plugin/build/',
     'node_modules/',
     'android/',

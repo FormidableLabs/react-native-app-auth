@@ -10,6 +10,7 @@ import {
   resumePendingAuthorize,
   AuthConfiguration,
   AuthorizeResult,
+  AuthorizeTokenResult,
 } from 'react-native-app-auth';
 
 const duendeConfig: AuthConfiguration = {
@@ -23,8 +24,12 @@ const duendeConfig: AuthConfiguration = {
 const postLogoutRedirectUrl = 'io.identityserver.demo:/oauthredirect';
 let startupRecovery: Promise<AuthorizeResult | null> | undefined;
 
+// A result without an authorization code is a completed token exchange. This app never skips it.
+const isTokenResult = (result: AuthorizeResult): result is AuthorizeTokenResult =>
+  !('authorizationCode' in result);
+
 export default function App() {
-  const [authState, setAuthState] = useState<AuthorizeResult | null>(null);
+  const [authState, setAuthState] = useState<AuthorizeTokenResult | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,7 +37,7 @@ export default function App() {
     // Share the claim across development Strict Mode's effect remounts.
     startupRecovery = startupRecovery || resumePendingAuthorize(duendeConfig);
     startupRecovery.then(result => {
-      if (mounted && result) {
+      if (mounted && result && isTokenResult(result)) {
         setAuthState(result);
       }
     }).catch(error => {
@@ -56,18 +61,16 @@ export default function App() {
     }
   }
 
-  async function handlePrefetch(): Promise<void> {
-    const result = await runAction('Prefetch', () =>
-      prefetchConfiguration({
-        ...duendeConfig,
-        warmAndPrefetchChrome: true,
-        connectionTimeoutSeconds: 5,
-      })
-    );
-
-    if (result != null) {
-      Alert.alert('Prefetch complete', `Result: ${String(result)}`);
-    }
+  function handlePrefetch(): void {
+    // Not awaited and not a busy action: on Android the result arrives once discovery settles,
+    // and the other buttons stay usable meanwhile.
+    prefetchConfiguration({
+      ...duendeConfig,
+      warmAndPrefetchChrome: true,
+      connectionTimeoutSeconds: 5,
+    })
+      .then(result => Alert.alert('Prefetch complete', `Result: ${String(result)}`))
+      .catch(error => Alert.alert('Prefetch', (error as Error).message));
   }
 
   async function handleAuthorize(): Promise<void> {
@@ -76,6 +79,8 @@ export default function App() {
         ...duendeConfig,
         connectionTimeoutSeconds: 5,
         iosPrefersEphemeralSession: true,
+        // A literal `false` selects the token result type.
+        skipCodeExchange: false,
       })
     );
 

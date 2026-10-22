@@ -11,12 +11,13 @@ Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (
 ## Repository layout
 
 - `packages/react-native-app-auth/`: the published package.
-  - `index.js`, `index.d.ts`: JS API and its types.
+  - `src/`: the JS API in TypeScript. `index.ts` is the public entry point, `types.ts` the public types, `requests.ts` the request objects sent to the native module.
+  - `lib/`: build output of `react-native-builder-bob` (ES modules and type declarations). Git-ignored; `prepare` builds it on install.
   - `android/`: Android native module.
   - `ios/`: iOS native module.
   - `plugin/src/`: Expo config plugin (TypeScript, compiled to the git-ignored `plugin/build/`).
   - `native-tests/`: scripts that run native tests on a simulator or emulator.
-  - `*.spec.js`, `*.spec.ts`: Jest tests.
+  - `src/__tests__/`, `plugin/src/__tests__/`, `plugin.fixture-coverage.spec.ts`: Jest tests.
 - `examples/demo/`: bare React Native app (workspace `rnaa-demo`) that links the library from the workspace.
 - `examples/expo-cng/`: Expo app using Continuous Native Generation. It is not a workspace and has its own Yarn version. It consumes the library as a `file:` copy.
 - `docs/`: the documentation site.
@@ -28,7 +29,7 @@ Root (Yarn 1, pinned through `packageManager`):
 
 ```sh
 corepack yarn@1.22.22 install --frozen-lockfile
-yarn build   # compiles the Expo plugin to plugin/build
+yarn build   # builds lib/ with bob, then compiles the Expo plugin to plugin/build
 yarn lint
 yarn test    # Jest, including the plugin suites
 yarn changeset
@@ -37,6 +38,9 @@ yarn changeset
 Inside `packages/react-native-app-auth` (or from the root with `yarn workspace react-native-app-auth <script>`):
 
 ```sh
+yarn typecheck                                   # tsc --noEmit over src/, specs included
+yarn build:lib                                   # lib/ only (bob build)
+yarn build:plugin                                # plugin/build only; watches when run in a terminal
 yarn test --watchman=false                       # if Watchman is unavailable
 yarn test:ios-presenter <booted-simulator-udid>  # iOS presenter selection cases
 yarn test:android-recovery <emulator-serial>     # builds the demo, runs the Android recovery instrumentation
@@ -73,7 +77,7 @@ Metro's default port may already be in use on your machine. Pass `--port <port>`
 
 ## Verifying a change
 
-1. Static: `yarn lint`, `yarn build`, `npm pack --dry-run` in the package (check the file list), `git diff --check`.
+1. Static: `yarn lint`, `yarn typecheck` and `yarn build` in the package, `npm pack --dry-run` (check the file list), `git diff --check`.
 2. Unit: `yarn test`.
 3. Native: any change under `android/`, `ios/` or `plugin/` needs a native build. Build the bare demo for both platforms. For plugin changes, also run the Expo prebuild twice (the output must be identical) and build both platforms. Run `test:ios-presenter` and `test:android-recovery` when you touch presentation or recovery code.
 
@@ -91,8 +95,8 @@ CI runs only install, build, lint and Jest. Green JS tests are not evidence that
 
 Read the tests before changing behaviour. Paths are relative to `packages/react-native-app-auth/` unless they start with `examples/`.
 
-- JS API, argument validation and per-platform native arguments: `index.spec.js`
-- Revoke: `revoke.spec.js`. Native error mapping: `native-auth-errors.spec.js`. Android process-death recovery API: `resume-pending-authorize.spec.js`.
+- JS API, argument validation and per-platform native arguments: `src/__tests__/index.spec.ts`
+- Revoke: `src/__tests__/revoke.spec.ts`. Native error mapping: `src/__tests__/native-auth-errors.spec.ts`. Android process-death recovery API: `src/__tests__/resume-pending-authorize.spec.ts`. Prefetch result: `src/__tests__/prefetch-configuration.spec.ts`.
 - Expo plugin transforms: `plugin/src/__tests__/` and `plugin.fixture-coverage.spec.ts`
 - iOS presenter selection: `native-tests/ios-presentation.m`
 - Android recovery: `examples/demo/android/app/src/androidTest/java/com/example/RNAppAuthRecoveryInstrumentation.java`

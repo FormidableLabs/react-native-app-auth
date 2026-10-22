@@ -1,0 +1,262 @@
+/**
+ * Public types for react-native-app-auth 10.0. Apps compile against this file; it is the real contract.
+ * Every difference from the 9.x `index.d.ts` carries a `10.0:` comment and appears in the migration guide.
+ */
+
+export interface ServiceConfiguration {
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  revocationEndpoint?: string;
+  registrationEndpoint?: string;
+  endSessionEndpoint?: string;
+}
+
+export type BaseConfiguration =
+  | { issuer?: string; serviceConfiguration: ServiceConfiguration }
+  | { issuer: string; serviceConfiguration?: ServiceConfiguration };
+
+/** 10.0: exported (was a private alias). */
+export type CustomHeaders = {
+  authorize?: Record<string, string>;
+  token?: Record<string, string>;
+  register?: Record<string, string>;
+};
+
+/** 10.0: exported (was a private alias). */
+export type AdditionalHeaders = Record<string, string>;
+
+export type ClientAuthMethod = 'basic' | 'post';
+export type IOSCustomBrowser = 'safari' | 'chrome' | 'opera' | 'firefox';
+export type AndroidBrowser =
+  | 'chrome'
+  | 'chromeCustomTab'
+  | 'firefox'
+  | 'firefoxCustomTab'
+  | 'samsung'
+  | 'samsungCustomTab';
+
+export interface BuiltInRegistrationParameters {
+  client_name?: string;
+  logo_uri?: string;
+  client_uri?: string;
+  policy_uri?: string;
+  tos_uri?: string;
+}
+
+export type RegistrationConfiguration = BaseConfiguration & {
+  redirectUrls: string[];
+  responseTypes?: string[];
+  grantTypes?: string[];
+  subjectType?: string;
+  tokenEndpointAuthMethod?: string;
+  additionalParameters?: BuiltInRegistrationParameters & { [name: string]: string };
+  dangerouslyAllowInsecureHttpRequests?: boolean;
+  customHeaders?: CustomHeaders;
+  additionalHeaders?: AdditionalHeaders;
+  /** 10.0: accepted at runtime since 7.x but missing from the types. */
+  connectionTimeoutSeconds?: number;
+};
+
+export interface RegistrationResponse {
+  clientId: string;
+  additionalParameters?: { [name: string]: string };
+  clientIdIssuedAt?: string;
+  clientSecret?: string;
+  clientSecretExpiresAt?: string;
+  registrationAccessToken?: string;
+  registrationClientUri?: string;
+  tokenEndpointAuthMethod?: string;
+}
+
+export interface BuiltInParameters {
+  display?: 'page' | 'popup' | 'touch' | 'wap';
+  login_prompt?: string;
+  prompt?: 'consent' | 'login' | 'none' | 'select_account';
+}
+
+export type BaseAuthConfiguration = BaseConfiguration & { clientId: string };
+
+export type AuthConfiguration = BaseAuthConfiguration & {
+  clientSecret?: string;
+  scopes: string[];
+  redirectUrl: string;
+  additionalParameters?: BuiltInParameters & { [name: string]: string };
+  clientAuthMethod?: ClientAuthMethod;
+  /** 10.0: allows plain `http://` only. The trust-all TLS mode is gone; use a network security
+   *  config (Android) or ATS exception (iOS) for self-signed development certificates. */
+  dangerouslyAllowInsecureHttpRequests?: boolean;
+  customHeaders?: CustomHeaders;
+  additionalHeaders?: AdditionalHeaders;
+  connectionTimeoutSeconds?: number;
+  useNonce?: boolean;
+  usePKCE?: boolean;
+  warmAndPrefetchChrome?: boolean;
+  skipCodeExchange?: boolean;
+  iosCustomBrowser?: IOSCustomBrowser;
+  androidAllowCustomBrowsers?: AndroidBrowser[];
+  androidTrustedWebActivity?: boolean;
+  androidPrefersEphemeralSession?: boolean;
+  iosPrefersEphemeralSession?: boolean;
+  /** 10.0: open the login in Chrome's Auth Tab when the browser supports it, Custom Tabs otherwise.
+   *  Opt-in during the betas. */
+  androidUseAuthTab?: boolean;
+};
+
+/** 10.0: `clientId` is no longer required (9.x required it and never used it). Browser options
+ *  that the runtime already honoured are now typed. */
+export type EndSessionConfiguration = BaseConfiguration & {
+  additionalParameters?: { [name: string]: string };
+  dangerouslyAllowInsecureHttpRequests?: boolean;
+  iosPrefersEphemeralSession?: boolean;
+  iosCustomBrowser?: IOSCustomBrowser;
+  androidAllowCustomBrowsers?: AndroidBrowser[];
+  /** 10.0: new. The library owns the Android browser step, so logout gets the same options as authorize. */
+  androidPrefersEphemeralSession?: boolean;
+  androidUseAuthTab?: boolean;
+};
+
+/**
+ * Result of a full authorization (code exchanged for tokens).
+ * 10.0: `authorizationCode` is no longer typed as present here. It never was on either platform.
+ */
+export interface AuthorizeTokenResult {
+  accessToken: string;
+  accessTokenExpirationDate: string;
+  authorizeAdditionalParameters?: { [name: string]: string };
+  tokenAdditionalParameters?: { [name: string]: string };
+  idToken: string;
+  refreshToken: string;
+  tokenType: string;
+  scopes: string[];
+}
+
+/**
+ * Result of `authorize({ skipCodeExchange: true })`: the code and what the app needs to exchange it.
+ * 10.0: a separate type. In 9.x this case was mis-typed as `AuthorizeResult` with required token fields
+ * that were empty strings (iOS) or null (Android).
+ */
+export interface AuthorizeCodeResult {
+  authorizationCode: string;
+  state: string;
+  scopes: string[];
+  additionalParameters?: { [name: string]: string };
+  /** Present when PKCE was used. */
+  codeVerifier?: string;
+  /** Only when the provider returned tokens on the front channel (hybrid flows). */
+  accessToken?: string;
+  accessTokenExpirationDate?: string;
+  idToken?: string;
+  tokenType?: string;
+}
+
+/** 10.0: a union. `authorize` has overloads keyed on `skipCodeExchange` so most apps see the right member
+ *  without narrowing. */
+export type AuthorizeResult = AuthorizeTokenResult | AuthorizeCodeResult;
+
+export interface RefreshResult {
+  accessToken: string;
+  accessTokenExpirationDate: string;
+  additionalParameters?: { [name: string]: string };
+  idToken: string;
+  refreshToken: string | null;
+  tokenType: string;
+}
+
+export interface RevokeConfiguration {
+  tokenToRevoke: string;
+  sendClientId?: boolean;
+  includeBasicAuth?: boolean;
+}
+
+export interface RefreshConfiguration {
+  refreshToken: string;
+}
+
+export interface LogoutConfiguration {
+  idToken: string;
+  postLogoutRedirectUrl: string;
+}
+
+export interface EndSessionResult {
+  idTokenHint: string;
+  postLogoutRedirectUri: string;
+  state: string;
+}
+
+export type ResumePendingAuthorizeConfiguration = {
+  additionalParameters?: { [name: string]: string };
+  clientSecret?: string;
+  clientAuthMethod?: ClientAuthMethod;
+  skipCodeExchange?: boolean;
+  dangerouslyAllowInsecureHttpRequests?: boolean;
+  customHeaders?: CustomHeaders;
+  connectionTimeoutSeconds?: number;
+};
+
+// https://tools.ietf.org/html/rfc6749#section-4.1.2.1
+export type OAuthAuthorizationErrorCode =
+  | 'invalid_request'
+  | 'unauthorized_client'
+  | 'access_denied'
+  | 'unsupported_response_type'
+  | 'invalid_scope'
+  | 'server_error'
+  | 'temporarily_unavailable';
+// https://tools.ietf.org/html/rfc6749#section-5.2
+export type OAuthTokenErrorCode =
+  | 'invalid_request'
+  | 'invalid_client'
+  | 'invalid_grant'
+  | 'unauthorized_client'
+  | 'unsupported_grant_type'
+  | 'invalid_scope';
+// https://openid.net/specs/openid-connect-registration-1_0.html#RegistrationError
+export type OIDCRegistrationErrorCode = 'invalid_redirect_uri' | 'invalid_client_metadata';
+export type AppAuthErrorCode =
+  | 'service_configuration_fetch_error'
+  | 'authentication_failed'
+  | 'token_refresh_failed'
+  | 'token_exchange_failed'
+  | 'registration_failed'
+  | 'browser_not_found'
+  | 'end_session_failed'
+  | 'authentication_error'
+  | 'run_time_exception'
+  /** 10.0: typed (Android has raised it since 7.x). */
+  | 'configuration_error'
+  /** 10.0: typed, and raised on both platforms (Android since 8.x; iOS new). */
+  | 'authentication_in_progress'
+  /** 10.0: the person dismissed the login or logout sheet. Replaces `authentication_failed` (iOS) and
+   *  `authentication_error` (Android) for that case. */
+  | 'user_cancelled'
+  /** 10.0: the app cancelled the flow with `cancel`. Only reachable if the public API exposes it. */
+  | 'flow_cancelled';
+
+export type ErrorCode =
+  | OAuthAuthorizationErrorCode
+  | OAuthTokenErrorCode
+  | OIDCRegistrationErrorCode
+  | AppAuthErrorCode;
+
+export interface AppAuthError extends Error {
+  code: ErrorCode;
+  nativeError?: string;
+}
+
+/*
+ * Public function signatures (implemented in src/index.ts):
+ *
+ *   prefetchConfiguration(config: AuthConfiguration): Promise<boolean>;           // 10.0: was Promise<void>
+ *   register(config: RegistrationConfiguration): Promise<RegistrationResponse>;
+ *   authorize(config: AuthConfiguration & { skipCodeExchange: true }): Promise<AuthorizeCodeResult>;
+ *   authorize(config: AuthConfiguration & { skipCodeExchange?: false }): Promise<AuthorizeTokenResult>;
+ *   authorize(config: AuthConfiguration): Promise<AuthorizeResult>;
+ *   resumePendingAuthorize(config?: ResumePendingAuthorizeConfiguration): Promise<AuthorizeResult | null>;
+ *   refresh(config: AuthConfiguration, refreshConfig: RefreshConfiguration): Promise<RefreshResult>;
+ *   revoke(config: BaseAuthConfiguration & { clientSecret?: string }, revokeConfig: RevokeConfiguration): Promise<Response>;
+ *                                                                                  // 10.0: typed as it behaves (was Promise<void>)
+ *   logout(config: EndSessionConfiguration, logoutConfig: LogoutConfiguration): Promise<EndSessionResult>;
+ *   cancelAuthorize(): Promise<boolean>;                                           // only if exposed
+ *
+ *   export const SECOND_IN_MS = 1000, DEFAULT_TIMEOUT_IOS = 60, DEFAULT_TIMEOUT_ANDROID = 15;  // 10.0: typed
+ */

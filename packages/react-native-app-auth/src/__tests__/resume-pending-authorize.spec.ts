@@ -1,5 +1,6 @@
 import { NativeModules, Platform } from 'react-native';
-import { resumePendingAuthorize } from './';
+import type { PlatformOSType } from 'react-native';
+import { resumePendingAuthorize } from '../index';
 
 jest.mock('react-native', () => ({
   NativeModules: { RNAppAuth: { resumePendingAuthorize: jest.fn() } },
@@ -11,11 +12,17 @@ jest.mock('react-native-base64', () => ({
   decode: jest.fn(),
 }));
 
+// The runtime checks are under test, so these inputs break the types on purpose.
+const unchecked = <T>(value: unknown): T => value as T;
+const setPlatform = (os: PlatformOSType) => {
+  (Platform as { OS: PlatformOSType }).OS = os;
+};
+
 describe('resumePendingAuthorize', () => {
-  const nativeResume = NativeModules.RNAppAuth.resumePendingAuthorize;
+  const nativeResume: jest.Mock = NativeModules.RNAppAuth.resumePendingAuthorize;
 
   beforeEach(() => {
-    Platform.OS = 'android';
+    setPlatform('android');
     nativeResume.mockReset();
     nativeResume.mockResolvedValue(null);
   });
@@ -47,14 +54,14 @@ describe('resumePendingAuthorize', () => {
   });
 
   it('never calls the Android bridge on iOS', async () => {
-    Platform.OS = 'ios';
+    setPlatform('ios');
     await expect(resumePendingAuthorize()).resolves.toBeNull();
     expect(nativeResume).not.toHaveBeenCalled();
   });
 
   it('validates transport options before claiming the native result', () => {
-    expect(() => resumePendingAuthorize({ customHeaders: { unknown: {} } })).toThrow();
-    expect(() => resumePendingAuthorize({ connectionTimeoutSeconds: '5' })).toThrow();
+    expect(() => resumePendingAuthorize(unchecked({ customHeaders: { unknown: {} } }))).toThrow();
+    expect(() => resumePendingAuthorize(unchecked({ connectionTimeoutSeconds: '5' }))).toThrow();
     expect(nativeResume).not.toHaveBeenCalled();
   });
 
