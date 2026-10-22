@@ -20,6 +20,7 @@
     "test:ios-presenter": "bash native-tests/ios-presentation.sh",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test:types": "bob build && tsc -p type-tests && tsc -p type-tests/tsconfig.rn.json && tsc -p type-tests/tsconfig.node10.json",
     "build": "bob build && expo-module build plugin",
     "build:lib": "bob build",
     "build:plugin": "expo-module build plugin",

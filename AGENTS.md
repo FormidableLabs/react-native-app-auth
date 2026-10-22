@@ -40,6 +40,7 @@ Inside `packages/react-native-app-auth` (or from the root with `yarn workspace r
 
 ```sh
 yarn typecheck                                   # tsc --noEmit over src/, specs included
+yarn test:types                                  # builds lib/, then compiles type-tests/ against it as an app would
 yarn build:lib                                   # lib/ only (bob build)
 yarn build:plugin                                # plugin/build only; watches when run in a terminal
 yarn test --watchman=false                       # if Watchman is unavailable
@@ -79,7 +80,7 @@ Metro's default port may already be in use on your machine. Pass `--port <port>`
 
 ## Verifying a change
 
-1. Static: `yarn lint`, `yarn typecheck` and `yarn build` in the package, `npm pack --dry-run` (check the file list), `git diff --check`.
+1. Static: `yarn lint`, `yarn typecheck`, `yarn test:types` and `yarn build` in the package, `npm pack --dry-run` (check the file list), `git diff --check`.
 2. Unit: `yarn test`.
 3. Native: any change under `android/`, `ios/` or `plugin/` needs a native build. Build the bare demo for both platforms. For plugin changes, also run the Expo prebuild twice (the output must be identical) and build both platforms. Run `test:ios-presenter` and `test:android-recovery` when you touch presentation or recovery code.
 
@@ -101,6 +102,7 @@ Read the tests before changing behaviour. Paths are relative to `packages/react-
 - Request object and exact native arguments for each call and platform: `test-fixtures/request-matrix.json`, run by `src/__tests__/request-matrix.spec.ts`.
 - Revoke: `src/__tests__/revoke.spec.ts`. Native error mapping: `src/__tests__/native-auth-errors.spec.ts`. Android process-death recovery API: `src/__tests__/resume-pending-authorize.spec.ts`. Prefetch result: `src/__tests__/prefetch-configuration.spec.ts`.
 - Result keys, absent values and error codes per platform: `test-fixtures/result-shapes.json`. Event sequences for the authorize and logout flows: `test-fixtures/flow-sequences.json`. Both are for the native tests.
+- Public types as an app sees them, including the `authorize` overloads: `type-tests/consumer.ts`.
 - Expo plugin transforms: `plugin/src/__tests__/` and `plugin.fixture-coverage.spec.ts`
 - iOS presenter selection: `native-tests/ios-presentation.m`
 - Android recovery: `examples/demo/android/app/src/androidTest/java/com/example/RNAppAuthRecoveryInstrumentation.java`
