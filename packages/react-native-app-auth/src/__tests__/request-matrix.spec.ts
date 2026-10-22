@@ -25,7 +25,6 @@ jest.mock('react-native', () => ({
   },
   Platform: { OS: 'ios' },
 }));
-jest.mock('react-native-base64', () => ({ encode: jest.fn() }));
 
 type Method = keyof typeof toPositionalArgs;
 type Platforms = 'ios' | 'android';

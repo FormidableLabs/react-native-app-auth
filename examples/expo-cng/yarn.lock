@@ -4355,18 +4355,10 @@ __metadata:
   resolution: "react-native-app-auth@portal:../../packages/react-native-app-auth::locator=expo-cng%40workspace%3A."
   dependencies:
     invariant: "npm:2.2.4"
-    react-native-base64: "npm:0.0.2"
   peerDependencies:
     react-native: ">=0.86.0"
   languageName: node
   linkType: soft
-
-"react-native-base64@npm:0.0.2":
-  version: 0.0.2
-  resolution: "react-native-base64@npm:0.0.2"
-  checksum: 10c0/655e5638c30bc0af1ac649ba053e849a268f12d9657124b1418e27019cbf0f4141e5a93086ee640b46e90e5bb1003d640f38d55504b3637fcd72b7894ac1a30c
-  languageName: node
-  linkType: hard
 
 "react-native@npm:0.86.3":
   version: 0.86.3

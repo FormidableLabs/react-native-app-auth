@@ -1,9 +1,9 @@
-import base64 from 'react-native-base64';
+import { encodeBase64 } from '../base64';
 import { revoke } from '../index';
 import type { BaseAuthConfiguration } from '../types';
 
 jest.mock('react-native', () => ({ NativeModules: { RNAppAuth: {} }, Platform: { OS: 'ios' } }));
-jest.mock('react-native-base64', () => ({ encode: jest.fn() }));
+jest.mock('../base64', () => ({ encodeBase64: jest.fn() }));
 
 // The runtime checks are under test, so these inputs break the types on purpose.
 const unchecked = <T>(value: unknown): T => value as T;
@@ -22,7 +22,7 @@ describe('revoke', () => {
   beforeEach(() => {
     fetchMock = jest.fn().mockResolvedValue(response);
     global.fetch = fetchMock;
-    jest.mocked(base64.encode).mockReset();
+    jest.mocked(encodeBase64).mockReset();
   });
 
   afterAll(() => {
@@ -109,12 +109,12 @@ describe('revoke', () => {
   });
 
   it('adds Basic authentication only when requested', async () => {
-    jest.mocked(base64.encode).mockReturnValue('fixture-encoded-credentials');
+    jest.mocked(encodeBase64).mockReturnValue('fixture-encoded-credentials');
     await revoke(
       { ...config, clientSecret: 'fixture-secret' },
       { tokenToRevoke: 'fixture-token', includeBasicAuth: true }
     );
-    expect(base64.encode).toHaveBeenCalledWith('fixture-client:fixture-secret');
+    expect(encodeBase64).toHaveBeenCalledWith('fixture-client:fixture-secret');
     expect(fetch).toHaveBeenCalledWith(
       endpoint,
       expect.objectContaining({

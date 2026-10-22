@@ -6,7 +6,6 @@ jest.mock('react-native', () => ({
   NativeModules: { RNAppAuth: { register: jest.fn(), refresh: jest.fn(), logout: jest.fn() } },
   Platform: { OS: 'ios' },
 }));
-jest.mock('react-native-base64', () => ({ encode: jest.fn() }));
 
 // `refresh` types require scopes; the runtime does not, and these cases leave them out.
 const unchecked = <T>(value: unknown): T => value as T;

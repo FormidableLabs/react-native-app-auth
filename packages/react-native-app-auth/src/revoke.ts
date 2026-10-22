@@ -1,5 +1,5 @@
 import invariant from 'invariant';
-import base64 from 'react-native-base64';
+import { encodeBase64 } from './base64';
 import type { BaseAuthConfiguration, RevokeConfiguration } from './types';
 import {
   validateClientId,
@@ -51,7 +51,7 @@ export const revoke = async (
     'Content-Type': 'application/x-www-form-urlencoded',
   };
   if (includeBasicAuth) {
-    headers.Authorization = `Basic ${base64.encode(`${clientId}:${clientSecret}`)}`;
+    headers.Authorization = `Basic ${encodeBase64(`${clientId}:${clientSecret}`)}`;
   }
   /**
     Identity Server insists on client_id being passed in the body,

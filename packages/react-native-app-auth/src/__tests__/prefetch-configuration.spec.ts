@@ -7,7 +7,6 @@ jest.mock('react-native', () => ({
   NativeModules: { RNAppAuth: { prefetchConfiguration: jest.fn() } },
   Platform: { OS: 'android' },
 }));
-jest.mock('react-native-base64', () => ({ encode: jest.fn() }));
 
 // The runtime checks are under test, so these inputs break the types on purpose.
 const unchecked = <T>(value: unknown): T => value as T;

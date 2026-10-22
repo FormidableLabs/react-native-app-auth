@@ -101,7 +101,7 @@ Read the tests before changing behaviour. Paths are relative to `packages/react-
 
 - JS API, argument validation and per-platform native arguments: `src/__tests__/index.spec.ts`
 - Request object and exact native arguments for each call and platform: `test-fixtures/request-matrix.json`, run by `src/__tests__/request-matrix.spec.ts`.
-- Revoke: `src/__tests__/revoke.spec.ts`. Native error mapping: `src/__tests__/native-auth-errors.spec.ts`. Android process-death recovery API: `src/__tests__/resume-pending-authorize.spec.ts`. Prefetch result: `src/__tests__/prefetch-configuration.spec.ts`.
+- Revoke: `src/__tests__/revoke.spec.ts`; its Basic auth encoding: `src/__tests__/base64.spec.ts`. Native error mapping: `src/__tests__/native-auth-errors.spec.ts`. Android process-death recovery API: `src/__tests__/resume-pending-authorize.spec.ts`. Prefetch result: `src/__tests__/prefetch-configuration.spec.ts`.
 - Result keys, absent values and error codes per platform: `test-fixtures/result-shapes.json`. Event sequences for the authorize and logout flows: `test-fixtures/flow-sequences.json`. Both are for the native tests.
 - Public types as an app sees them, including the `authorize` overloads: `type-tests/consumer.ts`.
 - Expo plugin transforms: `plugin/src/__tests__/` and `plugin.fixture-coverage.spec.ts`

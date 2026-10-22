@@ -23,11 +23,6 @@ jest.mock('react-native', () => ({
   },
 }));
 
-jest.mock('react-native-base64', () => ({
-  encode: jest.fn(),
-  decode: jest.fn(),
-}));
-
 // The runtime checks are under test, so these inputs break the types on purpose.
 const unchecked = <T>(value: unknown): T => value as T;
 
