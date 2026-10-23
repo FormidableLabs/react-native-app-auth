@@ -112,6 +112,7 @@ dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
     androidTestImplementation 'net.openid:appauth:0.11.1'
+    androidTestImplementation 'androidx.browser:browser:1.10.0'
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 
+import androidx.browser.customtabs.CustomTabsClient;
+
 import com.facebook.react.bridge.BridgeReactContext;
 import com.facebook.react.bridge.JavaOnlyMap;
 import com.facebook.react.bridge.Promise;
@@ -130,6 +132,10 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     }
 
     private void runTests() throws Exception {
+        // The Auth Tab scenarios need a Chrome with Auth Tab (137 or later) on the emulator.
+        check(CustomTabsClient.isAuthTabSupported(getTargetContext(), "com.android.chrome"),
+                "f Chrome supports Auth Tab");
+
         RNAppAuthModule.stashAuthorizationResult(null);
         check(resume(module(), false, null, "basic", null, null).await() == null, "1 empty startup");
 
