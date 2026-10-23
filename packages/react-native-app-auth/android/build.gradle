@@ -72,6 +72,10 @@ android {
             systemProperty 'rnappauth.requestMatrix', file('../test-fixtures/request-matrix.json').absolutePath
             // The flow coordinator runs every sequence in the shared fixture, plus a seeded random run.
             systemProperty 'rnappauth.flowSequences', file('../test-fixtures/flow-sequences.json').absolutePath
+            // The result maps follow the 10.0 column of the result-shape fixture.
+            systemProperty 'rnappauth.resultShapes', file('../test-fixtures/result-shapes.json').absolutePath
+            // ArchitectureTest reads the sources to check which packages stay free of platform types.
+            systemProperty 'rnappauth.mainSources', file('src/main/java').absolutePath
             if (project.hasProperty('rnappauth.flowSeed')) {
                 systemProperty 'rnappauth.flowSeed', project.property('rnappauth.flowSeed')
             }

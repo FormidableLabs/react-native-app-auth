@@ -1,0 +1,490 @@
+package com.rnappauth.core
+
+import com.rnappauth.flow.Delivery
+import com.rnappauth.flow.Failure
+import com.rnappauth.flow.FlowKind
+import com.rnappauth.flow.FlowState
+import com.rnappauth.flow.IssuerPolicy
+import com.rnappauth.flow.LaunchFailure
+import com.rnappauth.flow.Probe
+import com.rnappauth.flow.RedirectOutcome
+import com.rnappauth.flow.Settlement
+import com.rnappauth.protocol.ConnectionOptions
+import com.rnappauth.recovery.RecoveryStash
+import com.rnappauth.requests.AuthorizeRequest
+import com.rnappauth.requests.CustomHeaders
+import com.rnappauth.requests.LogoutRequest
+import com.rnappauth.requests.PrefetchConfigurationRequest
+import com.rnappauth.requests.RefreshRequest
+import com.rnappauth.requests.RegisterRequest
+import com.rnappauth.requests.ResumePendingAuthorizeRequest
+import com.rnappauth.requests.ServiceConfigurationRequest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class AppAuthCoreTest {
+  private val platform = FakePlatform()
+  private val stash = RecoveryStash<Delivery> { it.token }
+  private val core = AppAuthCore(platform, stash)
+
+  // ---- I6: per-call isolation (#1138, and refresh changing a pending authorize) ----
+
+  @Test
+  fun headersBelongToTheCallThatSentThem() {
+    // #1138: 9.x kept customHeaders in module fields, so a later call without headers sent the
+    // earlier call's headers.
+    core.refresh(refresh(customHeaders = CustomHeaders(null, mapOf("X-Tenant" to "a"), null)), Probe("first")::settle)
+    core.refresh(refresh(customHeaders = null), Probe("second")::settle)
+    core.register(register(customHeaders = null), Probe("register")::settle)
+
+    assertEquals(mapOf("X-Tenant" to "a"), platform.refreshes[0].connection.headers)
+    assertEquals(emptyMap<String, String>(), platform.refreshes[1].connection.headers)
+    assertEquals(emptyMap<String, String>(), platform.registrations[0].connection.headers)
+  }
+
+  @Test
+  fun aRefreshDuringAuthorizeDoesNotChangeTheExchange() {
+    val authorize = Probe("authorize")
+    core.authorize(
+      authorize(
+        customHeaders = CustomHeaders(null, mapOf("X-Call" to "authorize"), null),
+        timeoutSeconds = 7.0,
+        insecure = false,
+        clientSecret = "authorize-secret",
+        clientAuthMethod = "basic",
+        additionalParameters = mapOf("audience" to "api", "prompt" to "login"),
+      ),
+      authorize::settle,
+    )
+    platform.present()
+    core.refresh(
+      refresh(
+        customHeaders = CustomHeaders(null, mapOf("X-Call" to "refresh"), null),
+        timeoutSeconds = 30.0,
+        insecure = true,
+        clientSecret = "refresh-secret",
+        clientAuthMethod = "post",
+      ),
+      Probe("refresh")::settle,
+    )
+    platform.refreshes.single().done(Settlement.Success("refreshed"))
+    core.onBrowserResult(redirect())
+
+    assertEquals(
+      ExchangeOptions(
+        connection = ConnectionOptions(mapOf("X-Call" to "authorize"), 7000, allowInsecureHttp = false),
+        clientSecret = "authorize-secret",
+        clientAuthMethod = "basic",
+        additionalParameters = mapOf("audience" to "api"),
+      ),
+      platform.exchanges.single().options,
+    )
+  }
+
+  @Test
+  fun additionalHeadersGoEverywhereAndCustomHeadersPerEndpoint() {
+    core.authorize(
+      authorize(
+        customHeaders = CustomHeaders(mapOf("X-Endpoint" to "authorize"), mapOf("X-Endpoint" to "token", "X-Token" to "t"), null),
+        additionalHeaders = mapOf("X-Every" to "e", "X-Endpoint" to "additional"),
+      ),
+      Probe("authorize")::settle,
+    )
+    platform.present()
+    core.onBrowserResult(redirect())
+
+    assertEquals(mapOf("X-Every" to "e", "X-Endpoint" to "authorize"), platform.fetches.single().connection.headers)
+    assertEquals(
+      mapOf("X-Every" to "e", "X-Endpoint" to "token", "X-Token" to "t"),
+      platform.exchanges.single().options.connection.headers,
+    )
+  }
+
+  @Test
+  fun theExchangeUsesTheAuthorizeTimeout() {
+    // 9.x ignored connectionTimeoutSeconds on the live exchange and used 15 s connect, 10 s read.
+    core.authorize(authorize(timeoutSeconds = 3.0), Probe("authorize")::settle)
+    platform.present()
+    core.onBrowserResult(redirect())
+    assertEquals(3000, platform.exchanges.single().options.connection.timeoutMillis)
+  }
+
+  @Test
+  fun resumeUsesItsOwnRequestsOptions() {
+    stash.offer(redirect())
+    core.resumePendingAuthorize(
+      ResumePendingAuthorizeRequest(
+        customHeaders = CustomHeaders(mapOf("X-Authorize" to "no"), mapOf("X-Token" to "resume"), null),
+        additionalHeaders = null,
+        connectionTimeoutMillis = 5000.0,
+        dangerouslyAllowInsecureHttpRequests = true,
+        additionalParameters = mapOf("audience" to "api", "state" to "browser-only"),
+        clientSecret = "resume-secret",
+        clientAuthMethod = "post",
+        skipCodeExchange = false,
+      ),
+      Probe("resume")::settle,
+    )
+    assertEquals(
+      ExchangeOptions(ConnectionOptions(mapOf("X-Token" to "resume"), 5000, true), "resume-secret", "post", mapOf("audience" to "api")),
+      platform.exchanges.single().options,
+    )
+  }
+
+  // ---- Discovery cache and explicit endpoints ----
+
+  @Test
+  fun discoveryIsCachedPerIssuer() {
+    core.refresh(refresh(), Probe("first")::settle)
+    core.refresh(refresh(), Probe("second")::settle)
+    core.refresh(refresh(issuer = "https://other.example"), Probe("other")::settle)
+    assertEquals(listOf("https://issuer.example", "https://other.example"), platform.fetches.map { it.issuer })
+    assertEquals("discovered:https://issuer.example", platform.refreshes[1].configuration.native)
+  }
+
+  @Test
+  fun explicitEndpointsWinOverTheCache() {
+    core.refresh(refresh(), Probe("discover")::settle)
+    core.refresh(refresh(serviceConfiguration = endpoints()), Probe("explicit")::settle)
+    assertEquals("explicit:https://explicit.example/authorize", platform.refreshes[1].configuration.native)
+    assertEquals(1, platform.fetches.size)
+  }
+
+  @Test
+  fun unusableEndpointsRejectWithConfigurationError() {
+    val probes = List(3) { Probe("call-$it") }
+    val incomplete = ServiceConfigurationRequest(null, "https://explicit.example/token", null, null)
+    core.refresh(refresh(serviceConfiguration = incomplete), probes[0]::settle)
+    core.register(register(serviceConfiguration = incomplete), probes[1]::settle)
+    core.authorize(authorize(serviceConfiguration = incomplete), probes[2]::settle)
+    assertEquals(listOf("error:configuration_error", "error:configuration_error", "error:configuration_error"), probes.map { it.outcome })
+    assertTrue(platform.launches.isEmpty())
+  }
+
+  @Test
+  fun discoveryFailuresRejectTheCall() {
+    platform.discoveryFailure = Failure("service_configuration_fetch_error", "Network error")
+    val authorize = Probe("authorize")
+    core.authorize(authorize(), authorize::settle)
+    assertEquals("error:service_configuration_fetch_error", authorize.outcome)
+    assertEquals(FlowState.Settled, core.flowState)
+    // The failed authorize does not block the next one (I3 only holds while a flow is live).
+    platform.discoveryFailure = null
+    core.authorize(authorize(), Probe("next")::settle)
+    assertEquals(1, platform.launches.size)
+  }
+
+  // ---- Prefetch (#1140) ----
+
+  @Test
+  fun prefetchNeverBlocksItsCaller() {
+    // #1140: 9.x waited on a latch for discovery, on the native modules thread, and never woke up
+    // when discovery failed. The call must return before discovery answers.
+    platform.holdDiscovery = true
+    val probe = Probe("prefetch")
+    val returned = CountDownLatch(1)
+    val caller = Thread {
+      core.prefetchConfiguration(prefetch(), probe::settle)
+      returned.countDown()
+    }
+    caller.start()
+    assertTrue("prefetchConfiguration blocked its caller", returned.await(2, TimeUnit.SECONDS))
+    assertEquals("pending", probe.outcome)
+
+    platform.discoveryFailure = Failure("service_configuration_fetch_error", "Connection refused")
+    platform.answer(platform.fetches.single())
+    assertEquals("error:service_configuration_fetch_error", probe.outcome)
+  }
+
+  @Test
+  fun prefetchResolvesTrueWhenDiscoveryIsCached() {
+    val first = Probe("first")
+    core.prefetchConfiguration(prefetch(), first::settle)
+    val second = Probe("second")
+    platform.holdDiscovery = true
+    core.prefetchConfiguration(prefetch(), second::settle)
+    assertEquals(true, first.value)
+    assertEquals(true, second.value)
+    assertEquals(1, platform.fetches.size)
+  }
+
+  @Test
+  fun prefetchRemembersExplicitEndpointsForTheIssuer() {
+    core.prefetchConfiguration(prefetch(serviceConfiguration = endpoints()), Probe("prefetch")::settle)
+    core.refresh(refresh(), Probe("refresh")::settle)
+    assertTrue(platform.fetches.isEmpty())
+    assertEquals("explicit:https://explicit.example/authorize", platform.refreshes.single().configuration.native)
+  }
+
+  @Test
+  fun prefetchWarmsUpTheAuthorizationEndpointAndInvalidateReleases() {
+    core.prefetchConfiguration(prefetch(warm = true), Probe("warm")::settle)
+    core.prefetchConfiguration(prefetch(warm = false), Probe("cold")::settle)
+    assertEquals(listOf<String?>("https://issuer.example/authorize"), platform.warmUps)
+    core.invalidate()
+    assertEquals(1, platform.releases)
+  }
+
+  // ---- cancel() (I8) ----
+
+  @Test
+  fun cancelDuringDiscoverySettlesAndNeverOpensTheBrowser() {
+    platform.holdDiscovery = true
+    val authorize = Probe("authorize")
+    core.authorize(authorize(), authorize::settle)
+    assertTrue(cancel())
+    assertEquals("error:flow_cancelled", authorize.outcome)
+    platform.answer(platform.fetches.single())
+    assertTrue(platform.launches.isEmpty())
+  }
+
+  @Test
+  fun cancelBeforeTheActivityStartsSkipsTheLaunch() {
+    val authorize = Probe("authorize")
+    core.authorize(authorize(), authorize::settle)
+    assertTrue(cancel())
+    platform.present()
+    assertEquals("error:flow_cancelled", authorize.outcome)
+    assertEquals(1, authorize.settlements)
+    assertEquals(FlowState.Settled, core.flowState)
+  }
+
+  @Test
+  fun cancelWhileWaitingThenTheLateRedirectIsIgnored() {
+    val authorize = Probe("authorize")
+    core.authorize(authorize(), authorize::settle)
+    platform.present()
+    assertTrue(cancel())
+    core.onBrowserResult(redirect())
+    assertEquals("error:flow_cancelled", authorize.outcome)
+    assertEquals(1, authorize.settlements)
+    assertTrue(platform.exchanges.isEmpty())
+    assertFalse(stash.hasPending)
+    assertFalse(cancel())
+  }
+
+  @Test
+  fun cancelDuringTheExchangeIsANoOp() {
+    val authorize = Probe("authorize")
+    core.authorize(authorize(), authorize::settle)
+    platform.present()
+    core.onBrowserResult(redirect())
+    assertFalse(cancel())
+    platform.exchanges.single().done(Settlement.Success(mapOf("accessToken" to "token")))
+    assertEquals("result", authorize.outcome)
+  }
+
+  // ---- iss (RFC 9207) ----
+
+  @Test
+  fun aRequiredIssuerMustBePresentAndMatch() {
+    platform.discoveredPolicy = IssuerPolicy("https://issuer.example", required = true)
+    for ((iss, outcome) in listOf(null to "error:authentication_error", "https://attacker.example" to "error:authentication_error", "https://issuer.example" to "pending")) {
+      val core = AppAuthCore(platform, RecoveryStash { it.token })
+      val probe = Probe("authorize")
+      val exchanges = platform.exchanges.size
+      core.authorize(authorize(), probe::settle)
+      platform.present()
+      core.onBrowserResult(redirect(iss = iss))
+      assertEquals("iss=$iss", outcome, probe.outcome)
+      assertEquals("iss=$iss", if (outcome == "pending") exchanges + 1 else exchanges, platform.exchanges.size)
+    }
+  }
+
+  @Test
+  fun explicitEndpointsCarryNoIssuerToCheck() {
+    val probe = Probe("authorize")
+    core.authorize(authorize(serviceConfiguration = endpoints()), probe::settle)
+    platform.present()
+    core.onBrowserResult(redirect(iss = "https://anyone.example"))
+    assertEquals(1, platform.exchanges.size)
+  }
+
+  // ---- Logout (I1, I3) ----
+
+  @Test
+  fun aSecondLogoutDoesNotTakeTheFirstOnesPromise() {
+    // 9.x kept one logout promise field, which a second logout overwrote.
+    val first = Probe("first")
+    val second = Probe("second")
+    core.logout(logout(), first::settle)
+    platform.present()
+    core.logout(logout(), second::settle)
+    core.onBrowserResult(endSession())
+    assertEquals("error:authentication_in_progress", second.outcome)
+    assertEquals("result", first.outcome)
+    assertEquals(1, first.settlements)
+  }
+
+  @Test
+  fun logoutHasNoHeadersAndTheDefaultTimeout() {
+    platform.holdDiscovery = true
+    core.logout(logout(), Probe("logout")::settle)
+    val fetch = platform.fetches.single()
+    assertEquals(ConnectionOptions(emptyMap(), 15000, allowInsecureHttp = false), fetch.connection)
+  }
+
+  @Test
+  fun launchFailuresUseEachFlowsCode() {
+    val authorize = Probe("authorize")
+    core.authorize(authorize(), authorize::settle)
+    platform.launches.last().done(LaunchOutcome.Failed(LaunchFailure.StartFailed("No activity")))
+    val logout = Probe("logout")
+    core.logout(logout(), logout::settle)
+    platform.launches.last().done(LaunchOutcome.Failed(LaunchFailure.StartFailed("No activity")))
+    val noBrowser = Probe("noBrowser")
+    core.logout(logout(), noBrowser::settle)
+    platform.launches.last().done(LaunchOutcome.Failed(LaunchFailure.BrowserNotFound("No browser")))
+    assertEquals("error:authentication_failed", authorize.outcome)
+    assertEquals("error:end_session_failed", logout.outcome)
+    assertEquals("error:browser_not_found", noBrowser.outcome)
+  }
+
+  @Test
+  fun cancelResolvesFalseWithNothingInFlight() {
+    assertFalse(cancel())
+    assertEquals(FlowState.Idle, core.flowState)
+  }
+
+  @Test
+  fun resumeWithNothingResolvesNull() {
+    val probe = Probe("resume")
+    core.resumePendingAuthorize(resume(), probe::settle)
+    assertEquals("null", probe.outcome)
+    assertNull(probe.value)
+  }
+
+  // ---- helpers ----
+
+  private fun cancel(): Boolean {
+    var cancelled = false
+    core.cancel { cancelled = (it as Settlement.Success).value as Boolean }
+    return cancelled
+  }
+
+  private var intents = 0
+
+  private fun redirect(iss: String? = null) =
+    Delivery(
+      "intent-${++intents}",
+      FlowKind.Authorize,
+      RedirectOutcome.Redirect(error = null, stateMatches = true, iss = iss, requestPolicy = null, result = mapOf("authorizationCode" to "code")),
+    )
+
+  private fun endSession() =
+    Delivery(
+      "intent-${++intents}",
+      FlowKind.Logout,
+      RedirectOutcome.Redirect(error = null, stateMatches = true, iss = null, requestPolicy = null, result = mapOf("state" to "s")),
+    )
+
+  private fun endpoints() =
+    ServiceConfigurationRequest("https://explicit.example/authorize", "https://explicit.example/token", null, null)
+
+  private fun authorize(
+    issuer: String = "https://issuer.example",
+    serviceConfiguration: ServiceConfigurationRequest? = null,
+    customHeaders: CustomHeaders? = null,
+    additionalHeaders: Map<String, String>? = null,
+    timeoutSeconds: Double = 15.0,
+    insecure: Boolean = false,
+    clientSecret: String? = null,
+    clientAuthMethod: String = "basic",
+    additionalParameters: Map<String, String>? = null,
+  ) = AuthorizeRequest(
+    issuer = issuer,
+    serviceConfiguration = serviceConfiguration,
+    customHeaders = customHeaders,
+    additionalHeaders = additionalHeaders,
+    connectionTimeoutMillis = timeoutSeconds * 1000,
+    dangerouslyAllowInsecureHttpRequests = insecure,
+    clientId = "client",
+    clientSecret = clientSecret,
+    redirectUrl = "com.example:/callback",
+    scopes = listOf("openid"),
+    additionalParameters = additionalParameters,
+    useNonce = true,
+    usePKCE = true,
+    clientAuthMethod = clientAuthMethod,
+    skipCodeExchange = false,
+    androidAllowCustomBrowsers = null,
+    androidTrustedWebActivity = false,
+    androidPrefersEphemeralSession = false,
+    androidUseAuthTab = false,
+  )
+
+  private fun refresh(
+    issuer: String = "https://issuer.example",
+    serviceConfiguration: ServiceConfigurationRequest? = null,
+    customHeaders: CustomHeaders? = null,
+    timeoutSeconds: Double = 15.0,
+    insecure: Boolean = false,
+    clientSecret: String? = null,
+    clientAuthMethod: String = "basic",
+  ) = RefreshRequest(
+    issuer = issuer,
+    serviceConfiguration = serviceConfiguration,
+    customHeaders = customHeaders,
+    additionalHeaders = null,
+    connectionTimeoutMillis = timeoutSeconds * 1000,
+    dangerouslyAllowInsecureHttpRequests = insecure,
+    clientId = "client",
+    clientSecret = clientSecret,
+    redirectUrl = "com.example:/callback",
+    refreshToken = "refresh-token",
+    scopes = null,
+    additionalParameters = null,
+    clientAuthMethod = clientAuthMethod,
+    androidAllowCustomBrowsers = null,
+  )
+
+  private fun register(
+    serviceConfiguration: ServiceConfigurationRequest? = null,
+    customHeaders: CustomHeaders? = null,
+  ) = RegisterRequest(
+    issuer = "https://issuer.example",
+    serviceConfiguration = serviceConfiguration,
+    customHeaders = customHeaders,
+    additionalHeaders = null,
+    connectionTimeoutMillis = 15000.0,
+    dangerouslyAllowInsecureHttpRequests = false,
+    redirectUrls = listOf("com.example:/callback"),
+    responseTypes = null,
+    grantTypes = null,
+    subjectType = null,
+    tokenEndpointAuthMethod = null,
+    additionalParameters = null,
+  )
+
+  private fun prefetch(serviceConfiguration: ServiceConfigurationRequest? = null, warm: Boolean = false) =
+    PrefetchConfigurationRequest(
+      issuer = "https://issuer.example",
+      serviceConfiguration = serviceConfiguration,
+      customHeaders = null,
+      additionalHeaders = null,
+      connectionTimeoutMillis = 15000.0,
+      dangerouslyAllowInsecureHttpRequests = false,
+      warmAndPrefetchChrome = warm,
+    )
+
+  private fun resume() =
+    ResumePendingAuthorizeRequest(null, null, 15000.0, false, null, null, "basic", false)
+
+  private fun logout() =
+    LogoutRequest(
+      issuer = "https://issuer.example",
+      serviceConfiguration = null,
+      idToken = "id-token",
+      postLogoutRedirectUrl = "com.example:/logout",
+      additionalParameters = null,
+      dangerouslyAllowInsecureHttpRequests = false,
+      androidAllowCustomBrowsers = null,
+      androidPrefersEphemeralSession = false,
+      androidUseAuthTab = false,
+    )
+}

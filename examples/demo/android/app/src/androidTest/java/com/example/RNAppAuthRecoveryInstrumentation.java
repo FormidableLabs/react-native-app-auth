@@ -6,24 +6,24 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 
-import com.facebook.react.bridge.JavaOnlyMap;
-import com.facebook.react.bridge.JavaOnlyArray;
-import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.BridgeReactContext;
+import com.facebook.react.bridge.JavaOnlyMap;
+import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReadableMap;
-import com.rnappauth.LegacyRNAppAuthModule;
 import com.rnappauth.RNAppAuthModule;
 
 import net.openid.appauth.AuthorizationException;
 import net.openid.appauth.AuthorizationRequest;
 import net.openid.appauth.AuthorizationResponse;
 import net.openid.appauth.AuthorizationServiceConfiguration;
+import net.openid.appauth.AuthorizationServiceDiscovery;
 import net.openid.appauth.ResponseTypeValues;
+
+import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.lang.reflect.Proxy;
-import java.lang.reflect.Field;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -33,10 +33,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Native recovery regression tests. Uses framework instrumentation and a loopback token endpoint. */
+/**
+ * Process-death recovery on a device: real AppAuth result Intents, the host's
+ * RNAppAuthModule.stashAuthorizationResult shim, the module's activity-result listener, and real
+ * token requests to a loopback endpoint. The live-flow and race checks of 9.x run as JVM tests
+ * (RecoveryTest in the library) against the same coordinator.
+ */
 public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     private static final String VERIFIER = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
+    private static final String ISSUER = "https://issuer.fixture.example";
     private int passed;
+    private Activity activity;
+    // Each module gets its own context, as each React instance does, so listeners do not pile up.
+    private final java.util.Map<RNAppAuthModule, BridgeReactContext> contexts = new java.util.IdentityHashMap<>();
 
     @Override
     public void onCreate(Bundle arguments) {
@@ -50,6 +59,8 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         try {
             // Instrumentation.start() races Application.onCreate(), which initializes React Native JNI.
             waitForIdleSync();
+            // The listener only needs a non-null activity argument; nothing reads it.
+            runOnMainSync(() -> activity = new Activity());
             runTests();
             result.putString("stream", "\nAll " + passed + " Android recovery cases passed.\n");
             finish(Activity.RESULT_OK, result);
@@ -59,205 +70,128 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         }
     }
 
-    private LegacyRNAppAuthModule module() {
-        return new LegacyRNAppAuthModule(new BridgeReactContext(getTargetContext()));
+    private RNAppAuthModule module() {
+        BridgeReactContext context = new BridgeReactContext(getTargetContext());
+        RNAppAuthModule module = new RNAppAuthModule(context);
+        contexts.put(module, context);
+        return module;
     }
 
     private Intent response(int port, boolean pkce) {
-        AuthorizationServiceConfiguration configuration = new AuthorizationServiceConfiguration(
+        return response(new AuthorizationServiceConfiguration(
                 Uri.parse("http://127.0.0.1:" + port + "/authorize"),
-                Uri.parse("http://127.0.0.1:" + port + "/token"));
+                Uri.parse("http://127.0.0.1:" + port + "/token")), pkce, null);
+    }
+
+    private Intent response(AuthorizationServiceConfiguration configuration, boolean pkce, String iss) {
         AuthorizationRequest request = new AuthorizationRequest.Builder(configuration, "fixture-client",
                 ResponseTypeValues.CODE, Uri.parse("io.identityserver.demo:/oauthredirect"))
                 .setCodeVerifier(pkce ? VERIFIER : null).setScope("profile").build();
-        return new AuthorizationResponse.Builder(request).setAuthorizationCode("fixture-code").build().toIntent();
+        AuthorizationResponse.Builder builder = new AuthorizationResponse.Builder(request)
+                .setAuthorizationCode("fixture-code").setState(request.state);
+        if (iss != null) {
+            builder.setAdditionalParameters(java.util.Collections.singletonMap("iss", iss));
+        }
+        return builder.build().toIntent();
     }
 
-    private Result resume(LegacyRNAppAuthModule module, boolean skip, String secret, String method, ReadableMap parameters, ReadableMap headers) {
+    /** A configuration whose discovery document requires the RFC 9207 iss parameter. */
+    private AuthorizationServiceConfiguration issRequiredConfiguration() throws Exception {
+        JSONObject document = new JSONObject()
+                .put("issuer", ISSUER)
+                .put("authorization_endpoint", ISSUER + "/authorize")
+                .put("token_endpoint", ISSUER + "/token")
+                .put("jwks_uri", ISSUER + "/jwks")
+                .put("response_types_supported", new org.json.JSONArray().put("code"))
+                .put("subject_types_supported", new org.json.JSONArray().put("public"))
+                .put("id_token_signing_alg_values_supported", new org.json.JSONArray().put("RS256"))
+                .put("authorization_response_iss_parameter_supported", true);
+        return new AuthorizationServiceConfiguration(new AuthorizationServiceDiscovery(document));
+    }
+
+    private Result resume(RNAppAuthModule module, boolean skip, String secret, String method, ReadableMap parameters, ReadableMap headers) {
+        JavaOnlyMap request = JavaOnlyMap.of(
+                "connectionTimeoutSeconds", 5,
+                "dangerouslyAllowInsecureHttpRequests", true,
+                "clientAuthMethod", method,
+                "skipCodeExchange", skip);
+        if (secret != null) request.putString("clientSecret", secret);
+        if (parameters != null) request.putMap("additionalParameters", parameters);
+        if (headers != null) request.putMap("customHeaders", headers);
         Result result = new Result();
-        module.resumePendingAuthorize(parameters, 5000.0, headers, true, secret, method, skip, result.promise);
+        module.resumePendingAuthorize(request, result.promise);
         return result;
+    }
+
+    /** What React Native does with an activity result: dispatch it to the module's listener. */
+    private void dispatch(RNAppAuthModule module, int requestCode, Intent data) {
+        BridgeReactContext context = contexts.get(module);
+        runOnMainSync(() -> context.onActivityResult(activity, requestCode, Activity.RESULT_OK, data));
     }
 
     private void runTests() throws Exception {
         RNAppAuthModule.stashAuthorizationResult(null);
-        check(resume(module(), false, null, "basic", null, null).await() == null, "empty startup");
+        check(resume(module(), false, null, "basic", null, null).await() == null, "1 empty startup");
 
         RNAppAuthModule.stashAuthorizationResult(response(1, true));
-        ReadableMap code = (ReadableMap)resume(module(), true, null, "basic", null, null).await();
-        check("fixture-code".equals(code.getString("authorizationCode")) && VERIFIER.equals(code.getString("codeVerifier")), "skip exchange preserves PKCE");
-        check(resume(module(), true, null, "basic", null, null).await() == null, "claim only once");
+        ReadableMap code = (ReadableMap) resume(module(), true, null, "basic", null, null).await();
+        check("fixture-code".equals(code.getString("authorizationCode")) && VERIFIER.equals(code.getString("codeVerifier")) &&
+                code.hasKey("state") && !code.hasKey("accessTokenExpirationTime"), "2 skip exchange preserves PKCE (10.0 keys)");
+        check(resume(module(), true, null, "basic", null, null).await() == null, "3 claim only once");
 
         RNAppAuthModule.stashAuthorizationResult(response(1, false));
-        code = (ReadableMap)resume(module(), true, null, "basic", null, null).await();
-        check(!code.hasKey("codeVerifier"), "skip exchange without PKCE");
+        code = (ReadableMap) resume(module(), true, null, "basic", null, null).await();
+        check(!code.hasKey("codeVerifier"), "4 skip exchange without PKCE");
 
-        RNAppAuthModule.stashAuthorizationResult(AuthorizationException.GeneralErrors.USER_CANCELED_AUTH_FLOW.toIntent());
+        RNAppAuthModule.stashAuthorizationResult(AuthorizationException.fromTemplate(
+                AuthorizationException.GeneralErrors.USER_CANCELED_AUTH_FLOW, null).toIntent());
         Result cancelled = resume(module(), false, null, "basic", null, null);
         cancelled.waitForSettlement();
-        check(cancelled.error != null && cancelled.settlements.get() == 1, "cancellation rejects once");
+        check("user_cancelled".equals(cancelled.error) && cancelled.settlements.get() == 1, "5 cancellation rejects once with user_cancelled");
 
-        LegacyRNAppAuthModule orphaned = module();
-        orphaned.onActivityResult(null, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, Activity.RESULT_OK, response(1, true));
-        check(resume(orphaned, true, null, "basic", null, null).await() != null, "listener stashes orphaned response");
+        RNAppAuthModule.stashAuthorizationResult(null);
+        RNAppAuthModule orphaned = module();
+        dispatch(orphaned, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, response(1, true));
+        check(resume(orphaned, true, null, "basic", null, null).await() != null, "6 listener stashes orphaned response");
 
-        LegacyRNAppAuthModule live = module();
-        Result liveResult = new Result();
-        Field pending = LegacyRNAppAuthModule.class.getDeclaredField("pendingAuthorizePromise");
-        pending.setAccessible(true);
-        ((AtomicReference<Promise>)pending.get(live)).set(liveResult.promise);
-        Field skip = LegacyRNAppAuthModule.class.getDeclaredField("skipCodeExchange");
-        skip.setAccessible(true);
-        skip.set(live, true);
-        Intent liveResponse = response(1, true);
-        RNAppAuthModule.stashAuthorizationResult(liveResponse);
-        check(resume(live, true, null, "basic", null, null).await() == null, "recovery cannot steal a live authorization");
-        live.onActivityResult(null, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, Activity.RESULT_OK, liveResponse);
-        check(liveResult.await() != null && liveResult.settlements.get() == 1 &&
-                resume(live, true, null, "basic", null, null).await() == null, "live result settles once and clears the stash");
-
-        LegacyRNAppAuthModule earlyRecovery = module();
+        RNAppAuthModule earlyRecovery = module();
         Intent earlyResponse = response(1, true);
         RNAppAuthModule.stashAuthorizationResult(earlyResponse);
-        Result recoveredBeforeCallback = resume(earlyRecovery, true, null, "basic", null, null);
-        if (recoveredBeforeCallback.await() == null) throw new AssertionError("Early recovery did not claim its result");
-        earlyRecovery.onActivityResult(null, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, Activity.RESULT_OK, earlyResponse);
+        if (resume(earlyRecovery, true, null, "basic", null, null).await() == null) {
+            throw new AssertionError("Early recovery did not claim its result");
+        }
+        dispatch(earlyRecovery, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, earlyResponse);
+        RNAppAuthModule.stashAuthorizationResult(earlyResponse);
         check(resume(earlyRecovery, true, null, "basic", null, null).await() == null,
-                "delayed activity callback cannot restash a recovered result");
+                "9 delayed activity callback cannot restash a recovered result");
 
-        LegacyRNAppAuthModule repeatedCallback = module();
-        Result repeatedOwner = new Result();
-        ((AtomicReference<Promise>)pending.get(repeatedCallback)).set(repeatedOwner.promise);
-        skip.set(repeatedCallback, true);
-        Intent repeatedResponse = response(1, true);
-        RNAppAuthModule.stashAuthorizationResult(repeatedResponse);
-        repeatedCallback.onActivityResult(null, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, Activity.RESULT_OK, repeatedResponse);
-        if (repeatedOwner.await() == null) throw new AssertionError("Live authorization did not claim its result");
-        RNAppAuthModule.stashAuthorizationResult(repeatedResponse);
-        repeatedCallback.onActivityResult(null, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, Activity.RESULT_OK, repeatedResponse);
-        check(repeatedOwner.settlements.get() == 1 &&
-                resume(repeatedCallback, true, null, "basic", null, null).await() == null,
-                "repeated host forwarding cannot replay a live result");
-
-        Result nextOwner = new Result();
-        ((AtomicReference<Promise>)pending.get(repeatedCallback)).set(nextOwner.promise);
-        repeatedCallback.onActivityResult(null, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, Activity.RESULT_OK, repeatedResponse);
-        if (nextOwner.settlements.get() != 0 ||
-                ((AtomicReference<Promise>)pending.get(repeatedCallback)).get() != nextOwner.promise) {
-            throw new AssertionError("Repeated old delivery stole the next login's promise");
-        }
-        Intent nextResponse = response(1, true);
-        RNAppAuthModule.stashAuthorizationResult(nextResponse);
-        repeatedCallback.onActivityResult(null, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, Activity.RESULT_OK, nextResponse);
-        check(nextOwner.await() != null && nextOwner.settlements.get() == 1 &&
-                resume(repeatedCallback, true, null, "basic", null, null).await() == null,
-                "repeated old delivery cannot settle a new login");
-
-        // Race the UI result callback against the native-module startup recovery call.
-        // Repeated simultaneous starts exercise both orders without network or browser timing.
-        for (int iteration = 0; iteration < 500; iteration++) {
-            LegacyRNAppAuthModule racing = module();
-            Result owner = new Result();
-            ((AtomicReference<Promise>)pending.get(racing)).set(owner.promise);
-            skip.set(racing, true);
-            Intent racingResponse = response(1, true);
-            RNAppAuthModule.stashAuthorizationResult(racingResponse);
-            CountDownLatch ready = new CountDownLatch(2);
-            CountDownLatch start = new CountDownLatch(1);
-            AtomicReference<Result> recovery = new AtomicReference<>();
-            AtomicReference<Throwable> failure = new AtomicReference<>();
-            Thread delivery = new Thread(() -> {
-                ready.countDown();
-                try {
-                    start.await();
-                    racing.onActivityResult(null, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, Activity.RESULT_OK, racingResponse);
-                } catch (Throwable error) { failure.compareAndSet(null, error); }
-            }, "RNAppAuth-live-result");
-            Thread startup = new Thread(() -> {
-                ready.countDown();
-                try {
-                    start.await();
-                    recovery.set(resume(racing, true, null, "basic", null, null));
-                } catch (Throwable error) { failure.compareAndSet(null, error); }
-            }, "RNAppAuth-startup-recovery");
-            delivery.start();
-            startup.start();
-            if (!ready.await(10, TimeUnit.SECONDS)) throw new AssertionError("Race workers did not start");
-            start.countDown();
-            delivery.join(10000);
-            startup.join(10000);
-            if (delivery.isAlive() || startup.isAlive()) throw new AssertionError("Race workers did not finish");
-            if (failure.get() != null) throw new AssertionError(failure.get());
-            if (owner.await() == null || owner.settlements.get() != 1 ||
-                    recovery.get().await() != null || recovery.get().settlements.get() != 1 ||
-                    resume(racing, true, null, "basic", null, null).await() != null) {
-                throw new AssertionError("Live authorization lost exclusive ownership at iteration " + iteration);
-            }
-        }
-        check(true, "live result and concurrent startup recovery have one owner (500 races)");
-
-        for (int iteration = 0; iteration < 500; iteration++) {
-            LegacyRNAppAuthModule racing = module();
-            Result owner = new Result();
-            ((AtomicReference<Promise>)pending.get(racing)).set(owner.promise);
-            skip.set(racing, true);
-            Intent firstResponse = response(1, true);
-            Field insecure = LegacyRNAppAuthModule.class.getDeclaredField("dangerouslyAllowInsecureHttpRequests");
-            insecure.setAccessible(true);
-            insecure.set(racing, true);
-            RNAppAuthModule.stashAuthorizationResult(firstResponse);
-            CountDownLatch start = new CountDownLatch(1);
-            AtomicReference<Throwable> failure = new AtomicReference<>();
-            Thread delivery = new Thread(() -> {
-                try {
-                    start.await();
-                    racing.onActivityResult(null, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, Activity.RESULT_OK, firstResponse);
-                } catch (Throwable error) { failure.compareAndSet(null, error); }
-            }, "RNAppAuth-original-result");
-            Result next = new Result();
-            Thread nextLogin = new Thread(() -> {
-                try {
-                    start.await();
-                    // A malformed endpoint configuration fails after setting its exchange options.
-                    // That failure must not change how the original result completes.
-                    racing.authorize("https://fixture.example", "io.identityserver.demo:/oauthredirect", "fixture-next-client", null,
-                            JavaOnlyArray.of("profile"), null,
-                            JavaOnlyMap.of("tokenEndpoint", "http://127.0.0.1:1/token"),
-                            false, 5000.0, true, true, "basic", true, null, null, false, false, next.promise);
-                } catch (Throwable error) { failure.compareAndSet(null, error); }
-            }, "RNAppAuth-next-login");
-            delivery.start();
-            nextLogin.start();
-            start.countDown();
-            delivery.join(10000);
-            nextLogin.join(10000);
-            if (delivery.isAlive() || nextLogin.isAlive()) throw new AssertionError("Login race workers did not finish");
-            if (failure.get() != null) throw new AssertionError(failure.get());
-            if (owner.await() == null || owner.settlements.get() != 1) throw new AssertionError("Original result changed exchange mode");
-            next.waitForSettlement();
-        }
-        check(true, "a new login cannot change the previous result's exchange options (500 races)");
+        RNAppAuthModule.stashAuthorizationResult(null);
+        RNAppAuthModule invalidated = module();
+        invalidated.invalidate();
+        dispatch(invalidated, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, response(1, true));
+        check(resume(module(), true, null, "basic", null, null).await() == null, "invalidate removes the activity listener");
 
         try (TokenEndpoint endpoint = new TokenEndpoint(false)) {
             RNAppAuthModule.stashAuthorizationResult(response(endpoint.port(), true));
-            ReadableMap tokens = (ReadableMap)resume(module(), false, "fixture-secret", "basic", null,
+            ReadableMap tokens = (ReadableMap) resume(module(), false, "fixture-secret", "basic", null,
                     JavaOnlyMap.of("token", JavaOnlyMap.of("X-Fixture", "custom"))).await();
             check("fixture-access-token".equals(tokens.getString("accessToken")) &&
+                    !tokens.hasKey("idToken") && !tokens.hasKey("refreshToken") &&
                     endpoint.request().contains("authorization: Basic ") &&
                     endpoint.request().contains("x-fixture: custom") &&
-                    endpoint.request().contains("code_verifier=" + VERIFIER), "basic auth, token headers and original verifier");
+                    endpoint.request().contains("code_verifier=" + VERIFIER), "14 basic auth, token headers and original verifier");
         }
 
         try (TokenEndpoint endpoint = new TokenEndpoint(false)) {
             RNAppAuthModule.stashAuthorizationResult(response(endpoint.port(), true));
             resume(module(), false, "fixture-secret", "post", null, null).await();
             check(endpoint.request().contains("client_secret=fixture-secret") &&
-                    !endpoint.request().contains("authorization: Basic "), "post client authentication");
+                    !endpoint.request().contains("authorization: Basic "), "15 post client authentication");
         }
 
         try (TokenEndpoint endpoint = new TokenEndpoint(false)) {
             RNAppAuthModule.stashAuthorizationResult(response(endpoint.port(), true));
-            LegacyRNAppAuthModule recovered = module();
+            RNAppAuthModule recovered = module();
             Result first = resume(recovered, false, null, "basic",
                     JavaOnlyMap.of("audience", "fixture-api", "prompt", "login", "nonce", "original-nonce", "state", "original-state"), null);
             Result second = resume(recovered, false, null, "basic", null, null);
@@ -265,17 +199,30 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             check(second.await() == null && endpoint.requests.get() == 1 &&
                     endpoint.request().contains("audience=fixture-api") &&
                     !endpoint.request().contains("prompt=") && !endpoint.request().contains("nonce=") &&
-                    !endpoint.request().contains("state="), "concurrent claim and authorization-only parameters");
+                    !endpoint.request().contains("state="), "16 concurrent claim and authorization-only parameters");
         }
 
         try (TokenEndpoint endpoint = new TokenEndpoint(true)) {
             RNAppAuthModule.stashAuthorizationResult(response(endpoint.port(), true));
-            LegacyRNAppAuthModule recovered = module();
+            RNAppAuthModule recovered = module();
             Result failed = resume(recovered, false, null, "basic", null, null);
             failed.waitForSettlement();
             check("invalid_grant".equals(failed.error) &&
-                    resume(recovered, false, null, "basic", null, null).await() == null, "failed exchange does not replay a consumed code");
+                    resume(recovered, false, null, "basic", null, null).await() == null, "17 failed exchange does not replay a consumed code");
         }
+
+        RNAppAuthModule.stashAuthorizationResult(response(issRequiredConfiguration(), true, null));
+        Result missingIss = resume(module(), true, null, "basic", null, null);
+        missingIss.waitForSettlement();
+        check("authentication_error".equals(missingIss.error), "iss required by discovery and missing is rejected");
+
+        RNAppAuthModule.stashAuthorizationResult(response(issRequiredConfiguration(), true, "https://attacker.example"));
+        Result wrongIss = resume(module(), true, null, "basic", null, null);
+        wrongIss.waitForSettlement();
+        check("authentication_error".equals(wrongIss.error), "iss from another issuer is rejected");
+
+        RNAppAuthModule.stashAuthorizationResult(response(issRequiredConfiguration(), true, ISSUER));
+        check(resume(module(), true, null, "basic", null, null).await() != null, "iss from the discovered issuer is accepted");
     }
 
     private void check(boolean condition, String name) {
@@ -291,7 +238,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         final AtomicInteger settlements = new AtomicInteger();
         volatile Object value;
         volatile String error;
-        final Promise promise = (Promise)Proxy.newProxyInstance(Promise.class.getClassLoader(), new Class<?>[]{Promise.class},
+        final Promise promise = (Promise) Proxy.newProxyInstance(Promise.class.getClassLoader(), new Class<?>[]{Promise.class},
                 (proxy, method, arguments) -> {
                     if (method.getName().equals("resolve") || method.getName().equals("reject")) {
                         if (method.getName().equals("resolve")) value = arguments[0];

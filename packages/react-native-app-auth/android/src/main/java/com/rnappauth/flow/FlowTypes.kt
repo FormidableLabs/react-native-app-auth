@@ -45,9 +45,9 @@ data class IssuerPolicy(val expectedIssuer: String?, val required: Boolean) {
   }
 }
 
-/** An error the provider or the browser step reported. A null [oauthCode] takes the flow's fallback code. */
+/** An error the provider or the browser step reported. [code] is the OAuth error or a code of ours; null takes the flow's fallback code. */
 class RedirectError(
-  val oauthCode: String?,
+  val code: String?,
   val message: String?,
   val cause: Throwable? = null,
   val nativeError: String? = null,
@@ -58,7 +58,8 @@ sealed interface RedirectOutcome {
   /**
    * The provider redirected back. [error] is its error parameter, which wins over the state check.
    * [requestPolicy] is the issuer policy saved with the request, used when the flow was recovered.
-   * [result] is the mapped result for skipCodeExchange and logout.
+   * [result] is the mapped result for skipCodeExchange and logout; [response] is the platform's
+   * parsed response, which the code exchange uses.
    */
   class Redirect(
     val error: RedirectError?,
@@ -66,6 +67,7 @@ sealed interface RedirectOutcome {
     val iss: String?,
     val requestPolicy: IssuerPolicy?,
     val result: Any?,
+    val response: Any? = null,
   ) : RedirectOutcome
 
   /** The browser step failed without a redirect, for example an unknown result. */
@@ -77,9 +79,15 @@ sealed interface RedirectOutcome {
 
 /**
  * One delivery of a browser result. [token] is its identity (the Android result Intent): the same
- * delivery forwarded twice is the same token, and a consumed token is never handled again.
+ * delivery forwarded twice is the same token, and a consumed token is never handled again. A
+ * delivery that is not [recoverable] (an activity result without data) is never kept for recovery.
  */
-class Delivery(val token: Any, val kind: FlowKind, val outcome: RedirectOutcome)
+class Delivery(
+  val token: Any,
+  val kind: FlowKind,
+  val outcome: RedirectOutcome,
+  val recoverable: Boolean = true,
+)
 
 /** Why a flow could not open the browser. */
 sealed interface LaunchFailure {

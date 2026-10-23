@@ -98,7 +98,7 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
       }
       val flow = current
       when {
-        flow == null && delivery.kind == FlowKind.Authorize -> {
+        flow == null && delivery.kind == FlowKind.Authorize && delivery.recoverable -> {
           stash.offer(delivery)
           emptyList()
         }
@@ -210,7 +210,7 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
     if (kind == FlowKind.Authorize) AUTHENTICATION_FAILED else END_SESSION_FAILED
 
   private fun RedirectError.toFailure(flow: Flow<C>): Failure =
-    Failure(oauthCode ?: flow.redirectFailureCode(), message ?: oauthCode, cause, nativeError)
+    Failure(code ?: flow.redirectFailureCode(), message ?: code, cause, nativeError)
 
   companion object {
     const val IN_PROGRESS = "authentication_in_progress"

@@ -59,11 +59,16 @@ class FlowFixtureTest {
   }
 }
 
-/** The fixture's seeded random run: I1, I2, I5 and I7 over 500 generated sequences. */
+/** The fixture's seeded random run: I1, I2, I5 and I7 over 500 generated sequences, for each binding. */
 class FlowRandomSequencesTest {
   @Test
   fun keepsTheInvariantsOnRandomSequences() {
     runRandom { CoordinatorHarness() }
+  }
+
+  @Test
+  fun keepsTheInvariantsOnRandomSequencesThroughTheCore() {
+    runRandom { com.rnappauth.core.CoreHarness() }
   }
 
   companion object {
@@ -85,5 +90,23 @@ class FlowRandomSequencesTest {
         }
       }
     }
+  }
+}
+
+/** The same sequences and random run through the module core over a fake platform (I6). */
+@RunWith(Parameterized::class)
+class FlowSequencesThroughCoreTest(private val id: String, private val sequence: JsonObject) {
+  @Test
+  fun runsTheSequence() {
+    val fixture = FlowSequencesTest.fixture
+    val result = FlowSequenceRunner(com.rnappauth.core.CoreHarness()).run(fixture.events(sequence))
+    val problems = FlowSequenceRunner.check(fixture, sequence, result)
+    assertTrue("$id:\n${problems.joinToString("\n")}", problems.isEmpty())
+  }
+
+  companion object {
+    @JvmStatic
+    @Parameterized.Parameters(name = "{0}")
+    fun sequences(): List<Array<Any>> = FlowSequencesTest.sequences()
   }
 }

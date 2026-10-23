@@ -1,0 +1,69 @@
+package com.rnappauth
+
+import android.app.Activity
+import android.content.Context
+import com.rnappauth.browser.BrowserLauncher
+import com.rnappauth.browser.CustomTabsWarmup
+import com.rnappauth.core.ConfigurationResult
+import com.rnappauth.core.ExchangeOptions
+import com.rnappauth.core.LaunchOutcome
+import com.rnappauth.core.Platform
+import com.rnappauth.core.ServiceConfig
+import com.rnappauth.flow.Delivery
+import com.rnappauth.flow.Settlement
+import com.rnappauth.protocol.AppAuthProtocol
+import com.rnappauth.protocol.AppAuthRequests
+import com.rnappauth.protocol.ConnectionOptions
+import com.rnappauth.requests.AuthorizeRequest
+import com.rnappauth.requests.LogoutRequest
+import com.rnappauth.requests.RefreshRequest
+import com.rnappauth.requests.RegisterRequest
+import com.rnappauth.requests.ServiceConfigurationRequest
+
+/** The [Platform] the module runs on: AppAuth for the protocol and, for now, for the browser step. */
+internal class AndroidPlatform(context: Context, currentActivity: () -> Activity?) : Platform {
+  private val protocol = AppAuthProtocol(context)
+  private val launcher = BrowserLauncher(context, currentActivity)
+  private val warmup = CustomTabsWarmup(context)
+
+  override fun configurationFrom(endpoints: ServiceConfigurationRequest, issuer: String?): ServiceConfig =
+    AppAuthRequests.configuration(endpoints)
+
+  override fun fetchConfiguration(issuer: String, connection: ConnectionOptions, done: (ConfigurationResult) -> Unit) =
+    protocol.fetchConfiguration(issuer, connection, done)
+
+  override fun launchAuthorization(
+    configuration: ServiceConfig,
+    request: AuthorizeRequest,
+    shouldLaunch: () -> Boolean,
+    done: (LaunchOutcome) -> Unit,
+  ) = launcher.launchAuthorization(configuration, request, shouldLaunch, done)
+
+  override fun launchEndSession(
+    configuration: ServiceConfig,
+    request: LogoutRequest,
+    shouldLaunch: () -> Boolean,
+    done: (LaunchOutcome) -> Unit,
+  ) = launcher.launchEndSession(configuration, request, shouldLaunch, done)
+
+  override fun exchangeCode(delivery: Delivery, options: ExchangeOptions, done: (Settlement) -> Unit) =
+    protocol.exchangeCode(delivery, options, done)
+
+  override fun refresh(
+    configuration: ServiceConfig,
+    request: RefreshRequest,
+    connection: ConnectionOptions,
+    done: (Settlement) -> Unit,
+  ) = protocol.refresh(configuration, request, connection, done)
+
+  override fun register(
+    configuration: ServiceConfig,
+    request: RegisterRequest,
+    connection: ConnectionOptions,
+    done: (Settlement) -> Unit,
+  ) = protocol.register(configuration, request, connection, done)
+
+  override fun warmUp(authorizationEndpoint: String?) = warmup.warmUp(authorizationEndpoint)
+
+  override fun release() = warmup.release()
+}

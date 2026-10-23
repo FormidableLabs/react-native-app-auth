@@ -6,7 +6,6 @@ import com.facebook.react.bridge.ReadableMap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,6 +26,25 @@ class RequestParserTest {
   private val additionalParameters = JavaOnlyMap.of("audience", "api", "prompt", "login")
   private val scopes = JavaOnlyArray.of("openid", "profile")
   private val browsers = JavaOnlyArray.of("chrome", "samsungCustomTab")
+
+  // The same values as plain Kotlin types, as the parser returns them.
+  private val parsedServiceConfiguration =
+    ServiceConfigurationRequest(
+      authorizationEndpoint = "https://issuer.example/authorize",
+      tokenEndpoint = "https://issuer.example/token",
+      registrationEndpoint = null,
+      endSessionEndpoint = null,
+    )
+  private val parsedCustomHeaders =
+    CustomHeaders(
+      authorize = mapOf("X-Authorize" to "a"),
+      token = mapOf("X-Token" to "t"),
+      register = mapOf("X-Register" to "r"),
+    )
+  private val parsedAdditionalHeaders = mapOf("X-Every-Request" to "e")
+  private val parsedAdditionalParameters = mapOf("audience" to "api", "prompt" to "login")
+  private val parsedScopes = listOf("openid", "profile")
+  private val parsedBrowsers = listOf("chrome", "samsungCustomTab")
 
   // Every key the JS adapter can send for authorize, with non-default values.
   private fun fullAuthorizeRequest(): JavaOnlyMap =
@@ -59,21 +77,21 @@ class RequestParserTest {
     val parsed = RequestParser.parseAuthorize(fullAuthorizeRequest())
 
     assertEquals("https://issuer.example", parsed.issuer)
-    assertSame(serviceConfiguration, parsed.serviceConfiguration)
-    assertSame(customHeaders, parsed.customHeaders)
-    assertSame(additionalHeaders, parsed.additionalHeaders)
+    assertEquals(parsedServiceConfiguration, parsed.serviceConfiguration)
+    assertEquals(parsedCustomHeaders, parsed.customHeaders)
+    assertEquals(parsedAdditionalHeaders, parsed.additionalHeaders)
     assertEquals(7000.0, parsed.connectionTimeoutMillis, 0.0)
     assertTrue(parsed.dangerouslyAllowInsecureHttpRequests)
     assertEquals("client-id", parsed.clientId)
     assertEquals("client-secret", parsed.clientSecret)
     assertEquals("com.example.app:/oauthredirect", parsed.redirectUrl)
-    assertSame(scopes, parsed.scopes)
-    assertSame(additionalParameters, parsed.additionalParameters)
+    assertEquals(parsedScopes, parsed.scopes)
+    assertEquals(parsedAdditionalParameters, parsed.additionalParameters)
     assertFalse(parsed.useNonce)
     assertFalse(parsed.usePKCE)
     assertEquals("post", parsed.clientAuthMethod)
     assertTrue(parsed.skipCodeExchange)
-    assertSame(browsers, parsed.androidAllowCustomBrowsers)
+    assertEquals(parsedBrowsers, parsed.androidAllowCustomBrowsers)
     assertTrue(parsed.androidTrustedWebActivity)
     assertTrue(parsed.androidPrefersEphemeralSession)
     assertTrue(parsed.androidUseAuthTab)
@@ -167,7 +185,7 @@ class RequestParserTest {
   }
 
   @Test
-  fun headerMapsReachTheImplementationUnchanged() {
+  fun headerMapsArePerEndpointAndCopied() {
     val request = JavaOnlyMap.of("customHeaders", customHeaders, "additionalHeaders", additionalHeaders)
 
     for (parsed in listOf(
@@ -177,27 +195,60 @@ class RequestParserTest {
       RequestParser.parsePrefetchConfiguration(request).customHeaders,
       RequestParser.parseResumePendingAuthorize(request).customHeaders,
     )) {
-      assertSame(customHeaders, parsed)
-      val headers = parsed as ReadableMap
-      assertEquals("a", headers.getMap("authorize")?.getString("X-Authorize"))
-      assertEquals("t", headers.getMap("token")?.getString("X-Token"))
-      assertEquals("r", headers.getMap("register")?.getString("X-Register"))
+      assertEquals(parsedCustomHeaders, parsed)
     }
-    assertSame(additionalHeaders, RequestParser.parseAuthorize(request).additionalHeaders)
-    assertSame(additionalHeaders, RequestParser.parseRefresh(request).additionalHeaders)
+    assertEquals(parsedAdditionalHeaders, RequestParser.parseAuthorize(request).additionalHeaders)
+    assertEquals(parsedAdditionalHeaders, RequestParser.parseRefresh(request).additionalHeaders)
+
+    // The parsed request owns its values: changing the sent map afterwards changes nothing (I6).
+    val parsed = RequestParser.parseAuthorize(request)
+    additionalHeaders.putString("X-Every-Request", "changed")
+    assertEquals(parsedAdditionalHeaders, parsed.additionalHeaders)
   }
 
   @Test
-  fun browserListsReachTheImplementationUnchanged() {
-    // Unknown names pass through too: the 9.x implementation skips them.
+  fun customHeadersMayNameSomeEndpointsOnly() {
+    val parsed = RequestParser.parseAuthorize(JavaOnlyMap.of("customHeaders", JavaOnlyMap.of("token", JavaOnlyMap.of("X-Token", "t"))))
+    assertEquals(CustomHeaders(authorize = null, token = mapOf("X-Token" to "t"), register = null), parsed.customHeaders)
+  }
+
+  @Test
+  fun browserListsKeepUnknownNamesAndEmptyLists() {
+    // Unknown names pass through: BrowserAllowList skips them, as 9.x did.
     val listed = JavaOnlyArray.of("chrome", "chromeCustomTab", "firefox", "unknown-browser")
     val request = JavaOnlyMap.of("androidAllowCustomBrowsers", listed)
-    assertSame(listed, RequestParser.parseAuthorize(request).androidAllowCustomBrowsers)
-    assertSame(listed, RequestParser.parseRefresh(request).androidAllowCustomBrowsers)
-    assertSame(listed, RequestParser.parseLogout(request).androidAllowCustomBrowsers)
+    val expected = listOf("chrome", "chromeCustomTab", "firefox", "unknown-browser")
+    assertEquals(expected, RequestParser.parseAuthorize(request).androidAllowCustomBrowsers)
+    assertEquals(expected, RequestParser.parseRefresh(request).androidAllowCustomBrowsers)
+    assertEquals(expected, RequestParser.parseLogout(request).androidAllowCustomBrowsers)
 
-    val empty = JavaOnlyArray()
-    assertSame(empty, RequestParser.parseAuthorize(JavaOnlyMap.of("androidAllowCustomBrowsers", empty)).androidAllowCustomBrowsers)
+    val empty = JavaOnlyMap.of("androidAllowCustomBrowsers", JavaOnlyArray())
+    assertEquals(emptyList<String>(), RequestParser.parseAuthorize(empty).androidAllowCustomBrowsers)
+  }
+
+  @Test
+  fun nullEntriesInStringMapsAreDropped() {
+    val parameters = JavaOnlyMap.of("audience", "api").apply { putNull("prompt") }
+    val parsed = RequestParser.parseAuthorize(JavaOnlyMap.of("additionalParameters", parameters))
+    assertEquals(mapOf("audience" to "api"), parsed.additionalParameters)
+  }
+
+  @Test
+  fun entriesThatAreNotStringsAreRejected() {
+    // 9.x read these with ReadableMap.getString and failed with an unchecked exception.
+    val cases =
+      listOf(
+        JavaOnlyMap.of("additionalParameters", JavaOnlyMap.of("max_age", 300)) to "additionalParameters.max_age",
+        JavaOnlyMap.of("additionalHeaders", JavaOnlyMap.of("X-Count", 1)) to "additionalHeaders.X-Count",
+        JavaOnlyMap.of("customHeaders", JavaOnlyMap.of("token", JavaOnlyMap.of("X-On", true))) to "customHeaders.token.X-On",
+        JavaOnlyMap.of("customHeaders", JavaOnlyMap.of("token", "X-Token: t")) to "customHeaders.token",
+        JavaOnlyMap.of("scopes", JavaOnlyArray.of("openid", 7)) to "scopes[1]",
+        JavaOnlyMap.of("serviceConfiguration", JavaOnlyMap.of("tokenEndpoint", 7)) to "tokenEndpoint",
+      )
+    for ((request, field) in cases) {
+      val error = assertThrows(IllegalArgumentException::class.java) { RequestParser.parseAuthorize(request) }
+      assertTrue(error.message, error.message!!.startsWith("Request field $field must be a "))
+    }
   }
 
   @Test
@@ -218,9 +269,9 @@ class RequestParserTest {
     assertEquals(
       PrefetchConfigurationRequest(
         issuer = "https://issuer.example",
-        serviceConfiguration = serviceConfiguration,
-        customHeaders = customHeaders,
-        additionalHeaders = additionalHeaders,
+        serviceConfiguration = parsedServiceConfiguration,
+        customHeaders = parsedCustomHeaders,
+        additionalHeaders = parsedAdditionalHeaders,
         connectionTimeoutMillis = 30000.0,
         dangerouslyAllowInsecureHttpRequests = true,
         warmAndPrefetchChrome = true,
@@ -255,17 +306,17 @@ class RequestParserTest {
     assertEquals(
       RegisterRequest(
         issuer = "https://issuer.example",
-        serviceConfiguration = serviceConfiguration,
-        customHeaders = customHeaders,
-        additionalHeaders = additionalHeaders,
+        serviceConfiguration = parsedServiceConfiguration,
+        customHeaders = parsedCustomHeaders,
+        additionalHeaders = parsedAdditionalHeaders,
         connectionTimeoutMillis = 5000.0,
         dangerouslyAllowInsecureHttpRequests = true,
-        redirectUrls = redirectUrls,
-        responseTypes = responseTypes,
-        grantTypes = grantTypes,
+        redirectUrls = listOf("com.example.app:/oauthredirect"),
+        responseTypes = listOf("code"),
+        grantTypes = listOf("authorization_code", "refresh_token"),
         subjectType = "public",
         tokenEndpointAuthMethod = "client_secret_post",
-        additionalParameters = additionalParameters,
+        additionalParameters = parsedAdditionalParameters,
       ),
       parsed,
     )
@@ -289,11 +340,11 @@ class RequestParserTest {
 
     assertEquals(
       ResumePendingAuthorizeRequest(
-        customHeaders = customHeaders,
-        additionalHeaders = additionalHeaders,
+        customHeaders = parsedCustomHeaders,
+        additionalHeaders = parsedAdditionalHeaders,
         connectionTimeoutMillis = 5000.0,
         dangerouslyAllowInsecureHttpRequests = true,
-        additionalParameters = additionalParameters,
+        additionalParameters = parsedAdditionalParameters,
         clientSecret = "client-secret",
         clientAuthMethod = "post",
         skipCodeExchange = true,
@@ -345,19 +396,19 @@ class RequestParserTest {
     assertEquals(
       RefreshRequest(
         issuer = "https://issuer.example",
-        serviceConfiguration = serviceConfiguration,
-        customHeaders = customHeaders,
-        additionalHeaders = additionalHeaders,
+        serviceConfiguration = parsedServiceConfiguration,
+        customHeaders = parsedCustomHeaders,
+        additionalHeaders = parsedAdditionalHeaders,
         connectionTimeoutMillis = 9000.0,
         dangerouslyAllowInsecureHttpRequests = true,
         clientId = "client-id",
         clientSecret = "client-secret",
         redirectUrl = "com.example.app:/oauthredirect",
         refreshToken = "refresh-token",
-        scopes = scopes,
-        additionalParameters = additionalParameters,
+        scopes = parsedScopes,
+        additionalParameters = parsedAdditionalParameters,
         clientAuthMethod = "post",
-        androidAllowCustomBrowsers = browsers,
+        androidAllowCustomBrowsers = parsedBrowsers,
       ),
       parsed,
     )
@@ -385,12 +436,12 @@ class RequestParserTest {
     assertEquals(
       LogoutRequest(
         issuer = "https://issuer.example",
-        serviceConfiguration = serviceConfiguration,
+        serviceConfiguration = parsedServiceConfiguration,
         idToken = "id-token",
         postLogoutRedirectUrl = "com.example.app:/logout",
-        additionalParameters = additionalParameters,
+        additionalParameters = parsedAdditionalParameters,
         dangerouslyAllowInsecureHttpRequests = true,
-        androidAllowCustomBrowsers = browsers,
+        androidAllowCustomBrowsers = parsedBrowsers,
         androidPrefersEphemeralSession = true,
         androidUseAuthTab = true,
       ),

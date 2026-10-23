@@ -1,0 +1,132 @@
+package com.rnappauth.protocol
+
+import android.net.Uri
+import com.rnappauth.browser.BrowserAllowList
+import com.rnappauth.core.ServiceConfig
+import com.rnappauth.flow.IssuerPolicy
+import com.rnappauth.requests.AuthorizeRequest
+import com.rnappauth.requests.LogoutRequest
+import com.rnappauth.requests.RefreshRequest
+import com.rnappauth.requests.RegisterRequest
+import com.rnappauth.requests.ServiceConfigurationRequest
+import net.openid.appauth.AppAuthConfiguration
+import net.openid.appauth.AuthorizationRequest
+import net.openid.appauth.AuthorizationServiceConfiguration
+import net.openid.appauth.ClientAuthentication
+import net.openid.appauth.ClientSecretBasic
+import net.openid.appauth.ClientSecretPost
+import net.openid.appauth.CodeVerifierUtil
+import net.openid.appauth.EndSessionRequest
+import net.openid.appauth.RegistrationRequest
+import net.openid.appauth.ResponseTypeValues
+import net.openid.appauth.TokenRequest
+
+/** Builds AppAuth's request and configuration objects from parsed requests, as 9.x built them. */
+object AppAuthRequests {
+  private const val ISS_PARAMETER_SUPPORTED = "authorization_response_iss_parameter_supported"
+
+  /** Endpoints passed by the app. The issuer check needs a discovered issuer, so it does not apply. */
+  fun configuration(endpoints: ServiceConfigurationRequest): ServiceConfig {
+    val authorization = requireNotNull(endpoints.authorizationEndpoint) { "serviceConfiguration passed without an authorizationEndpoint" }
+    val token = requireNotNull(endpoints.tokenEndpoint) { "serviceConfiguration passed without a tokenEndpoint" }
+    val native =
+      AuthorizationServiceConfiguration(
+        Uri.parse(authorization),
+        Uri.parse(token),
+        endpoints.registrationEndpoint?.let(Uri::parse),
+        endpoints.endSessionEndpoint?.let(Uri::parse),
+      )
+    return ServiceConfig(authorization, IssuerPolicy.NONE, native)
+  }
+
+  /** A discovered (or deserialised) configuration, with the issuer policy its document states. */
+  fun configuration(native: AuthorizationServiceConfiguration): ServiceConfig =
+    ServiceConfig(native.authorizationEndpoint.toString(), issuerPolicy(native), native)
+
+  /** RFC 9207 policy from the discovery document; none when the endpoints were passed explicitly. */
+  fun issuerPolicy(configuration: AuthorizationServiceConfiguration?): IssuerPolicy {
+    val discovery = configuration?.discoveryDoc ?: return IssuerPolicy.NONE
+    return IssuerPolicy(discovery.issuer, discovery.docJson.optBoolean(ISS_PARAMETER_SUPPORTED, false))
+  }
+
+  fun authorization(configuration: ServiceConfig, request: AuthorizeRequest): AuthorizationRequest {
+    val builder =
+      AuthorizationRequest.Builder(
+        configuration.native as AuthorizationServiceConfiguration,
+        requireNotNull(request.clientId) { "clientId is required" },
+        ResponseTypeValues.CODE,
+        Uri.parse(request.redirectUrl),
+      )
+    Parameters.scopeString(request.scopes)?.let(builder::setScope)
+    val parameters = Parameters.splitAuthorization(request.additionalParameters)
+    parameters.builtIn["display"]?.let(builder::setDisplay)
+    parameters.builtIn["login_hint"]?.let(builder::setLoginHint)
+    parameters.builtIn["prompt"]?.let(builder::setPrompt)
+    parameters.builtIn["state"]?.let(builder::setState)
+    parameters.builtIn["nonce"]?.let(builder::setNonce)
+    parameters.builtIn["ui_locales"]?.let(builder::setUiLocales)
+    parameters.builtIn["response_mode"]?.let(builder::setResponseMode)
+    builder.setAdditionalParameters(parameters.additional)
+    builder.setCodeVerifier(if (request.usePKCE) CodeVerifierUtil.generateRandomCodeVerifier() else null)
+    if (!request.useNonce) {
+      builder.setNonce(null)
+    }
+    return builder.build()
+  }
+
+  fun endSession(configuration: ServiceConfig, request: LogoutRequest): EndSessionRequest {
+    val parameters = Parameters.splitEndSession(request.additionalParameters)
+    val builder =
+      EndSessionRequest.Builder(configuration.native as AuthorizationServiceConfiguration)
+        .setIdTokenHint(request.idToken)
+        .setPostLogoutRedirectUri(Uri.parse(request.postLogoutRedirectUrl))
+    parameters.state?.let(builder::setState)
+    builder.setAdditionalParameters(parameters.additional)
+    return builder.build()
+  }
+
+  fun refresh(configuration: ServiceConfig, request: RefreshRequest): TokenRequest {
+    val builder =
+      TokenRequest.Builder(
+        configuration.native as AuthorizationServiceConfiguration,
+        requireNotNull(request.clientId) { "clientId is required" },
+      )
+        .setRefreshToken(request.refreshToken)
+        .setRedirectUri(Uri.parse(request.redirectUrl))
+    Parameters.scopeString(request.scopes)?.let(builder::setScope)
+    val parameters = Parameters.forRefresh(request.additionalParameters, request.clientSecret)
+    if (parameters.isNotEmpty()) {
+      builder.setAdditionalParameters(parameters)
+    }
+    return builder.build()
+  }
+
+  fun registration(configuration: ServiceConfig, request: RegisterRequest): RegistrationRequest {
+    val builder =
+      RegistrationRequest.Builder(
+        configuration.native as AuthorizationServiceConfiguration,
+        request.redirectUrls.orEmpty().map(Uri::parse),
+      ).setAdditionalParameters(request.additionalParameters.orEmpty())
+    request.responseTypes?.let(builder::setResponseTypeValues)
+    request.grantTypes?.let(builder::setGrantTypeValues)
+    request.subjectType?.let(builder::setSubjectType)
+    request.tokenEndpointAuthMethod?.let(builder::setTokenEndpointAuthenticationMethod)
+    return builder.build()
+  }
+
+  /** Client authentication for a token request; none without a secret. A missing method is `basic`. */
+  fun clientAuthentication(clientSecret: String?, clientAuthMethod: String?): ClientAuthentication? =
+    when {
+      clientSecret == null -> null
+      clientAuthMethod == "post" -> ClientSecretPost(clientSecret)
+      else -> ClientSecretBasic(clientSecret)
+    }
+
+  /** The AppAuth configuration for one call: its connection, its browsers, its insecure mode. */
+  fun appAuthConfiguration(connection: ConnectionOptions, browsers: List<String>?): AppAuthConfiguration =
+    AppAuthConfiguration.Builder()
+      .setBrowserMatcher(BrowserAllowList.matcher(browsers))
+      .setConnectionBuilder(HttpConnectionBuilder(connection))
+      .setSkipIssuerHttpsCheck(connection.allowInsecureHttp)
+      .build()
+}

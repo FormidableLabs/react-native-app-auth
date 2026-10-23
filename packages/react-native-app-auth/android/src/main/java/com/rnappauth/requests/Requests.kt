@@ -1,17 +1,30 @@
 package com.rnappauth.requests
 
-import com.facebook.react.bridge.ReadableArray
-import com.facebook.react.bridge.ReadableMap
+// The request objects JS sends (src/requests.ts), as Android reads them, in plain Kotlin types so
+// the code that uses them runs in JVM tests. Each call gets its own immutable request: nothing a
+// call sends outlives it or reaches another call (I6). Timeouts are milliseconds. Keys only iOS
+// reads are not kept.
 
-// The request objects JS sends (src/requests.ts), as Android reads them. Maps and arrays stay
-// ReadableMap and ReadableArray, the types LegacyRNAppAuthModule takes. Timeouts are milliseconds.
-// Keys only iOS reads are not kept.
+/** Endpoints passed instead of discovery. Missing required endpoints are rejected when used. */
+data class ServiceConfigurationRequest(
+  val authorizationEndpoint: String?,
+  val tokenEndpoint: String?,
+  val registrationEndpoint: String?,
+  val endSessionEndpoint: String?,
+)
+
+/** `customHeaders`: headers per endpoint. */
+data class CustomHeaders(
+  val authorize: Map<String, String>?,
+  val token: Map<String, String>?,
+  val register: Map<String, String>?,
+)
 
 data class PrefetchConfigurationRequest(
   val issuer: String?,
-  val serviceConfiguration: ReadableMap?,
-  val customHeaders: ReadableMap?,
-  val additionalHeaders: ReadableMap?,
+  val serviceConfiguration: ServiceConfigurationRequest?,
+  val customHeaders: CustomHeaders?,
+  val additionalHeaders: Map<String, String>?,
   val connectionTimeoutMillis: Double,
   val dangerouslyAllowInsecureHttpRequests: Boolean,
   val warmAndPrefetchChrome: Boolean,
@@ -19,47 +32,47 @@ data class PrefetchConfigurationRequest(
 
 data class RegisterRequest(
   val issuer: String?,
-  val serviceConfiguration: ReadableMap?,
-  val customHeaders: ReadableMap?,
-  val additionalHeaders: ReadableMap?,
+  val serviceConfiguration: ServiceConfigurationRequest?,
+  val customHeaders: CustomHeaders?,
+  val additionalHeaders: Map<String, String>?,
   val connectionTimeoutMillis: Double,
   val dangerouslyAllowInsecureHttpRequests: Boolean,
-  val redirectUrls: ReadableArray?,
-  val responseTypes: ReadableArray?,
-  val grantTypes: ReadableArray?,
+  val redirectUrls: List<String>?,
+  val responseTypes: List<String>?,
+  val grantTypes: List<String>?,
   val subjectType: String?,
   val tokenEndpointAuthMethod: String?,
-  val additionalParameters: ReadableMap?,
+  val additionalParameters: Map<String, String>?,
 )
 
 data class AuthorizeRequest(
   val issuer: String?,
-  val serviceConfiguration: ReadableMap?,
-  val customHeaders: ReadableMap?,
-  val additionalHeaders: ReadableMap?,
+  val serviceConfiguration: ServiceConfigurationRequest?,
+  val customHeaders: CustomHeaders?,
+  val additionalHeaders: Map<String, String>?,
   val connectionTimeoutMillis: Double,
   val dangerouslyAllowInsecureHttpRequests: Boolean,
   val clientId: String?,
   val clientSecret: String?,
   val redirectUrl: String?,
-  val scopes: ReadableArray?,
-  val additionalParameters: ReadableMap?,
+  val scopes: List<String>?,
+  val additionalParameters: Map<String, String>?,
   val useNonce: Boolean,
   val usePKCE: Boolean,
   val clientAuthMethod: String,
   val skipCodeExchange: Boolean,
-  val androidAllowCustomBrowsers: ReadableArray?,
+  val androidAllowCustomBrowsers: List<String>?,
   val androidTrustedWebActivity: Boolean,
   val androidPrefersEphemeralSession: Boolean,
   val androidUseAuthTab: Boolean,
 )
 
 data class ResumePendingAuthorizeRequest(
-  val customHeaders: ReadableMap?,
-  val additionalHeaders: ReadableMap?,
+  val customHeaders: CustomHeaders?,
+  val additionalHeaders: Map<String, String>?,
   val connectionTimeoutMillis: Double,
   val dangerouslyAllowInsecureHttpRequests: Boolean,
-  val additionalParameters: ReadableMap?,
+  val additionalParameters: Map<String, String>?,
   val clientSecret: String?,
   val clientAuthMethod: String,
   val skipCodeExchange: Boolean,
@@ -67,29 +80,29 @@ data class ResumePendingAuthorizeRequest(
 
 data class RefreshRequest(
   val issuer: String?,
-  val serviceConfiguration: ReadableMap?,
-  val customHeaders: ReadableMap?,
-  val additionalHeaders: ReadableMap?,
+  val serviceConfiguration: ServiceConfigurationRequest?,
+  val customHeaders: CustomHeaders?,
+  val additionalHeaders: Map<String, String>?,
   val connectionTimeoutMillis: Double,
   val dangerouslyAllowInsecureHttpRequests: Boolean,
   val clientId: String?,
   val clientSecret: String?,
   val redirectUrl: String?,
   val refreshToken: String?,
-  val scopes: ReadableArray?,
-  val additionalParameters: ReadableMap?,
+  val scopes: List<String>?,
+  val additionalParameters: Map<String, String>?,
   val clientAuthMethod: String,
-  val androidAllowCustomBrowsers: ReadableArray?,
+  val androidAllowCustomBrowsers: List<String>?,
 )
 
 data class LogoutRequest(
   val issuer: String?,
-  val serviceConfiguration: ReadableMap?,
+  val serviceConfiguration: ServiceConfigurationRequest?,
   val idToken: String?,
   val postLogoutRedirectUrl: String?,
-  val additionalParameters: ReadableMap?,
+  val additionalParameters: Map<String, String>?,
   val dangerouslyAllowInsecureHttpRequests: Boolean,
-  val androidAllowCustomBrowsers: ReadableArray?,
+  val androidAllowCustomBrowsers: List<String>?,
   val androidPrefersEphemeralSession: Boolean,
   val androidUseAuthTab: Boolean,
 )

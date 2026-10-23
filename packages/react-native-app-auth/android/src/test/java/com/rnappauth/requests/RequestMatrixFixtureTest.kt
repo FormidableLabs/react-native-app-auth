@@ -9,7 +9,6 @@ import com.google.gson.JsonParser
 import java.io.File
 import java.lang.reflect.Modifier
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -19,8 +18,9 @@ import org.junit.runners.Parameterized
 /**
  * Parses every request in test-fixtures/request-matrix.json, the requests the JS adapter is pinned
  * to send, and checks each parsed value against the fixture: sent values arrive unchanged (maps and
- * arrays as the same objects), absent or null values take the contract default, and the timeout
- * follows the 9.x rules. Every key the fixture sends must be read on Android unless only iOS uses it.
+ * arrays as plain Kotlin maps and lists), absent or null values take the contract default, and the
+ * timeout follows the 9.x rules. Every key the fixture sends must be read on Android unless only iOS
+ * uses it.
  */
 @RunWith(Parameterized::class)
 class RequestMatrixFixtureTest(
@@ -115,14 +115,37 @@ class RequestMatrixFixtureTest(
       val sent: JsonElement? = request[name]
       when {
         sent == null || sent.isJsonNull -> assertEquals("$id: $name", defaultFor(name, value), value)
-        sent.isJsonObject -> assertSame("$id: $name", input.getMap(name), value)
-        sent.isJsonArray -> assertSame("$id: $name", input.getArray(name), value)
+        sent.isJsonObject -> assertEquals("$id: $name", expectedObject(name, sent.asJsonObject), value)
+        sent.isJsonArray -> assertEquals("$id: $name", sent.asJsonArray.map { it.asString }, value)
         sent.asJsonPrimitive.isBoolean -> assertEquals("$id: $name", sent.asBoolean, value)
         sent.asJsonPrimitive.isString -> assertEquals("$id: $name", sent.asString, value)
         else -> fail("$id: $name has an unexpected fixture value $sent")
       }
     }
   }
+
+  private fun expectedObject(name: String, json: JsonObject): Any =
+    when (name) {
+      "serviceConfiguration" ->
+        ServiceConfigurationRequest(
+          authorizationEndpoint = json.string("authorizationEndpoint"),
+          tokenEndpoint = json.string("tokenEndpoint"),
+          registrationEndpoint = json.string("registrationEndpoint"),
+          endSessionEndpoint = json.string("endSessionEndpoint"),
+        )
+      "customHeaders" ->
+        CustomHeaders(
+          authorize = json.getAsJsonObject("authorize")?.let(::stringMap),
+          token = json.getAsJsonObject("token")?.let(::stringMap),
+          register = json.getAsJsonObject("register")?.let(::stringMap),
+        )
+      else -> stringMap(json)
+    }
+
+  private fun stringMap(json: JsonObject): Map<String, String> =
+    json.entrySet().filterNot { it.value.isJsonNull }.associate { it.key to it.value.asString }
+
+  private fun JsonObject.string(key: String): String? = get(key)?.takeUnless { it.isJsonNull }?.asString
 
   private fun defaultFor(name: String, value: Any?): Any? =
     when {

@@ -1,0 +1,190 @@
+package com.rnappauth.protocol
+
+import com.rnappauth.flow.RedirectOutcome
+import com.rnappauth.requests.CustomHeaders
+import net.openid.appauth.AuthorizationException
+import net.openid.appauth.ClientSecretBasic
+import net.openid.appauth.ClientSecretPost
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.ServerSocket
+import java.nio.charset.StandardCharsets
+import javax.net.ssl.HttpsURLConnection
+import kotlin.concurrent.thread
+
+class ConnectionsTest {
+  @Test
+  fun httpsIsAlwaysAllowed() {
+    val connection = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 1000, allowInsecureHttp = false)).open("https://issuer.example/token")
+    assertTrue(connection is HttpsURLConnection)
+  }
+
+  @Test
+  fun httpNeedsTheInsecureFlag() {
+    val strict = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 1000, allowInsecureHttp = false))
+    val error = assertThrows(IllegalArgumentException::class.java) { strict.open("http://127.0.0.1:9/token") }
+    assertTrue(error.message!!.contains("dangerouslyAllowInsecureHttpRequests"))
+    HttpConnectionBuilder(ConnectionOptions(emptyMap(), 1000, allowInsecureHttp = true)).open("http://127.0.0.1:9/token")
+  }
+
+  @Test
+  fun otherSchemesAreRejectedEvenWhenInsecure() {
+    val insecure = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 1000, allowInsecureHttp = true))
+    assertThrows(IllegalArgumentException::class.java) { insecure.open("ftp://issuer.example/token") }
+    assertThrows(IllegalArgumentException::class.java) { insecure.open("file:///etc/hosts") }
+  }
+
+  @Test
+  fun timeoutsApplyToConnectAndRead() {
+    val connection = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 2500, allowInsecureHttp = false)).open("https://issuer.example/token")
+    assertEquals(2500, connection.connectTimeout)
+    assertEquals(2500, connection.readTimeout)
+    assertFalse(connection.instanceFollowRedirects)
+  }
+
+  @Test
+  fun headersAreSentOnTheWire() {
+    ServerSocket(0).use { server ->
+      var received = ""
+      val reader =
+        thread {
+          server.accept().use { socket ->
+            val lines = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
+            received = generateSequence { lines.readLine() }.takeWhile { it.isNotEmpty() }.joinToString("\n")
+            socket.getOutputStream().write("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".toByteArray())
+          }
+        }
+      val options = ConnectionOptions(mapOf("X-Tenant" to "a", "Authorization" to "Bearer t"), 5000, allowInsecureHttp = true)
+      val connection = HttpConnectionBuilder(options).open("http://127.0.0.1:${server.localPort}/token")
+      assertEquals(204, connection.responseCode)
+      reader.join(5000)
+      assertTrue(received, received.contains("X-Tenant: a"))
+      assertTrue(received, received.contains("Authorization: Bearer t"))
+    }
+  }
+
+  @Test
+  fun connectionOptionsPickTheEndpointsHeaders() {
+    val custom = CustomHeaders(mapOf("X-A" to "authorize", "X-Same" to "custom"), mapOf("X-T" to "token"), mapOf("X-R" to "register"))
+    val additional = mapOf("X-Every" to "e", "X-Same" to "additional")
+    assertEquals(
+      mapOf("X-Every" to "e", "X-Same" to "custom", "X-A" to "authorize"),
+      ConnectionOptions.of(Endpoint.Authorize, custom, additional, 1000.0, false).headers,
+    )
+    assertEquals(mapOf("X-Every" to "e", "X-Same" to "additional", "X-T" to "token"), ConnectionOptions.of(Endpoint.Token, custom, additional, 1000.0, false).headers)
+    assertEquals(mapOf("X-R" to "register"), ConnectionOptions.of(Endpoint.Register, custom, null, 1000.0, false).headers)
+    assertEquals(emptyMap<String, String>(), ConnectionOptions.of(null, custom, null, 1000.0, false).headers)
+    assertEquals(1500, ConnectionOptions.of(null, null, null, 1500.9, true).timeoutMillis)
+  }
+}
+
+class ParametersTest {
+  @Test
+  fun builtInAuthorizationParametersGoThroughTheBuilder() {
+    val split =
+      Parameters.splitAuthorization(
+        mapOf(
+          "display" to "page", "login_hint" to "a@b", "prompt" to "login", "state" to "s", "nonce" to "n",
+          "ui_locales" to "en", "response_mode" to "query", "audience" to "api",
+        ),
+      )
+    assertEquals(setOf("display", "login_hint", "prompt", "state", "nonce", "ui_locales", "response_mode"), split.builtIn.keys)
+    assertEquals(mapOf("audience" to "api"), split.additional)
+  }
+
+  @Test
+  fun theCodeExchangeDropsBrowserOnlyParameters() {
+    assertEquals(
+      mapOf("audience" to "api"),
+      Parameters.forCodeExchange(mapOf("audience" to "api", "prompt" to "login", "nonce" to "n", "state" to "s")),
+    )
+    assertEquals(emptyMap<String, String>(), Parameters.forCodeExchange(null))
+  }
+
+  @Test
+  fun refreshAddsTheClientSecretLike9x() {
+    assertEquals(mapOf("a" to "1", "client_secret" to "s"), Parameters.forRefresh(mapOf("a" to "1"), "s"))
+    assertEquals(mapOf("a" to "1"), Parameters.forRefresh(mapOf("a" to "1"), null))
+  }
+
+  @Test
+  fun endSessionTakesStateThroughTheBuilder() {
+    val split = Parameters.splitEndSession(mapOf("state" to "s", "ui_locales" to "en"))
+    assertEquals("s", split.state)
+    assertEquals(mapOf("ui_locales" to "en"), split.additional)
+    assertNull(Parameters.splitEndSession(null).state)
+  }
+
+  @Test
+  fun scopesJoinWithSpaces() {
+    assertEquals("openid profile", Parameters.scopeString(listOf("openid", "profile")))
+    assertEquals("", Parameters.scopeString(emptyList()))
+    assertNull(Parameters.scopeString(null))
+  }
+
+  @Test
+  fun clientAuthenticationNeedsASecretAndDefaultsToBasic() {
+    // 9.x threw a NullPointerException when clientAuthMethod was null.
+    assertNull(AppAuthRequests.clientAuthentication(null, "post"))
+    assertTrue(AppAuthRequests.clientAuthentication("secret", "post") is ClientSecretPost)
+    assertTrue(AppAuthRequests.clientAuthentication("secret", "basic") is ClientSecretBasic)
+    assertTrue(AppAuthRequests.clientAuthentication("secret", null) is ClientSecretBasic)
+  }
+}
+
+class FailuresTest {
+  @Test
+  fun anOAuthErrorIsTheCode() {
+    val failure = Failures.from(AuthorizationException.TokenRequestErrors.INVALID_GRANT, Failures.TOKEN_EXCHANGE_FAILED)
+    assertEquals("invalid_grant", failure.code)
+  }
+
+  @Test
+  fun otherErrorsTakeTheFallbackAndKeepTheNativeCause() {
+    val cause = java.io.IOException("Connection refused")
+    val error = AuthorizationException.fromTemplate(AuthorizationException.GeneralErrors.NETWORK_ERROR, cause)
+    val failure = Failures.from(error, Failures.TOKEN_REFRESH_FAILED)
+    assertEquals("token_refresh_failed", failure.code)
+    assertEquals("Network error", failure.message)
+    assertEquals("Connection refused", failure.nativeError)
+    assertSame(error, failure.cause)
+  }
+
+  @Test
+  fun aClosedBrowserIsAUserCancel() {
+    val outcome = Failures.browserOutcome(AuthorizationException.fromTemplate(AuthorizationException.GeneralErrors.USER_CANCELED_AUTH_FLOW, null))
+    assertTrue(outcome is RedirectOutcome.UserCancelled)
+  }
+
+  @Test
+  fun appAuthsMissingBrowserKeepsBrowserNotFound() {
+    val outcome = Failures.browserOutcome(AuthorizationException.GeneralErrors.PROGRAM_CANCELED_AUTH_FLOW) as RedirectOutcome.Failed
+    assertEquals("browser_not_found", outcome.error.code)
+  }
+
+  @Test
+  fun appAuthsStateMismatchIsARedirectWithAWrongState() {
+    val outcome = Failures.browserOutcome(AuthorizationException.AuthorizationRequestErrors.STATE_MISMATCH) as RedirectOutcome.Redirect
+    assertFalse(outcome.stateMatches)
+    assertNull(outcome.error)
+  }
+
+  @Test
+  fun anErrorRedirectKeepsItsOAuthCode() {
+    val outcome = Failures.browserOutcome(AuthorizationException.AuthorizationRequestErrors.ACCESS_DENIED) as RedirectOutcome.Redirect
+    assertEquals("access_denied", outcome.error!!.code)
+  }
+
+  @Test
+  fun anyOtherBrowserFailureTakesTheFlowsFallback() {
+    val outcome = Failures.browserOutcome(AuthorizationException.GeneralErrors.INVALID_REGISTRATION_RESPONSE) as RedirectOutcome.Failed
+    assertNull(outcome.error.code)
+  }
+}

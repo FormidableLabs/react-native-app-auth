@@ -1,0 +1,293 @@
+package com.rnappauth.core
+
+import com.rnappauth.flow.Delivery
+import com.rnappauth.flow.Failure
+import com.rnappauth.flow.Flow
+import com.rnappauth.flow.FlowCommand
+import com.rnappauth.flow.FlowCoordinator
+import com.rnappauth.flow.FlowKind
+import com.rnappauth.flow.FlowState
+import com.rnappauth.flow.LaunchFailure
+import com.rnappauth.flow.ResumeResult
+import com.rnappauth.flow.Settlement
+import com.rnappauth.flow.StartResult
+import com.rnappauth.protocol.ConnectionOptions
+import com.rnappauth.protocol.Endpoint
+import com.rnappauth.protocol.Parameters
+import com.rnappauth.recovery.RecoveryStash
+import com.rnappauth.requests.AuthorizeRequest
+import com.rnappauth.requests.LogoutRequest
+import com.rnappauth.requests.PrefetchConfigurationRequest
+import com.rnappauth.requests.RefreshRequest
+import com.rnappauth.requests.RegisterRequest
+import com.rnappauth.requests.ResumePendingAuthorizeRequest
+import com.rnappauth.requests.ServiceConfigurationRequest
+import java.util.concurrent.ConcurrentHashMap
+
+/** Where a call's result goes: the module adapts it to a React Native promise. */
+fun interface Reply {
+  fun settle(settlement: Settlement)
+}
+
+/**
+ * What the TurboModule does, without Android or React Native types: each spec method takes its
+ * parsed request and a [Reply]. Interactive flows go through the [FlowCoordinator]; everything a call
+ * needs (headers, timeout, insecure mode, client secret, exchange options) comes from its own
+ * request and travels with it, so no call can change another (I6). The only shared state is the
+ * discovery cache, keyed by issuer, which an explicit `serviceConfiguration` bypasses.
+ *
+ * Thread safety: methods may be called from any thread. Commands run on the thread of the event
+ * that produced them, after the coordinator's lock is released.
+ */
+class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>) {
+  /** A flow's per-call data: where it settles, its exchange options, and how it opens its browser. */
+  class Call(
+    val reply: Reply,
+    val exchange: ExchangeOptions?,
+    val launch: (Flow<Call>) -> Unit,
+  )
+
+  private val coordinator = FlowCoordinator<Call>(stash)
+  private val configurations = ConcurrentHashMap<String, ServiceConfig>()
+
+  val flowState: FlowState get() = coordinator.state
+  val ignoredEvents: Int get() = coordinator.ignoredEvents
+
+  fun prefetchConfiguration(request: PrefetchConfigurationRequest, reply: Reply) {
+    val connection =
+      ConnectionOptions.of(
+        Endpoint.Authorize,
+        request.customHeaders,
+        request.additionalHeaders,
+        request.connectionTimeoutMillis,
+        request.dangerouslyAllowInsecureHttpRequests,
+      )
+    val done = { result: ConfigurationResult ->
+      if (request.warmAndPrefetchChrome) {
+        platform.warmUp((result as? ConfigurationResult.Found)?.configuration?.authorizationEndpoint)
+      }
+      when (result) {
+        is ConfigurationResult.Found -> reply.settle(Settlement.Success(true))
+        is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
+      }
+    }
+    val explicit = request.serviceConfiguration
+    val issuer = request.issuer
+    if (explicit != null) {
+      // As in 9.x, endpoints given to prefetch are remembered for the issuer when it has none yet.
+      val result = explicitConfiguration(explicit, issuer)
+      if (result is ConfigurationResult.Found && issuer != null) {
+        configurations.putIfAbsent(issuer, result.configuration)
+      }
+      done(result)
+    } else {
+      configuration(issuer, null, connection, done)
+    }
+  }
+
+  fun register(request: RegisterRequest, reply: Reply) {
+    val connection =
+      ConnectionOptions.of(
+        Endpoint.Register,
+        request.customHeaders,
+        request.additionalHeaders,
+        request.connectionTimeoutMillis,
+        request.dangerouslyAllowInsecureHttpRequests,
+      )
+    configuration(request.issuer, request.serviceConfiguration, connection) { result ->
+      when (result) {
+        is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
+        is ConfigurationResult.Found -> platform.register(result.configuration, request, connection, reply::settle)
+      }
+    }
+  }
+
+  fun refresh(request: RefreshRequest, reply: Reply) {
+    val connection =
+      ConnectionOptions.of(
+        Endpoint.Token,
+        request.customHeaders,
+        request.additionalHeaders,
+        request.connectionTimeoutMillis,
+        request.dangerouslyAllowInsecureHttpRequests,
+      )
+    configuration(request.issuer, request.serviceConfiguration, connection) { result ->
+      when (result) {
+        is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
+        is ConfigurationResult.Found -> platform.refresh(result.configuration, request, connection, reply::settle)
+      }
+    }
+  }
+
+  fun authorize(request: AuthorizeRequest, reply: Reply) {
+    val exchange =
+      ExchangeOptions(
+        connection =
+          ConnectionOptions.of(
+            Endpoint.Token,
+            request.customHeaders,
+            request.additionalHeaders,
+            request.connectionTimeoutMillis,
+            request.dangerouslyAllowInsecureHttpRequests,
+          ),
+        clientSecret = request.clientSecret,
+        clientAuthMethod = request.clientAuthMethod,
+        additionalParameters = Parameters.forCodeExchange(request.additionalParameters),
+      )
+    val discovery =
+      ConnectionOptions.of(
+        Endpoint.Authorize,
+        request.customHeaders,
+        request.additionalHeaders,
+        request.connectionTimeoutMillis,
+        request.dangerouslyAllowInsecureHttpRequests,
+      )
+    start(FlowKind.Authorize, request.skipCodeExchange, reply, exchange) { flow ->
+      configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
+        launch(flow, result) { configuration, shouldLaunch, done ->
+          platform.launchAuthorization(configuration, request, shouldLaunch, done)
+        }
+      }
+    }
+  }
+
+  fun logout(request: LogoutRequest, reply: Reply) {
+    // 9.x sent no headers for logout and used the default timeout; the request carries neither.
+    val discovery =
+      ConnectionOptions.of(
+        null,
+        null,
+        null,
+        ConnectionOptions.DEFAULT_TIMEOUT_MILLIS,
+        request.dangerouslyAllowInsecureHttpRequests,
+      )
+    start(FlowKind.Logout, false, reply, null) { flow ->
+      configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
+        launch(flow, result) { configuration, shouldLaunch, done ->
+          platform.launchEndSession(configuration, request, shouldLaunch, done)
+        }
+      }
+    }
+  }
+
+  fun resumePendingAuthorize(request: ResumePendingAuthorizeRequest, reply: Reply) {
+    val exchange =
+      ExchangeOptions(
+        connection =
+          ConnectionOptions.of(
+            Endpoint.Token,
+            request.customHeaders,
+            request.additionalHeaders,
+            request.connectionTimeoutMillis,
+            request.dangerouslyAllowInsecureHttpRequests,
+          ),
+        clientSecret = request.clientSecret,
+        clientAuthMethod = request.clientAuthMethod,
+        additionalParameters = Parameters.forCodeExchange(request.additionalParameters),
+      )
+    when (val result = coordinator.resume(request.skipCodeExchange, Call(reply, exchange) {})) {
+      is ResumeResult.Nothing -> reply.settle(Settlement.Success(null))
+      is ResumeResult.Claimed -> run(result.commands)
+    }
+  }
+
+  /** Resolves `true` when a launching or waiting flow was cancelled. */
+  fun cancel(reply: Reply) {
+    val result = coordinator.cancel()
+    run(result.commands)
+    reply.settle(Settlement.Success(result.cancelled))
+  }
+
+  /** A browser result from the activity-result listener. */
+  fun onBrowserResult(delivery: Delivery) = run(coordinator.deliver(delivery))
+
+  fun invalidate() = platform.release()
+
+  private fun start(
+    kind: FlowKind,
+    skipCodeExchange: Boolean,
+    reply: Reply,
+    exchange: ExchangeOptions?,
+    launch: (Flow<Call>) -> Unit,
+  ) {
+    when (val result = coordinator.start(kind, skipCodeExchange, Call(reply, exchange, launch))) {
+      is StartResult.Rejected -> reply.settle(Settlement.Rejected(result.failure))
+      is StartResult.Started -> run(result.commands)
+    }
+  }
+
+  private fun launch(
+    flow: Flow<Call>,
+    result: ConfigurationResult,
+    open: (ServiceConfig, () -> Boolean, (LaunchOutcome) -> Unit) -> Unit,
+  ) {
+    when (result) {
+      is ConfigurationResult.Failed -> run(coordinator.launchFailed(flow, LaunchFailure.Rejected(result.failure)))
+      is ConfigurationResult.Found -> {
+        flow.issuerPolicy = result.configuration.issuerPolicy
+        if (!coordinator.isLaunching(flow)) return
+        open(result.configuration, { coordinator.isLaunching(flow) }) { outcome ->
+          when (outcome) {
+            is LaunchOutcome.Presented -> run(coordinator.presented(flow))
+            is LaunchOutcome.Failed -> run(coordinator.launchFailed(flow, outcome.failure))
+            is LaunchOutcome.Skipped -> Unit
+          }
+        }
+      }
+    }
+  }
+
+  /** Explicit endpoints win, then the cache, then discovery, whose result is cached per issuer. */
+  private fun configuration(
+    issuer: String?,
+    explicit: ServiceConfigurationRequest?,
+    connection: ConnectionOptions,
+    done: (ConfigurationResult) -> Unit,
+  ) {
+    if (explicit != null) {
+      done(explicitConfiguration(explicit, issuer))
+      return
+    }
+    if (issuer == null) {
+      done(ConfigurationResult.Failed(Failure(CONFIGURATION_ERROR, "Pass an issuer or a serviceConfiguration")))
+      return
+    }
+    val cached = configurations[issuer]
+    if (cached != null) {
+      done(ConfigurationResult.Found(cached))
+      return
+    }
+    platform.fetchConfiguration(issuer, connection) { result ->
+      if (result is ConfigurationResult.Found) {
+        configurations[issuer] = result.configuration
+      }
+      done(result)
+    }
+  }
+
+  private fun explicitConfiguration(explicit: ServiceConfigurationRequest, issuer: String?): ConfigurationResult =
+    try {
+      ConfigurationResult.Found(platform.configurationFrom(explicit, issuer))
+    } catch (error: IllegalArgumentException) {
+      ConfigurationResult.Failed(Failure(CONFIGURATION_ERROR, error.message, error))
+    }
+
+  private fun run(commands: List<FlowCommand<Call>>) {
+    for (command in commands) {
+      when (command) {
+        is FlowCommand.Launch -> command.flow.context.launch(command.flow)
+        is FlowCommand.Exchange -> exchange(command.flow, command.delivery)
+        is FlowCommand.Settle -> command.flow.context.reply.settle(command.settlement)
+      }
+    }
+  }
+
+  private fun exchange(flow: Flow<Call>, delivery: Delivery) {
+    val options = checkNotNull(flow.context.exchange) { "An authorize flow always has exchange options" }
+    platform.exchangeCode(delivery, options) { settlement -> run(coordinator.exchangeFinished(flow, settlement)) }
+  }
+
+  companion object {
+    const val CONFIGURATION_ERROR = "configuration_error"
+  }
+}
