@@ -54,9 +54,6 @@ android {
         targetSdkVersion safeExtGet('targetSdkVersion', 36)
         versionCode 1
         versionName "1.0"
-        manifestPlaceholders = [
-                'appAuthRedirectScheme': 'please.override.me'
-        ]
     }
     lintOptions {
         abortOnError false
