@@ -42,6 +42,15 @@ class ConnectionsTest {
   }
 
   @Test
+  fun insecureModeKeepsTlsVerification() {
+    // The 9.x trust-all socket factory and hostname verifier are gone.
+    val connection =
+      HttpConnectionBuilder(ConnectionOptions(emptyMap(), 1000, allowInsecureHttp = true)).open("https://issuer.example/token") as HttpsURLConnection
+    assertSame(HttpsURLConnection.getDefaultSSLSocketFactory(), connection.sslSocketFactory)
+    assertSame(HttpsURLConnection.getDefaultHostnameVerifier(), connection.hostnameVerifier)
+  }
+
+  @Test
   fun timeoutsApplyToConnectAndRead() {
     val connection = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 2500, allowInsecureHttp = false)).open("https://issuer.example/token")
     assertEquals(2500, connection.connectTimeout)
