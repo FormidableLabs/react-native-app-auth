@@ -13,6 +13,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
@@ -29,7 +30,7 @@ class ConnectionsTest {
   @Test
   fun httpNeedsTheInsecureFlag() {
     val strict = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 1000, allowInsecureHttp = false))
-    val error = assertThrows(IllegalArgumentException::class.java) { strict.open("http://127.0.0.1:9/token") }
+    val error = assertThrows(IOException::class.java) { strict.open("http://127.0.0.1:9/token") }
     assertTrue(error.message!!.contains("dangerouslyAllowInsecureHttpRequests"))
     HttpConnectionBuilder(ConnectionOptions(emptyMap(), 1000, allowInsecureHttp = true)).open("http://127.0.0.1:9/token")
   }
@@ -37,8 +38,25 @@ class ConnectionsTest {
   @Test
   fun otherSchemesAreRejectedEvenWhenInsecure() {
     val insecure = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 1000, allowInsecureHttp = true))
-    assertThrows(IllegalArgumentException::class.java) { insecure.open("ftp://issuer.example/token") }
-    assertThrows(IllegalArgumentException::class.java) { insecure.open("file:///etc/hosts") }
+    assertThrows(IOException::class.java) { insecure.open("ftp://issuer.example/token") }
+    assertThrows(IOException::class.java) { insecure.open("file:///etc/hosts") }
+  }
+
+  @Test
+  fun aPlainHttpDiscoveryWithoutTheFlagRejectsInsteadOfCrashing() {
+    // AppAuth's discovery, token and registration tasks catch only IOException and JSONException
+    // around openConnection; any other exception escapes the background task and crashes the app.
+    // This is what the discovery task does with the builder's exception, then how the core reports it.
+    val builder = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 1000, allowInsecureHttp = false))
+    val failure =
+      try {
+        builder.open("http://127.0.0.1:9/.well-known/openid-configuration")
+        null
+      } catch (error: IOException) {
+        Failures.discovery(AuthorizationException.fromTemplate(AuthorizationException.GeneralErrors.NETWORK_ERROR, error))
+      }
+    assertEquals("service_configuration_fetch_error", failure!!.code)
+    assertEquals("Only https connections are permitted; set dangerouslyAllowInsecureHttpRequests to allow http", failure.nativeError)
   }
 
   @Test

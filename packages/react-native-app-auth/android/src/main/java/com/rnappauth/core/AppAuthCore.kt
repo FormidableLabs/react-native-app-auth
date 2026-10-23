@@ -212,7 +212,10 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
   ) {
     when (val result = coordinator.start(kind, skipCodeExchange, Call(reply, exchange, launch))) {
       is StartResult.Rejected -> reply.settle(Settlement.Rejected(result.failure))
-      is StartResult.Started -> run(result.commands)
+      is StartResult.Started -> {
+        if (result.discardedOrphan) platform.warn(DISCARDED_ORPHAN_WARNING)
+        run(result.commands)
+      }
     }
   }
 
@@ -289,5 +292,9 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
 
   companion object {
     const val CONFIGURATION_ERROR = "configuration_error"
+
+    const val DISCARDED_ORPHAN_WARNING =
+      "A recovered authorization result was discarded because a new authorize or logout started. " +
+        "Call resumePendingAuthorize() before authorize() at startup to claim it."
   }
 }

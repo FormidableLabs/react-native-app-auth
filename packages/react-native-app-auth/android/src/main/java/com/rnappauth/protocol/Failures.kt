@@ -28,6 +28,15 @@ object Failures {
 
   fun unexpected(error: Throwable): Failure = Failure(RUN_TIME_EXCEPTION, error.message, error)
 
+  /** Discovery failed: always `service_configuration_fetch_error`, whatever AppAuth reported. */
+  fun discovery(error: AuthorizationException?): Failure =
+    Failure(
+      code = SERVICE_CONFIGURATION_FETCH_ERROR,
+      message = error?.localizedMessage ?: "Failed to fetch configuration",
+      cause = error,
+      nativeError = error?.cause?.localizedMessage,
+    )
+
   /**
    * How an AppAuth exception in a browser result reaches the coordinator:
    * - the person closing the browser is a user cancel;

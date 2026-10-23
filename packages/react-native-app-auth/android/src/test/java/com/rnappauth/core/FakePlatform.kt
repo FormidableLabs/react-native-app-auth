@@ -112,4 +112,10 @@ class FakePlatform : Platform {
   override fun release() {
     releases++
   }
+
+  val warnings = mutableListOf<String>()
+
+  override fun warn(message: String) {
+    warnings += message
+  }
 }

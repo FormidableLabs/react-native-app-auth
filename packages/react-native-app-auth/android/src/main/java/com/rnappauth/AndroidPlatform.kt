@@ -2,6 +2,7 @@ package com.rnappauth
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import com.rnappauth.browser.BrowserLauncher
 import com.rnappauth.browser.CustomTabsWarmup
 import com.rnappauth.core.ConfigurationResult
@@ -66,4 +67,12 @@ internal class AndroidPlatform(context: Context, currentActivity: () -> Activity
   override fun warmUp(authorizationEndpoint: String?) = warmup.warmUp(authorizationEndpoint)
 
   override fun release() = warmup.release()
+
+  override fun warn(message: String) {
+    Log.w(TAG, message)
+  }
+
+  private companion object {
+    const val TAG = "RNAppAuth"
+  }
 }

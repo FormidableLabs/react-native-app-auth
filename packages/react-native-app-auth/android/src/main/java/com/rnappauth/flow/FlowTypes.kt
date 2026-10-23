@@ -131,7 +131,12 @@ class Flow<C> internal constructor(
 }
 
 sealed interface StartResult<C> {
-  class Started<C>(val flow: Flow<C>, val commands: List<FlowCommand<C>>) : StartResult<C>
+  /** [discardedOrphan]: a result kept for recovery was dropped because this flow started. */
+  class Started<C>(
+    val flow: Flow<C>,
+    val commands: List<FlowCommand<C>>,
+    val discardedOrphan: Boolean = false,
+  ) : StartResult<C>
 
   class Rejected<C>(val failure: Failure) : StartResult<C>
 }

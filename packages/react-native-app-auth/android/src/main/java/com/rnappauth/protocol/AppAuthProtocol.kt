@@ -13,7 +13,6 @@ import com.rnappauth.requests.RefreshRequest
 import com.rnappauth.requests.RegisterRequest
 import com.rnappauth.results.ResultMaps
 import com.rnappauth.results.fields
-import net.openid.appauth.AuthorizationException
 import net.openid.appauth.AuthorizationResponse
 import net.openid.appauth.AuthorizationService
 import net.openid.appauth.AuthorizationServiceConfiguration
@@ -41,7 +40,7 @@ class AppAuthProtocol(private val context: Context) {
             if (configuration != null) {
               ConfigurationResult.Found(AppAuthRequests.configuration(configuration))
             } else {
-              ConfigurationResult.Failed(fetchFailure(error))
+              ConfigurationResult.Failed(Failures.discovery(error))
             },
           )
         },
@@ -142,12 +141,4 @@ class AppAuthProtocol(private val context: Context) {
       service.performTokenRequest(request, callback)
     }
   }
-
-  private fun fetchFailure(error: AuthorizationException?): Failure =
-    Failure(
-      code = Failures.SERVICE_CONFIGURATION_FETCH_ERROR,
-      message = error?.localizedMessage ?: "Failed to fetch configuration",
-      cause = error,
-      nativeError = error?.cause?.localizedMessage,
-    )
 }

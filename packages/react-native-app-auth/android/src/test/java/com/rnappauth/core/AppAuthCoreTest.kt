@@ -346,6 +346,33 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun aNewFlowThatDiscardsARecoveredResultWarns() {
+    // Behaviour change 14 depends on call order: recovery must run before the next authorize.
+    stash.offer(redirect())
+    core.authorize(authorize(), Probe("authorize")::settle)
+    assertEquals(listOf(AppAuthCore.DISCARDED_ORPHAN_WARNING), platform.warnings)
+    platform.launches.last().done(LaunchOutcome.Failed(LaunchFailure.StartFailed("No activity")))
+    assertEquals("null", Probe("resume").also { core.resumePendingAuthorize(resume(), it::settle) }.outcome)
+
+    stash.offer(redirect())
+    core.logout(logout(), Probe("logout")::settle)
+    assertEquals(2, platform.warnings.size)
+  }
+
+  @Test
+  fun aNewFlowWithNothingToDiscardDoesNotWarn() {
+    core.authorize(authorize(), Probe("first")::settle)
+    platform.present()
+    // The host patch offers the live flow's own result, then the listener takes it: not an orphan.
+    val own = redirect()
+    stash.offer(own)
+    core.onBrowserResult(own)
+    platform.exchanges.single().done(Settlement.Success(mapOf("accessToken" to "token")))
+    core.authorize(authorize(), Probe("second")::settle)
+    assertEquals(emptyList<String>(), platform.warnings)
+  }
+
+  @Test
   fun cancelResolvesFalseWithNothingInFlight() {
     assertFalse(cancel())
     assertEquals(FlowState.Idle, core.flowState)

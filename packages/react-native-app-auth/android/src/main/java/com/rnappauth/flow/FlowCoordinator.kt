@@ -40,7 +40,8 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
 
   /**
    * Starts an interactive flow, or rejects with `authentication_in_progress` while another one is
-   * live. A pending orphaned result is discarded: the app has moved on to a new flow.
+   * live. A pending orphaned result is discarded: the app has moved on to a new flow. The result
+   * says so, because it means the app started a flow before calling `resumePendingAuthorize()`.
    */
   fun start(kind: FlowKind, skipCodeExchange: Boolean, context: C): StartResult<C> =
     synchronized(stash.lock) {
@@ -49,10 +50,10 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
           Failure(IN_PROGRESS, "Another authorization or logout is already in progress"),
         )
       }
-      stash.claim()
+      val orphan = stash.claim()
       val flow = Flow(nextId++, kind, skipCodeExchange && kind == FlowKind.Authorize, recovered = false, context)
       current = flow
-      StartResult.Started(flow, listOf(FlowCommand.Launch(flow)))
+      StartResult.Started(flow, listOf(FlowCommand.Launch(flow)), discardedOrphan = orphan != null)
     }
 
   /** Whether [flow] is still waiting for its browser to open. Checked right before the launch. */

@@ -65,12 +65,13 @@ class HttpConnectionBuilder(val options: ConnectionOptions) : ConnectionBuilder 
   @Throws(IOException::class)
   fun open(url: String): HttpURLConnection {
     val scheme = url.substringBefore(':', "").lowercase()
-    require(scheme == HTTPS || (scheme == HTTP && options.allowInsecureHttp)) {
-      if (scheme == HTTP) {
-        "Only https connections are permitted; set dangerouslyAllowInsecureHttpRequests to allow http"
-      } else {
-        "Only http and https connections are permitted"
-      }
+    // An IOException, because AppAuth's request tasks catch only IOException and JSONException:
+    // anything else escapes the background task and crashes the app instead of failing the call.
+    if (scheme == HTTP && !options.allowInsecureHttp) {
+      throw IOException("Only https connections are permitted; set dangerouslyAllowInsecureHttpRequests to allow http")
+    }
+    if (scheme != HTTPS && scheme != HTTP) {
+      throw IOException("Only http and https connections are permitted")
     }
     val connection = URL(url).openConnection() as HttpURLConnection
     connection.connectTimeout = options.timeoutMillis

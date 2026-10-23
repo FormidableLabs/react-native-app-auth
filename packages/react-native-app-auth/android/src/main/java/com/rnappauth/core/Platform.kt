@@ -88,4 +88,7 @@ interface Platform {
 
   /** Releases what [warmUp] holds. */
   fun release()
+
+  /** Logs a warning for the app developer (Logcat on Android). */
+  fun warn(message: String)
 }
