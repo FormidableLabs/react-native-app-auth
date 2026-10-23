@@ -54,11 +54,14 @@ class CoreHarness : FlowHarness {
     }
   }
 
-  // The launcher reports what happened on the main thread; `presented` after a cancel models the
-  // race where the browser opened before the cancel landed.
-  override fun presented(): Boolean {
+  // As on Android: the launcher records the request's state and starts RNAppAuthActivity, which
+  // reports the browser showing through the sink. `presented` after a cancel models the race where
+  // the browser opened before the cancel landed.
+  override fun presented(state: String): Boolean {
     val launch = platform.launches.lastOrNull() ?: return false
-    launch.done(LaunchOutcome.Presented)
+    launch.shouldLaunch(state)
+    launch.done(LaunchOutcome.Started)
+    core.onBrowserPresented(state)
     return true
   }
 

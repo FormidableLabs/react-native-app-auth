@@ -191,15 +191,36 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
     }
   }
 
-  /** Resolves `true` when a launching or waiting flow was cancelled. */
+  /**
+   * Resolves `true` when a launching or waiting flow was cancelled; its promise is settled
+   * first, then its browser is closed if it is showing.
+   */
   fun cancel(reply: Reply) {
     val result = coordinator.cancel()
     run(result.commands)
+    if (result.cancelled) platform.closeBrowser()
     reply.settle(Settlement.Success(result.cancelled))
   }
 
-  /** A browser result from the activity-result listener. */
-  fun onBrowserResult(delivery: Delivery) = run(coordinator.deliver(delivery))
+  /**
+   * A browser result. A logout result that no live logout takes was for a flow this module never
+   * started (the app was reloaded or restarted while the browser was open): it is dropped, and
+   * nothing can claim it, so say so.
+   */
+  fun onBrowserResult(delivery: Delivery) {
+    val commands = coordinator.deliver(delivery)
+    if (delivery.kind == FlowKind.Logout && commands.isEmpty()) platform.warn(DROPPED_LOGOUT_WARNING)
+    run(commands)
+  }
+
+  /** Whether the flow whose request carries [state] still wants its browser opened. */
+  fun shouldOpenBrowser(state: String): Boolean = coordinator.isLaunching(state)
+
+  /** The browser of the flow whose request carries [state] is showing. */
+  fun onBrowserPresented(state: String) = run(coordinator.presented(state))
+
+  /** The browser of the flow whose request carries [state] could not be opened. */
+  fun onBrowserLaunchFailed(state: String, failure: LaunchFailure) = run(coordinator.launchFailed(state, failure))
 
   fun invalidate() = platform.release()
 
@@ -222,17 +243,19 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
   private fun launch(
     flow: Flow<Call>,
     result: ConfigurationResult,
-    open: (ServiceConfig, () -> Boolean, (LaunchOutcome) -> Unit) -> Unit,
+    open: (ServiceConfig, (String?) -> Boolean, (LaunchOutcome) -> Unit) -> Unit,
   ) {
     when (result) {
       is ConfigurationResult.Failed -> run(coordinator.launchFailed(flow, LaunchFailure.Rejected(result.failure)))
       is ConfigurationResult.Found -> {
         flow.issuerPolicy = result.configuration.issuerPolicy
         if (!coordinator.isLaunching(flow)) return
-        open(result.configuration, { coordinator.isLaunching(flow) }) { outcome ->
+        open(result.configuration, { state -> coordinator.prepareLaunch(flow, state) }) { outcome ->
           when (outcome) {
             is LaunchOutcome.Presented -> run(coordinator.presented(flow))
             is LaunchOutcome.Failed -> run(coordinator.launchFailed(flow, outcome.failure))
+            // The browser activity reports through onBrowserPresented / onBrowserLaunchFailed.
+            is LaunchOutcome.Started -> Unit
             is LaunchOutcome.Skipped -> Unit
           }
         }
@@ -292,6 +315,10 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
 
   companion object {
     const val CONFIGURATION_ERROR = "configuration_error"
+
+    const val DROPPED_LOGOUT_WARNING =
+      "A logout finished in the browser after the app was reloaded or restarted, so its result was dropped. " +
+        "Only authorize results can be recovered with resumePendingAuthorize()."
 
     const val DISCARDED_ORPHAN_WARNING =
       "A recovered authorization result was discarded because a new authorize or logout started. " +

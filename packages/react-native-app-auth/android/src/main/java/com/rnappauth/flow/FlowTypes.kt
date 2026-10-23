@@ -57,12 +57,16 @@ class RedirectError(
 sealed interface RedirectOutcome {
   /**
    * The provider redirected back. [error] is its error parameter, which wins over the state check.
-   * [requestPolicy] is the issuer policy saved with the request, used when the flow was recovered.
-   * [result] is the mapped result for skipCodeExchange and logout; [response] is the platform's
-   * parsed response, which the code exchange uses.
+   * [state] is the redirect's `state`; the live flow compares it with the state it sent (I4).
+   * [stateMatches] says whether it matched the request the redirect was parsed against, which is
+   * what a recovered flow, which sent nothing in this process, relies on. [requestPolicy] is the
+   * issuer policy saved with the request, used when the flow was recovered. [result] is the mapped
+   * result for skipCodeExchange and logout; [response] is the platform's parsed response, which the
+   * code exchange uses.
    */
   class Redirect(
     val error: RedirectError?,
+    val state: String?,
     val stateMatches: Boolean,
     val iss: String?,
     val requestPolicy: IssuerPolicy?,
@@ -78,9 +82,10 @@ sealed interface RedirectOutcome {
 }
 
 /**
- * One delivery of a browser result. [token] is its identity (the Android result Intent): the same
- * delivery forwarded twice is the same token, and a consumed token is never handled again. A
- * delivery that is not [recoverable] (an activity result without data) is never kept for recovery.
+ * One delivery of a browser result. [token] is its identity (one object per settlement of the
+ * browser activity): the same delivery forwarded twice is the same token, and a consumed token is
+ * never handled again. A delivery that is not [recoverable] (a cancel, or any logout result) is
+ * never kept for recovery.
  */
 class Delivery(
   val token: Any,
@@ -124,6 +129,14 @@ class Flow<C> internal constructor(
 ) {
   /** Set by the owner before the browser opens, once the configuration is known. */
   @Volatile var issuerPolicy: IssuerPolicy? = null
+
+  /**
+   * The `state` of the request this flow sent, set when its browser is about to open (I4). Browser
+   * events name their flow by it, and a redirect must carry it. Null until then, and for a
+   * recovered flow.
+   */
+  @Volatile var expectedState: String? = null
+    internal set
 
   internal var state: FlowState = FlowState.Launching
 

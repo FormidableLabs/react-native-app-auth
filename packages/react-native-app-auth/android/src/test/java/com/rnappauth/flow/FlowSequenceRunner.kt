@@ -99,8 +99,9 @@ class RunResult(
 
 /**
  * Drives a [FlowHarness] through a sequence, modelling the world around it: the browser session
- * (which outlives the process), the provider's code per authorization attempt, and the host's
- * MainActivity patch, which offers each authorize result to the stash before the module sees it.
+ * (which outlives the process), the provider's code and request `state` per authorization attempt,
+ * and the browser result sink, which offers each recoverable result to the stash before the module
+ * sees it.
  */
 class FlowSequenceRunner(private val harness: FlowHarness, private val invariants: Boolean = false) {
   private var calls = 0
@@ -108,6 +109,7 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
   private var attempt = 0
   private var attemptKind = FlowKind.Authorize
   private var attemptPolicy = IssuerPolicy.NONE
+  private val attemptState get() = "state-$attempt"
   private var lastSkip = false
   private var processDeaths = 0
   private var runnerIgnored = 0
@@ -142,7 +144,7 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
     when (event.name) {
       "start" -> settledProbe = start(event, "start@$index")
       "startAgain" -> secondStart = start(event, "startAgain@$index")
-      "presented" -> if (!harness.presented()) runnerIgnored++
+      "presented" -> if (!harness.presented(attemptState)) runnerIgnored++
       "presentFailed" -> {
         val failure =
           when (event.params["reason"]) {
@@ -228,10 +230,18 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
         else -> null
       }
     val error = params["error"]?.let { RedirectError(it, "The provider returned $it") }
+    val state =
+      when (params["state"] ?: "match") {
+        "match" -> attemptState
+        "mismatch" -> "state-from-elsewhere"
+        else -> null
+      }
     deliver(
       RedirectOutcome.Redirect(
         error = error,
-        stateMatches = (params["state"] ?: "match") == "match",
+        state = state,
+        // Compared by the browser activity with the request it saved for this attempt.
+        stateMatches = state == attemptState,
         iss = iss,
         requestPolicy = attemptPolicy,
         result = "result:code-$attempt",
@@ -240,11 +250,11 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
   }
 
   private fun deliver(outcome: RedirectOutcome) {
-    val delivery = Delivery(FakeIntent("code-$attempt", ++intents), attemptKind, outcome)
-    if (attemptKind == FlowKind.Authorize) {
-      // The host's MainActivity patch runs first, then React Native dispatches to the module.
-      harness.stash.offer(delivery)
-    }
+    // As RNAppAuthActivity settles: a cancel and any logout result are never kept for recovery.
+    val recoverable = attemptKind == FlowKind.Authorize && outcome !is RedirectOutcome.UserCancelled
+    val delivery = Delivery(FakeIntent("code-$attempt", ++intents), attemptKind, outcome, recoverable)
+    // The sink offers to the stash first, then hands the result to the live module.
+    if (delivery.recoverable) harness.stash.offer(delivery)
     harness.deliver(delivery)
   }
 

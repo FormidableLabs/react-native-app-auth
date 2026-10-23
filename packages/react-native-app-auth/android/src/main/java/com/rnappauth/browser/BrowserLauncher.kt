@@ -4,27 +4,32 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import androidx.browser.customtabs.TrustedWebUtils
+import android.provider.Settings
+import androidx.browser.customtabs.CustomTabsClient
+import com.rnappauth.RNAppAuthActivity
 import com.rnappauth.core.LaunchOutcome
 import com.rnappauth.core.ServiceConfig
+import com.rnappauth.flow.FlowKind
 import com.rnappauth.flow.LaunchFailure
 import com.rnappauth.protocol.AppAuthRequests
-import com.rnappauth.protocol.ConnectionOptions
 import com.rnappauth.requests.AuthorizeRequest
 import com.rnappauth.requests.LogoutRequest
-import net.openid.appauth.AuthorizationService
-import kotlin.concurrent.thread
+import net.openid.appauth.AuthorizationManagementRequest
+import net.openid.appauth.browser.BrowserSelector
 
 /**
- * Opens the browser through AppAuth, as 9.x did: AppAuth's AuthorizationManagementActivity is
- * started for a result with request code [AUTHORIZATION_REQUEST_CODE] or [END_SESSION_REQUEST_CODE],
- * and the result comes back through the host activity's onActivityResult.
+ * Starts a flow's browser step: builds AppAuth's request, selects the browser
+ * (`androidAllowCustomBrowsers`) and the path (Auth Tab or Custom Tabs), checks on the Custom Tabs
+ * path that the redirect reaches RNAppAuthRedirectActivity, and starts RNAppAuthActivity with
+ * the launch, which opens the browser and reports back through [BrowserResultSink].
  *
- * Building the intent waits up to a second for AppAuth's Custom Tabs connection, so it runs on a
- * worker thread. The activity starts on the main thread, which then reports [LaunchOutcome.Presented]
- * before any activity result can be handled there.
+ * Everything runs on the main thread. [shouldLaunch] is asked last, right before the activity
+ * starts, and records the request's `state` for the flow.
  */
 class BrowserLauncher(
   private val context: Context,
@@ -32,94 +37,110 @@ class BrowserLauncher(
 ) {
   private val main = Handler(Looper.getMainLooper())
 
+  private class Options(
+    val browsers: List<String>?,
+    val useAuthTab: Boolean,
+    val ephemeral: Boolean,
+    val trustedWebActivity: Boolean,
+  )
+
   fun launchAuthorization(
     configuration: ServiceConfig,
     request: AuthorizeRequest,
-    shouldLaunch: () -> Boolean,
+    shouldLaunch: (String?) -> Boolean,
     done: (LaunchOutcome) -> Unit,
   ) {
-    val browsers = request.androidAllowCustomBrowsers
-    launch(AUTHORIZATION_REQUEST_CODE, browsers, request.dangerouslyAllowInsecureHttpRequests, shouldLaunch, done) { service ->
-      val authorization = AppAuthRequests.authorization(configuration, request)
-      val customTabs =
-        service.createCustomTabsIntentBuilder()
-          .setEphemeralBrowsingEnabled(request.androidPrefersEphemeralSession)
-          .build()
-      if (request.androidTrustedWebActivity) {
-        customTabs.intent.putExtra(TrustedWebUtils.EXTRA_LAUNCH_AS_TRUSTED_WEB_ACTIVITY, true)
-      }
-      service.getAuthorizationRequestIntent(authorization, customTabs)
-    }
+    val options =
+      Options(
+        request.androidAllowCustomBrowsers,
+        request.androidUseAuthTab,
+        request.androidPrefersEphemeralSession,
+        request.androidTrustedWebActivity,
+      )
+    launch(FlowKind.Authorize, options, shouldLaunch, done) { AppAuthRequests.authorization(configuration, request) }
   }
 
+  // The logout request has no TWA flag: a TWA logout page is not a thing apps ask for.
   fun launchEndSession(
     configuration: ServiceConfig,
     request: LogoutRequest,
-    shouldLaunch: () -> Boolean,
+    shouldLaunch: (String?) -> Boolean,
     done: (LaunchOutcome) -> Unit,
   ) {
-    val browsers = request.androidAllowCustomBrowsers
-    launch(END_SESSION_REQUEST_CODE, browsers, request.dangerouslyAllowInsecureHttpRequests, shouldLaunch, done) { service ->
-      service.getEndSessionRequestIntent(AppAuthRequests.endSession(configuration, request))
-    }
+    val options = Options(request.androidAllowCustomBrowsers, request.androidUseAuthTab, request.androidPrefersEphemeralSession, false)
+    launch(FlowKind.Logout, options, shouldLaunch, done) { AppAuthRequests.endSession(configuration, request) }
+  }
+
+  /** Closes the browser of the flow in progress, if one is showing. */
+  fun close() {
+    main.post { RNAppAuthActivity.closeBrowser() }
   }
 
   private fun launch(
-    requestCode: Int,
-    browsers: List<String>?,
-    allowInsecureHttp: Boolean,
-    shouldLaunch: () -> Boolean,
+    kind: FlowKind,
+    options: Options,
+    shouldLaunch: (String?) -> Boolean,
     done: (LaunchOutcome) -> Unit,
-    intent: (AuthorizationService) -> Intent,
+    build: () -> AuthorizationManagementRequest,
   ) {
-    thread(name = "RNAppAuth-launch") {
-      var service: AuthorizationService? = null
-      try {
-        // No HTTP happens here; the connection options only carry the insecure flag to AppAuth.
-        val connection = ConnectionOptions(emptyMap(), ConnectionOptions.DEFAULT_TIMEOUT_MILLIS.toInt(), allowInsecureHttp)
-        val owned = AuthorizationService(context, AppAuthRequests.appAuthConfiguration(connection, browsers))
-        service = owned
-        val browserIntent = intent(owned)
-        main.post { start(browserIntent, requestCode, owned, shouldLaunch, done) }
-      } catch (error: ActivityNotFoundException) {
-        service?.dispose()
-        done(LaunchOutcome.Failed(LaunchFailure.BrowserNotFound(error.message)))
-      } catch (error: Exception) {
-        service?.dispose()
-        done(LaunchOutcome.Failed(LaunchFailure.StartFailed(error.message, error)))
-      }
+    main.post {
+      done(
+        try {
+          start(kind, build(), options, shouldLaunch)
+        } catch (error: ActivityNotFoundException) {
+          LaunchOutcome.Failed(LaunchFailure.BrowserNotFound(error.message))
+        } catch (error: Exception) {
+          LaunchOutcome.Failed(LaunchFailure.StartFailed(error.message, error))
+        },
+      )
     }
   }
 
   private fun start(
-    intent: Intent,
-    requestCode: Int,
-    service: AuthorizationService,
-    shouldLaunch: () -> Boolean,
-    done: (LaunchOutcome) -> Unit,
-  ) {
-    try {
-      if (!shouldLaunch()) {
-        done(LaunchOutcome.Skipped)
-        return
+    kind: FlowKind,
+    request: AuthorizationManagementRequest,
+    options: Options,
+    shouldLaunch: (String?) -> Boolean,
+  ): LaunchOutcome {
+    val browser =
+      BrowserSelector.select(context, BrowserAllowList.matcher(options.browsers))
+        ?: return LaunchOutcome.Failed(LaunchFailure.BrowserNotFound("No browser that the app allows is installed"))
+    val path =
+      BrowserPath.select(options.useAuthTab, forceCustomTabs()) {
+        browser.useCustomTab && CustomTabsClient.isAuthTabSupported(context, browser.packageName)
       }
-      val activity = currentActivity()
-      check(activity != null && !activity.isFinishing && !activity.isDestroyed) {
-        "No foreground activity available to open the browser"
+    val state = checkNotNull(request.state) { "The request has no state" }
+    val launch =
+      BrowserLaunch(kind, request.jsonSerializeString(), state, path, browser.packageName, browser.useCustomTab, options.ephemeral, options.trustedWebActivity)
+    if (path == BrowserPath.CustomTabs) {
+      val redirect = launch.redirectUri()
+      RedirectReceivers.check(redirect.toString(), receivers(redirect))?.let { failure ->
+        return LaunchOutcome.Failed(LaunchFailure.Rejected(failure))
       }
-      activity.startActivityForResult(intent, requestCode)
-      done(LaunchOutcome.Presented)
-    } catch (error: ActivityNotFoundException) {
-      done(LaunchOutcome.Failed(LaunchFailure.BrowserNotFound(error.message)))
-    } catch (error: Exception) {
-      done(LaunchOutcome.Failed(LaunchFailure.StartFailed(error.message, error)))
-    } finally {
-      service.dispose()
     }
+    if (!shouldLaunch(state)) return LaunchOutcome.Skipped
+    val activity = currentActivity()
+    check(activity != null && !activity.isFinishing && !activity.isDestroyed) {
+      "No foreground activity available to open the browser"
+    }
+    activity.startActivity(RNAppAuthActivity.launchIntent(activity, launch))
+    return LaunchOutcome.Started
   }
 
+  /** The app's own activities that would receive a VIEW intent for [redirect] from a browser. */
+  private fun receivers(redirect: Uri): List<String> {
+    val intent = Intent(Intent.ACTION_VIEW, redirect).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(context.packageName)
+    @Suppress("DEPRECATION")
+    return context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.name }
+  }
+
+  // Debug builds only: `adb shell settings put global rnappauth_force_custom_tabs 1` makes every flow
+  // take the Custom Tabs path, so the fallback can be tested on a browser that supports Auth Tab.
+  private fun forceCustomTabs(): Boolean =
+    (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+      Settings.Global.getInt(context.contentResolver, FORCE_CUSTOM_TABS, 0) == 1
+
   companion object {
-    const val AUTHORIZATION_REQUEST_CODE = 52
-    const val END_SESSION_REQUEST_CODE = 53
+    const val FORCE_CUSTOM_TABS = "rnappauth_force_custom_tabs"
   }
 }

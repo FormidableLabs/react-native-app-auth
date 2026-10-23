@@ -64,7 +64,7 @@ data class CallOptions(
   }
 }
 
-/** Stands in for the Android result Intent: a fresh object per delivery, carrying its code. */
+/** Stands in for a delivery's identity: a fresh object per settlement, carrying its code. */
 class FakeIntent(val code: String, private val serial: Int) {
   override fun toString(): String = "FakeIntent($code#$serial)"
 }
@@ -77,7 +77,7 @@ class ExchangeRecord(val code: String, val used: CallOptions, val expected: Call
  * with fake command sinks ([CoordinatorHarness]) and the module core with a fake platform.
  */
 interface FlowHarness {
-  /** The current process's stash. The host's MainActivity patch offers authorize results to it. */
+  /** The current process's stash. The browser result sink offers recoverable results to it first. */
   val stash: RecoveryStash<Delivery>
   val state: FlowState
   val ignored: Int
@@ -86,12 +86,15 @@ interface FlowHarness {
 
   fun start(kind: FlowKind, skipCodeExchange: Boolean, policy: IssuerPolicy, options: CallOptions, probe: Probe)
 
-  /** Returns false when no browser launch was ever requested in this process. */
-  fun presented(): Boolean
+  /**
+   * The browser of the last launch opened, for a request whose `state` is [state]. Returns false
+   * when no browser launch was ever requested in this process.
+   */
+  fun presented(state: String): Boolean
 
   fun presentFailed(failure: LaunchFailure): Boolean
 
-  /** The module's activity-result listener. */
+  /** The live module's listener on the browser result sink. */
   fun deliver(delivery: Delivery)
 
   fun cancel(): Boolean
@@ -133,9 +136,10 @@ class CoordinatorHarness : FlowHarness {
     }
   }
 
-  override fun presented(): Boolean {
+  override fun presented(state: String): Boolean {
     val flow = pendingLaunch ?: return false
-    run(coordinator.presented(flow))
+    coordinator.prepareLaunch(flow, state)
+    run(coordinator.presented(state))
     return true
   }
 

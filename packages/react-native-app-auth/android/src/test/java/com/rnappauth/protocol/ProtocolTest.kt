@@ -185,33 +185,9 @@ class FailuresTest {
   }
 
   @Test
-  fun aClosedBrowserIsAUserCancel() {
-    val outcome = Failures.browserOutcome(AuthorizationException.fromTemplate(AuthorizationException.GeneralErrors.USER_CANCELED_AUTH_FLOW, null))
-    assertTrue(outcome is RedirectOutcome.UserCancelled)
-  }
-
-  @Test
-  fun appAuthsMissingBrowserKeepsBrowserNotFound() {
-    val outcome = Failures.browserOutcome(AuthorizationException.GeneralErrors.PROGRAM_CANCELED_AUTH_FLOW) as RedirectOutcome.Failed
-    assertEquals("browser_not_found", outcome.error.code)
-  }
-
-  @Test
-  fun appAuthsStateMismatchIsARedirectWithAWrongState() {
-    val outcome = Failures.browserOutcome(AuthorizationException.AuthorizationRequestErrors.STATE_MISMATCH) as RedirectOutcome.Redirect
-    assertFalse(outcome.stateMatches)
-    assertNull(outcome.error)
-  }
-
-  @Test
   fun anErrorRedirectKeepsItsOAuthCode() {
-    val outcome = Failures.browserOutcome(AuthorizationException.AuthorizationRequestErrors.ACCESS_DENIED) as RedirectOutcome.Redirect
-    assertEquals("access_denied", outcome.error!!.code)
-  }
-
-  @Test
-  fun anyOtherBrowserFailureTakesTheFlowsFallback() {
-    val outcome = Failures.browserOutcome(AuthorizationException.GeneralErrors.INVALID_REGISTRATION_RESPONSE) as RedirectOutcome.Failed
-    assertNull(outcome.error.code)
+    val error = Failures.redirectError(AuthorizationException.AuthorizationRequestErrors.ACCESS_DENIED)
+    assertEquals("access_denied", error.code)
+    assertSame(AuthorizationException.AuthorizationRequestErrors.ACCESS_DENIED, error.cause)
   }
 }

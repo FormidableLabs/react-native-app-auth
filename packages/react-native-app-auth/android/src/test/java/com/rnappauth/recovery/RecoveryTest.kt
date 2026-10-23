@@ -1,17 +1,20 @@
 package com.rnappauth.recovery
 
+import com.rnappauth.browser.BrowserResultSink
 import com.rnappauth.core.AppAuthCore
 import com.rnappauth.core.ExchangeOptions
 import com.rnappauth.core.FakePlatform
 import com.rnappauth.flow.Delivery
 import com.rnappauth.flow.Failure
 import com.rnappauth.flow.FlowKind
+import com.rnappauth.flow.LaunchFailure
 import com.rnappauth.flow.Probe
 import com.rnappauth.flow.RedirectOutcome
 import com.rnappauth.flow.Settlement
 import com.rnappauth.protocol.ConnectionOptions
 import com.rnappauth.requests.AuthorizeRequest
 import com.rnappauth.requests.CustomHeaders
+import com.rnappauth.requests.LogoutRequest
 import com.rnappauth.requests.ResumePendingAuthorizeRequest
 import com.rnappauth.results.AuthorizationFields
 import com.rnappauth.results.ResultMaps
@@ -25,36 +28,68 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The 17 process-death recovery behaviours that the 9.x instrumentation checked against the Java
- * module, here against the core and the stash, with the host's MainActivity patch modelled as an
- * offer to the stash before the module's listener runs. Numbers follow the 9.x check order. The
- * real Intent parsing, the listener and the HTTP side of 2, 4, 5, 6, 9 and 14–17 also run on a
- * device in the demo's RNAppAuthRecoveryInstrumentation.
+ * module, here against the core and the stash, with results arriving the way RNAppAuthActivity
+ * sends them: through a [BrowserResultSink], which offers to the stash before the live module's
+ * listener runs. Numbers follow the 9.x check order. The real activity, redirect parsing, the sink
+ * of the process and the HTTP side of 2, 4, 6, 9 and 14–17 also run on a device in the demo's
+ * RNAppAuthRecoveryInstrumentation.
  */
 class RecoveryTest {
   private val platform = FakePlatform()
   private val stash = RecoveryStash<Delivery> { it.token }
+  private val warnings = mutableListOf<String>()
+  private val sink = BrowserResultSink(stash) { warnings += it }
 
-  private fun core() = AppAuthCore(platform, stash)
+  /** A module: its core listens on the sink, as RNAppAuthModule does from creation to invalidate(). */
+  private fun core() = AppAuthCore(platform, stash).also { sink.listen(listener(it)) }
+
+  private val listeners = java.util.IdentityHashMap<AppAuthCore, BrowserResultSink.Listener>()
+
+  private fun listener(core: AppAuthCore): BrowserResultSink.Listener =
+    listeners.getOrPut(core) {
+      object : BrowserResultSink.Listener {
+        override fun shouldOpen(state: String) = core.shouldOpenBrowser(state)
+
+        override fun presented(state: String) = core.onBrowserPresented(state)
+
+        override fun presentFailed(state: String, failure: LaunchFailure) = core.onBrowserLaunchFailed(state, failure)
+
+        override fun deliver(delivery: Delivery) = core.onBrowserResult(delivery)
+      }
+    }
+
+  /** invalidate(): a JS reload or the module going away. */
+  private fun invalidate(core: AppAuthCore) = sink.stopListening(listener(core))
 
   private var intents = 0
 
-  /** A result Intent from AppAuth, already classified, with the skip-exchange map it maps to. */
-  private fun response(pkce: Boolean = true): Delivery {
-    val fields = AuthorizationFields("fixture-code", "state", "profile", null, null, null, null, emptyMap(), if (pkce) VERIFIER else null)
+  /**
+   * An authorization redirect as RNAppAuthActivity parses it, with the skip-exchange map it maps to.
+   * Its `state` is the one the last launch sent, which is what a live flow expects.
+   */
+  private fun response(pkce: Boolean = true, state: String = platform.launches.lastOrNull()?.state ?: "state"): Delivery {
+    val fields = AuthorizationFields("fixture-code", state, "profile", null, null, null, null, emptyMap(), if (pkce) VERIFIER else null)
     return Delivery(
       Any(),
       FlowKind.Authorize,
-      RedirectOutcome.Redirect(null, stateMatches = true, iss = null, requestPolicy = null, result = ResultMaps.authorizeCode(fields)),
+      RedirectOutcome.Redirect(null, state, stateMatches = true, iss = null, requestPolicy = null, result = ResultMaps.authorizeCode(fields)),
     ).also { intents++ }
   }
 
-  private fun cancelled() = Delivery(Any(), FlowKind.Authorize, RedirectOutcome.UserCancelled("User cancelled flow"))
+  // RNAppAuthActivity never keeps a cancel for recovery.
+  private fun cancelled() =
+    Delivery(Any(), FlowKind.Authorize, RedirectOutcome.UserCancelled("The browser was closed"), recoverable = false)
 
-  /** What the host's MainActivity patch and React Native do with an activity result, in order. */
-  private fun deliver(core: AppAuthCore, delivery: Delivery) {
-    stash.offer(delivery)
-    core.onBrowserResult(delivery)
-  }
+  private fun endSession(state: String = platform.launches.lastOrNull()?.state ?: "state") =
+    Delivery(
+      Any(),
+      FlowKind.Logout,
+      RedirectOutcome.Redirect(null, state, stateMatches = true, iss = null, requestPolicy = null, result = mapOf("state" to state)),
+      recoverable = false,
+    )
+
+  /** What RNAppAuthActivity does when it settles. */
+  private fun deliver(delivery: Delivery) = sink.deliver(delivery)
 
   private fun resume(
     core: AppAuthCore,
@@ -110,16 +145,21 @@ class RecoveryTest {
 
   @Test
   fun check05CancellationRejectsOnce() {
-    stash.offer(cancelled())
-    val probe = resume(core())
-    assertEquals("error:user_cancelled", probe.outcome)
-    assertEquals(1, probe.settlements)
+    // 9.x stashed a cancel for recovery; a cancel now settles the live flow once and is never kept.
+    val core = core()
+    val owner = live(core)
+    deliver(cancelled())
+    assertEquals("error:user_cancelled", owner.outcome)
+    assertEquals(1, owner.settlements)
+    deliver(cancelled())
+    assertFalse(stash.hasPending)
+    assertEquals("null", resume(core).outcome)
   }
 
   @Test
   fun check06ListenerStashesAnOrphanedResponse() {
     val orphaned = core()
-    orphaned.onBrowserResult(response())
+    deliver(response())
     assertEquals("result", resume(orphaned).outcome)
   }
 
@@ -135,7 +175,7 @@ class RecoveryTest {
   fun check08LiveResultSettlesOnceAndClearsTheStash() {
     val core = core()
     val owner = live(core)
-    deliver(core, response())
+    deliver(response())
     assertEquals("result", owner.outcome)
     assertEquals(1, owner.settlements)
     assertFalse(stash.hasPending)
@@ -148,8 +188,7 @@ class RecoveryTest {
     val early = response()
     stash.offer(early)
     assertEquals("result", resume(core).outcome)
-    core.onBrowserResult(early)
-    stash.offer(early)
+    deliver(early)
     assertEquals("null", resume(core).outcome)
   }
 
@@ -158,8 +197,8 @@ class RecoveryTest {
     val core = core()
     val owner = live(core)
     val repeated = response()
-    deliver(core, repeated)
-    deliver(core, repeated)
+    deliver(repeated)
+    deliver(repeated)
     assertEquals(1, owner.settlements)
     assertEquals("null", resume(core).outcome)
   }
@@ -169,11 +208,11 @@ class RecoveryTest {
     val core = core()
     live(core)
     val old = response()
-    deliver(core, old)
+    deliver(old)
     val next = live(core)
-    deliver(core, old)
+    deliver(old)
     assertEquals(0, next.settlements)
-    deliver(core, response())
+    deliver(response())
     assertEquals("result", next.outcome)
     assertEquals(1, next.settlements)
     assertEquals("null", resume(core).outcome)
@@ -185,9 +224,8 @@ class RecoveryTest {
       val core = core()
       val owner = live(core)
       val racing = response()
-      stash.offer(racing)
       val recovery = AtomicReference<Probe>()
-      race({ core.onBrowserResult(racing) }, { recovery.set(resume(core)) })
+      race({ deliver(racing) }, { recovery.set(resume(core)) })
       val settled = listOf(owner, recovery.get()).count { it.outcome == "result" }
       assertEquals("iteration $iteration", 1, owner.settlements)
       assertEquals("iteration $iteration", 1, recovery.get().settlements)
@@ -206,10 +244,9 @@ class RecoveryTest {
       core.authorize(authorize(skip = false, secret = "first-secret", headers = mapOf("X-Login" to "first")), owner::settle)
       platform.present()
       val first = response()
-      stash.offer(first)
       val next = Probe("next")
       race(
-        { core.onBrowserResult(first) },
+        { deliver(first) },
         { core.authorize(authorize(skip = true, secret = "next-secret", headers = mapOf("X-Login" to "next")), next::settle) },
       )
       assertEquals("iteration $iteration", exchanges + 1, platform.exchanges.size)
@@ -283,9 +320,83 @@ class RecoveryTest {
     stash.offer(response())
     val core = core()
     val owner = live(core)
-    deliver(core, response())
+    deliver(response())
     assertEquals("result", owner.outcome)
     assertEquals("null", resume(core).outcome)
+  }
+
+  @Test
+  fun aResultAfterAJsReloadIsClaimedByTheNewModule() {
+    // The fixture's processDeath covers a new process; a reload keeps the process and its stash.
+    val old = core()
+    val lost = live(old)
+    invalidate(old)
+    deliver(response())
+    assertEquals(0, lost.settlements)
+    val reloaded = core()
+    assertEquals("result", resume(reloaded).outcome)
+    assertEquals("null", resume(reloaded).outcome)
+  }
+
+  @Test
+  fun aResultWithNoModuleWaitsInTheStash() {
+    val old = core()
+    live(old)
+    invalidate(old)
+    deliver(response())
+    assertTrue(stash.hasPending)
+    assertEquals("result", resume(core()).outcome)
+  }
+
+  @Test
+  fun aLogoutResultWithNoModuleIsDroppedWithAWarning() {
+    val old = core()
+    old.logout(logout(), Probe("logout")::settle)
+    platform.present()
+    invalidate(old)
+    deliver(endSession())
+    assertFalse(stash.hasPending)
+    assertEquals(listOf(AppAuthCore.DROPPED_LOGOUT_WARNING), warnings)
+    assertEquals("null", resume(core()).outcome)
+  }
+
+  @Test
+  fun aLogoutResultForANewModuleIsDroppedWithAWarning() {
+    val old = core()
+    old.logout(logout(), Probe("logout")::settle)
+    platform.present()
+    invalidate(old)
+    val reloaded = core()
+    deliver(endSession())
+    assertEquals(listOf(AppAuthCore.DROPPED_LOGOUT_WARNING), platform.warnings)
+    assertEquals("null", resume(reloaded).outcome)
+    // The next logout works.
+    val next = Probe("next")
+    reloaded.logout(logout(), next::settle)
+    platform.present()
+    deliver(endSession())
+    assertEquals("result", next.outcome)
+  }
+
+  @Test
+  fun theSinkOffersToTheStashBeforeTheLiveModuleSeesTheResult() {
+    // If the live module does not take a result (it is going away), the result must already be safe.
+    var stashedFirst: Boolean? = null
+    sink.listen(
+      object : BrowserResultSink.Listener {
+        override fun shouldOpen(state: String) = false
+
+        override fun presented(state: String) = Unit
+
+        override fun presentFailed(state: String, failure: LaunchFailure) = Unit
+
+        override fun deliver(delivery: Delivery) {
+          stashedFirst = stash.hasPending
+        }
+      },
+    )
+    deliver(response())
+    assertEquals(true, stashedFirst)
   }
 
   @Test
@@ -322,6 +433,19 @@ class RecoveryTest {
     threads.forEach { it.join(10_000) }
     failure.get()?.let { throw AssertionError(it) }
   }
+
+  private fun logout() =
+    LogoutRequest(
+      issuer = "https://fixture.example",
+      serviceConfiguration = null,
+      idToken = "id-token",
+      postLogoutRedirectUrl = "io.identityserver.demo:/logout",
+      additionalParameters = null,
+      dangerouslyAllowInsecureHttpRequests = true,
+      androidAllowCustomBrowsers = null,
+      androidPrefersEphemeralSession = false,
+      androidUseAuthTab = false,
+    )
 
   private fun authorize(skip: Boolean, secret: String? = null, headers: Map<String, String>? = null) =
     AuthorizeRequest(

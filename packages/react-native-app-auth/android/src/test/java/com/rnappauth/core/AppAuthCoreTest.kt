@@ -386,6 +386,103 @@ class AppAuthCoreTest {
     assertNull(probe.value)
   }
 
+  // ---- the browser step ----
+
+  @Test
+  fun aRedirectMustCarryTheStateTheLiveFlowSent() {
+    // I4 against the in-flight request: a redirect parsed against another request (a stale browser
+    // activity, or an injected redirect) matches that request, not this flow.
+    val probe = Probe("authorize")
+    core.authorize(authorize(), probe::settle)
+    platform.present()
+    core.onBrowserResult(redirect(state = "state-of-an-earlier-flow"))
+    assertEquals("error:authentication_error", probe.outcome)
+    assertTrue(platform.exchanges.isEmpty())
+  }
+
+  @Test
+  fun theLaunchRecordsTheStateOfTheRequestItBuilt() {
+    val probe = Probe("authorize")
+    core.authorize(authorize(), probe::settle)
+    val launch = platform.launches.single()
+    assertTrue(launch.shouldLaunch("state-built"))
+    launch.done(LaunchOutcome.Started)
+    assertEquals(FlowState.Launching, core.flowState)
+    assertTrue(core.shouldOpenBrowser("state-built"))
+    assertFalse(core.shouldOpenBrowser("state-other"))
+    core.onBrowserPresented("state-other")
+    assertEquals(FlowState.Launching, core.flowState)
+    core.onBrowserPresented("state-built")
+    assertEquals(FlowState.AwaitingRedirect, core.flowState)
+    core.onBrowserResult(redirect(state = "state-built"))
+    assertEquals(1, platform.exchanges.size)
+  }
+
+  @Test
+  fun aBrowserThatCannotOpenSettlesItsFlow() {
+    val probe = Probe("authorize")
+    core.authorize(authorize(), probe::settle)
+    val launch = platform.launches.single()
+    launch.shouldLaunch(launch.state)
+    launch.done(LaunchOutcome.Started)
+    core.onBrowserLaunchFailed("state-other", LaunchFailure.BrowserNotFound("No browser"))
+    assertEquals("pending", probe.outcome)
+    core.onBrowserLaunchFailed(launch.state, LaunchFailure.BrowserNotFound("No browser"))
+    assertEquals("error:browser_not_found", probe.outcome)
+  }
+
+  @Test
+  fun aRejectedLaunchSettlesWithItsOwnCode() {
+    // The redirect receiver check rejects before any browser opens.
+    val probe = Probe("authorize")
+    core.authorize(authorize(), probe::settle)
+    platform.launches.single().done(LaunchOutcome.Failed(LaunchFailure.Rejected(Failure("configuration_error", "Declare the receiver"))))
+    assertEquals("error:configuration_error", probe.outcome)
+  }
+
+  @Test
+  fun cancelSettlesFirstThenClosesTheBrowser() {
+    val probe = Probe("authorize")
+    core.authorize(authorize(), probe::settle)
+    platform.present()
+    var closedWhenSettled: Int? = null
+    core.cancel { closedWhenSettled = platform.browsersClosed }
+    assertEquals("error:flow_cancelled", probe.outcome)
+    assertEquals(1, platform.browsersClosed)
+    assertEquals(1, closedWhenSettled)
+    assertFalse(cancel())
+    assertEquals(1, platform.browsersClosed)
+  }
+
+  @Test
+  fun aFlowCancelledBeforeItsBrowserOpenedNoLongerWantsIt() {
+    val probe = Probe("authorize")
+    core.authorize(authorize(), probe::settle)
+    val launch = platform.launches.single()
+    launch.shouldLaunch(launch.state)
+    launch.done(LaunchOutcome.Started)
+    assertTrue(cancel())
+    assertFalse(core.shouldOpenBrowser(launch.state))
+    assertFalse(launch.shouldLaunch(launch.state))
+  }
+
+  @Test
+  fun aLogoutResultNoFlowTakesIsDroppedWithAWarning() {
+    core.onBrowserResult(endSession())
+    assertEquals(listOf(AppAuthCore.DROPPED_LOGOUT_WARNING), platform.warnings)
+    assertEquals("null", Probe("resume").also { core.resumePendingAuthorize(resume(), it::settle) }.outcome)
+  }
+
+  @Test
+  fun aLiveLogoutResultIsNotWarnedAbout() {
+    val probe = Probe("logout")
+    core.logout(logout(), probe::settle)
+    platform.present()
+    core.onBrowserResult(endSession())
+    assertEquals("result", probe.outcome)
+    assertTrue(platform.warnings.isEmpty())
+  }
+
   // ---- helpers ----
 
   private fun cancel(): Boolean {
@@ -396,18 +493,22 @@ class AppAuthCoreTest {
 
   private var intents = 0
 
-  private fun redirect(iss: String? = null) =
+  // The `state` of the last launch's request, which is what the live flow expects back.
+  private fun launchedState(): String = platform.launches.lastOrNull()?.state ?: "no-launch"
+
+  private fun redirect(iss: String? = null, state: String = launchedState()) =
     Delivery(
       "intent-${++intents}",
       FlowKind.Authorize,
-      RedirectOutcome.Redirect(error = null, stateMatches = true, iss = iss, requestPolicy = null, result = mapOf("authorizationCode" to "code")),
+      RedirectOutcome.Redirect(error = null, state = state, stateMatches = true, iss = iss, requestPolicy = null, result = mapOf("authorizationCode" to "code")),
     )
 
-  private fun endSession() =
+  private fun endSession(state: String = launchedState()) =
     Delivery(
       "intent-${++intents}",
       FlowKind.Logout,
-      RedirectOutcome.Redirect(error = null, stateMatches = true, iss = null, requestPolicy = null, result = mapOf("state" to "s")),
+      RedirectOutcome.Redirect(error = null, state = state, stateMatches = true, iss = null, requestPolicy = null, result = mapOf("state" to state)),
+      recoverable = false,
     )
 
   private fun endpoints() =

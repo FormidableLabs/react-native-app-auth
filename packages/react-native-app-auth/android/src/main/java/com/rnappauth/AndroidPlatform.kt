@@ -21,7 +21,7 @@ import com.rnappauth.requests.RefreshRequest
 import com.rnappauth.requests.RegisterRequest
 import com.rnappauth.requests.ServiceConfigurationRequest
 
-/** The [Platform] the module runs on: AppAuth for the protocol and, for now, for the browser step. */
+/** The [Platform] the module runs on: AppAuth for the protocol, our activities for the browser step. */
 internal class AndroidPlatform(context: Context, currentActivity: () -> Activity?) : Platform {
   private val protocol = AppAuthProtocol(context)
   private val launcher = BrowserLauncher(context, currentActivity)
@@ -36,16 +36,18 @@ internal class AndroidPlatform(context: Context, currentActivity: () -> Activity
   override fun launchAuthorization(
     configuration: ServiceConfig,
     request: AuthorizeRequest,
-    shouldLaunch: () -> Boolean,
+    shouldLaunch: (String?) -> Boolean,
     done: (LaunchOutcome) -> Unit,
   ) = launcher.launchAuthorization(configuration, request, shouldLaunch, done)
 
   override fun launchEndSession(
     configuration: ServiceConfig,
     request: LogoutRequest,
-    shouldLaunch: () -> Boolean,
+    shouldLaunch: (String?) -> Boolean,
     done: (LaunchOutcome) -> Unit,
   ) = launcher.launchEndSession(configuration, request, shouldLaunch, done)
+
+  override fun closeBrowser() = launcher.close()
 
   override fun exchangeCode(delivery: Delivery, options: ExchangeOptions, done: (Settlement) -> Unit) =
     protocol.exchangeCode(delivery, options, done)

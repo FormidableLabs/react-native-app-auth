@@ -59,6 +59,42 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
   /** Whether [flow] is still waiting for its browser to open. Checked right before the launch. */
   fun isLaunching(flow: Flow<C>): Boolean = synchronized(stash.lock) { flow === current && flow.state == FlowState.Launching }
 
+  /**
+   * Right before [flow]'s browser opens: records the `state` its request carries and says whether
+   * the flow still wants the browser. A flow that was cancelled meanwhile keeps no state.
+   */
+  fun prepareLaunch(flow: Flow<C>, expectedState: String?): Boolean =
+    synchronized(stash.lock) {
+      if (flow !== current || flow.state != FlowState.Launching) return false
+      flow.expectedState = expectedState
+      true
+    }
+
+  /** Whether the flow whose request carries [expectedState] is still waiting for its browser. */
+  fun isLaunching(expectedState: String): Boolean = synchronized(stash.lock) { launchingFlow(expectedState) != null }
+
+  /** The browser of the flow whose request carries [expectedState] is now showing. */
+  fun presented(expectedState: String): List<FlowCommand<C>> =
+    synchronized(stash.lock) {
+      val flow = launchingFlow(expectedState)
+      if (flow == null) {
+        ignored++
+        return emptyList()
+      }
+      presented(flow)
+    }
+
+  /** The browser of the flow whose request carries [expectedState] could not be opened. */
+  fun launchFailed(expectedState: String, failure: LaunchFailure): List<FlowCommand<C>> =
+    synchronized(stash.lock) {
+      val flow = launchingFlow(expectedState)
+      if (flow == null) {
+        ignored++
+        return emptyList()
+      }
+      launchFailed(flow, failure)
+    }
+
   /** The browser for [flow] is now showing. */
   fun presented(flow: Flow<C>): List<FlowCommand<C>> =
     synchronized(stash.lock) {
@@ -167,7 +203,7 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
         is RedirectOutcome.Redirect ->
           when {
             outcome.error != null -> outcome.error.toFailure(flow)
-            !outcome.stateMatches ->
+            !flow.accepts(outcome) ->
               Failure(flow.redirectFailureCode(), "The state in the response does not match the request")
             flow.kind == FlowKind.Authorize -> issuerFailure(flow, outcome)
             else -> null
@@ -196,6 +232,16 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
       else -> null
     }
   }
+
+  // I4 against the request this flow sent; a recovered flow sent nothing in this process, so it
+  // relies on the comparison made against the saved request the redirect was parsed with.
+  private fun Flow<C>.accepts(redirect: RedirectOutcome.Redirect): Boolean {
+    val expected = expectedState ?: return redirect.stateMatches
+    return redirect.state == expected
+  }
+
+  private fun launchingFlow(expectedState: String): Flow<C>? =
+    current?.takeIf { it.state == FlowState.Launching && it.expectedState == expectedState }
 
   private fun settle(flow: Flow<C>, settlement: Settlement): List<FlowCommand<C>> {
     flow.state = FlowState.Settled

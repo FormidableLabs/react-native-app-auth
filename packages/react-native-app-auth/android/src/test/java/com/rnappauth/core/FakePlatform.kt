@@ -17,12 +17,14 @@ import com.rnappauth.requests.ServiceConfigurationRequest
  * registrations wait for the test.
  */
 class FakePlatform : Platform {
+  /** One launch; [state] is the `state` of the request the platform would have built for it. */
   class Launch(
     val configuration: ServiceConfig,
     val authorize: AuthorizeRequest?,
     val logout: LogoutRequest?,
-    val shouldLaunch: () -> Boolean,
+    val shouldLaunch: (String?) -> Boolean,
     val done: (LaunchOutcome) -> Unit,
+    val state: String,
   )
 
   class Exchange(val delivery: Delivery, val options: ExchangeOptions, val done: (Settlement) -> Unit)
@@ -71,24 +73,30 @@ class FakePlatform : Platform {
   override fun launchAuthorization(
     configuration: ServiceConfig,
     request: AuthorizeRequest,
-    shouldLaunch: () -> Boolean,
+    shouldLaunch: (String?) -> Boolean,
     done: (LaunchOutcome) -> Unit,
   ) {
-    launches += Launch(configuration, request, null, shouldLaunch, done)
+    launches += Launch(configuration, request, null, shouldLaunch, done, "state-${launches.size + 1}")
   }
 
   override fun launchEndSession(
     configuration: ServiceConfig,
     request: LogoutRequest,
-    shouldLaunch: () -> Boolean,
+    shouldLaunch: (String?) -> Boolean,
     done: (LaunchOutcome) -> Unit,
   ) {
-    launches += Launch(configuration, null, request, shouldLaunch, done)
+    launches += Launch(configuration, null, request, shouldLaunch, done, "state-${launches.size + 1}")
   }
 
-  /** What the launcher does on the main thread: start the activity if the flow still wants it. */
+  /** The launcher starts the browser activity if the flow still wants it, which reports it showing. */
   fun present(launch: Launch = launches.last()) {
-    launch.done(if (launch.shouldLaunch()) LaunchOutcome.Presented else LaunchOutcome.Skipped)
+    launch.done(if (launch.shouldLaunch(launch.state)) LaunchOutcome.Presented else LaunchOutcome.Skipped)
+  }
+
+  var browsersClosed = 0
+
+  override fun closeBrowser() {
+    browsersClosed++
   }
 
   override fun exchangeCode(delivery: Delivery, options: ExchangeOptions, done: (Settlement) -> Unit) {

@@ -1,20 +1,17 @@
 package com.rnappauth
 
-import android.app.Activity
 import android.content.Intent
-import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.module.annotations.ReactModule
-import com.rnappauth.browser.BrowserLauncher
-import com.rnappauth.browser.BrowserResults
+import com.rnappauth.browser.BrowserResultSink
 import com.rnappauth.core.AppAuthCore
 import com.rnappauth.core.Reply
 import com.rnappauth.flow.Delivery
+import com.rnappauth.flow.LaunchFailure
 import com.rnappauth.flow.Settlement
-import com.rnappauth.recovery.RecoveryStash
 import com.rnappauth.requests.RequestParser
 
 /**
@@ -22,33 +19,33 @@ import com.rnappauth.requests.RequestParser
  * [RequestParser] and hands it to [AppAuthCore] with a [Reply] that settles the promise; the result
  * maps become React Native maps here and nowhere else.
  *
- * Threads: React Native calls the spec methods on its native modules thread. Activity results
- * arrive on the main thread. AppAuth calls back on the main thread. Promises are settled on the
- * thread of the event that ends the call; the core's coordinator is safe to use from all of them.
+ * Threads: React Native calls the spec methods on its native modules thread. Browser events arrive
+ * on the main thread. AppAuth calls back on the main thread. Promises are settled on the thread of
+ * the event that ends the call; the core's coordinator is safe to use from all of them.
  *
- * Browser results reach the module through its activity event listener, which it removes in
- * [invalidate]. Results that arrive when the module does not exist (the process died while the
- * browser was open) reach the process-wide stash through the host's MainActivity patch and
- * [stashAuthorizationResult], which needs no module instance.
+ * Browser results reach the module through [BrowserResultSink], where RNAppAuthActivity reports;
+ * the module listens from creation until [invalidate]. Results that arrive when no module exists
+ * (the process died, or JS reloaded, while the browser was open) wait in the sink's process-wide
+ * stash for `resumePendingAuthorize()`. No host activity code is needed.
  */
 @ReactModule(name = RNAppAuthModule.NAME)
 class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAppAuthSpec(reactContext) {
-  private val core = AppAuthCore(AndroidPlatform(reactContext) { reactContext.currentActivity }, resultStash)
+  private val sink = BrowserResultSink.process
+  private val core = AppAuthCore(AndroidPlatform(reactContext) { reactContext.currentActivity }, sink.stash)
 
-  private val activityListener =
-    object : ActivityEventListener {
-      override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
-        when (requestCode) {
-          AUTHORIZATION_REQUEST_CODE -> core.onBrowserResult(BrowserResults.authorization(data))
-          END_SESSION_REQUEST_CODE -> core.onBrowserResult(BrowserResults.endSession(data))
-        }
-      }
+  private val browserEvents =
+    object : BrowserResultSink.Listener {
+      override fun shouldOpen(state: String) = core.shouldOpenBrowser(state)
 
-      override fun onNewIntent(intent: Intent) = Unit
+      override fun presented(state: String) = core.onBrowserPresented(state)
+
+      override fun presentFailed(state: String, failure: LaunchFailure) = core.onBrowserLaunchFailed(state, failure)
+
+      override fun deliver(delivery: Delivery) = core.onBrowserResult(delivery)
     }
 
   init {
-    reactContext.addActivityEventListener(activityListener)
+    sink.listen(browserEvents)
   }
 
   override fun prefetchConfiguration(request: ReadableMap, promise: Promise) {
@@ -62,7 +59,6 @@ class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAppAuthSp
   }
 
   override fun authorize(request: ReadableMap, promise: Promise) {
-    // androidUseAuthTab is parsed and not used yet: the browser still opens through AppAuth.
     val parsed = parse(promise) { RequestParser.parseAuthorize(request) } ?: return
     core.authorize(parsed, promise.reply())
   }
@@ -87,7 +83,7 @@ class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAppAuthSp
   }
 
   override fun invalidate() {
-    reactApplicationContext.removeActivityEventListener(activityListener)
+    sink.stopListening(browserEvents)
     core.invalidate()
     super.invalidate()
   }
@@ -122,30 +118,22 @@ class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAppAuthSp
   companion object {
     const val NAME = NativeRNAppAuthSpec.NAME
 
-    // Apps' MainActivity code from 9.x forwards activity results through this class; the members
-    // below keep that code compiling and working unchanged.
+    // Apps' MainActivity code from 9.x forwards activity results through this class. Nothing
+    // arrives that way any more; the members below keep that code compiling.
 
-    const val AUTHORIZATION_REQUEST_CODE = BrowserLauncher.AUTHORIZATION_REQUEST_CODE
+    @Deprecated("10.0 needs no MainActivity code; nothing is started for a result with this code.")
+    const val AUTHORIZATION_REQUEST_CODE = 52
 
+    @Deprecated("10.0 selects the browser with androidAllowCustomBrowsers.")
     const val CUSTOM_TAB_PACKAGE_NAME = "com.android.chrome"
 
-    internal const val END_SESSION_REQUEST_CODE = BrowserLauncher.END_SESSION_REQUEST_CODE
-
-    /** The process-wide stash for authorize results that arrive with no live flow (I2, I7). */
-    internal val resultStash = RecoveryStash<Delivery> { it.token }
-
     /**
-     * Offers an authorization result to the stash, for `resumePendingAuthorize()`. Called by the
-     * host's MainActivity patch before React Native dispatches the result to the module; a result
-     * the module then takes, or one already consumed, is never claimed. `null` clears the stash.
+     * Does nothing. 9.x needed the host's MainActivity to forward authorization results here; 10.0
+     * receives them in its own activity, so the call can be removed. It never clears the stash.
      */
+    @Deprecated("10.0 needs no MainActivity code; remove the onActivityResult override that calls this.")
     @JvmStatic
-    fun stashAuthorizationResult(data: Intent?) {
-      if (data == null) {
-        resultStash.clear()
-      } else {
-        resultStash.offer(BrowserResults.authorization(data))
-      }
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun stashAuthorizationResult(data: Intent?) = Unit
   }
 }

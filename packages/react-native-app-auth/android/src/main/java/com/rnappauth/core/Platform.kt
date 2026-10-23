@@ -30,8 +30,14 @@ sealed interface ConfigurationResult {
 }
 
 sealed interface LaunchOutcome {
-  /** The browser activity was started; a result will follow through the activity result. */
+  /** The browser is showing; its result will follow. */
   data object Presented : LaunchOutcome
+
+  /**
+   * The activity that opens the browser was started. It reports through the core's browser events,
+   * which name the flow by the `state` passed to `shouldLaunch`: presented or failed, then a result.
+   */
+  data object Started : LaunchOutcome
 
   class Failed(val failure: LaunchFailure) : LaunchOutcome
 
@@ -61,20 +67,26 @@ interface Platform {
   /** OpenID discovery for [issuer]. */
   fun fetchConfiguration(issuer: String, connection: ConnectionOptions, done: (ConfigurationResult) -> Unit)
 
-  /** Opens the browser for an authorization request; checks [shouldLaunch] right before it does. */
+  /**
+   * Opens the browser for an authorization request. Right before it does, it calls [shouldLaunch]
+   * with the `state` of the request it built; `false` means the flow no longer wants the browser.
+   */
   fun launchAuthorization(
     configuration: ServiceConfig,
     request: AuthorizeRequest,
-    shouldLaunch: () -> Boolean,
+    shouldLaunch: (state: String?) -> Boolean,
     done: (LaunchOutcome) -> Unit,
   )
 
   fun launchEndSession(
     configuration: ServiceConfig,
     request: LogoutRequest,
-    shouldLaunch: () -> Boolean,
+    shouldLaunch: (state: String?) -> Boolean,
     done: (LaunchOutcome) -> Unit,
   )
+
+  /** Closes the browser a flow opened, if it is still showing. Best effort; the flow is settled already. */
+  fun closeBrowser()
 
   /** Exchanges the code of [delivery] (a successful authorization response). */
   fun exchangeCode(delivery: Delivery, options: ExchangeOptions, done: (Settlement) -> Unit)

@@ -16,10 +16,11 @@ class ArchitectureTest {
       listOf("flow", "core", "recovery").flatMap { File(sources, "com/rnappauth/$it").walk().filter(File::isFile).toList() } +
         File(sources, "com/rnappauth/results/ResultMaps.kt") +
         File(sources, "com/rnappauth/protocol/Parameters.kt") +
-        File(sources, "com/rnappauth/requests/Requests.kt")
+        File(sources, "com/rnappauth/requests/Requests.kt") +
+        listOf("BrowserPath.kt", "RedirectReceivers.kt", "AuthTabRedirect.kt").map { File(sources, "com/rnappauth/browser/$it") }
     val forbidden = Regex("""^import (android|androidx|com\.facebook|net\.openid)\.""", RegexOption.MULTILINE)
     val offenders = pure.filter { forbidden.containsMatchIn(it.readText()) }.map { it.name }
     assertEquals(emptyList<String>(), offenders)
-    assertEquals(true, pure.size >= 8)
+    assertEquals(true, pure.size >= 11 && pure.all(File::isFile))
   }
 }
