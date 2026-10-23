@@ -37,6 +37,8 @@ type Connection = {
 export type PrefetchConfigurationRequest = Discovery &
   Connection & {
     warmAndPrefetchChrome: boolean;
+    /** 10.0: the warm-up binds the browser this list selects, as authorize does (9.x: always Chrome). */
+    androidAllowCustomBrowsers?: AndroidBrowser[];
   };
 
 export type RegisterRequest = Discovery &

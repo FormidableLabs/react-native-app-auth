@@ -264,6 +264,7 @@ class RequestParserTest {
           "connectionTimeoutSeconds", 30,
           "dangerouslyAllowInsecureHttpRequests", true,
           "warmAndPrefetchChrome", true,
+          "androidAllowCustomBrowsers", JavaOnlyArray.of("chrome", "samsungCustomTab"),
         ),
       )
 
@@ -276,6 +277,7 @@ class RequestParserTest {
         connectionTimeoutMillis = 30000.0,
         dangerouslyAllowInsecureHttpRequests = true,
         warmAndPrefetchChrome = true,
+        androidAllowCustomBrowsers = listOf("chrome", "samsungCustomTab"),
       ),
       parsed,
     )

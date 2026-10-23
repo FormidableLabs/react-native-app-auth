@@ -230,6 +230,21 @@ class AppAuthCoreTest {
     assertEquals(1, platform.releases)
   }
 
+  @Test
+  fun prefetchWarmsUpTheBrowserTheAllowListSelects() {
+    core.prefetchConfiguration(prefetch(warm = true, browsers = listOf("chromeCustomTab")), Probe("chrome")::settle)
+    core.prefetchConfiguration(prefetch(warm = true), Probe("any")::settle)
+    assertEquals(listOf(listOf("chromeCustomTab"), null), platform.warmUpBrowsers)
+  }
+
+  @Test
+  fun prefetchResolvesTrueWhenTheAllowListMatchesNothing() {
+    val probe = Probe("firefox")
+    core.prefetchConfiguration(prefetch(warm = true, browsers = listOf("firefox")), probe::settle)
+    assertEquals(true, probe.value)
+    assertEquals(listOf(listOf("firefox")), platform.warmUpBrowsers)
+  }
+
   // ---- cancel() (I8) ----
 
   @Test
@@ -589,7 +604,11 @@ class AppAuthCoreTest {
     additionalParameters = null,
   )
 
-  private fun prefetch(serviceConfiguration: ServiceConfigurationRequest? = null, warm: Boolean = false) =
+  private fun prefetch(
+    serviceConfiguration: ServiceConfigurationRequest? = null,
+    warm: Boolean = false,
+    browsers: List<String>? = null,
+  ) =
     PrefetchConfigurationRequest(
       issuer = "https://issuer.example",
       serviceConfiguration = serviceConfiguration,
@@ -598,6 +617,7 @@ class AppAuthCoreTest {
       connectionTimeoutMillis = 15000.0,
       dangerouslyAllowInsecureHttpRequests = false,
       warmAndPrefetchChrome = warm,
+      androidAllowCustomBrowsers = browsers,
     )
 
   private fun resume() =

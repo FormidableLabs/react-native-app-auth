@@ -47,6 +47,7 @@ export const buildPrefetchConfigurationRequest = (
       false
     ),
     warmAndPrefetchChrome: withDefault(config.warmAndPrefetchChrome, false),
+    androidAllowCustomBrowsers: config.androidAllowCustomBrowsers,
   });
 
 export const buildRegisterRequest = (config: RegistrationConfiguration): RegisterRequest =>

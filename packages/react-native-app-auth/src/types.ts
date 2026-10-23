@@ -94,6 +94,7 @@ export type AuthOptions = BaseAuthConfiguration & {
   warmAndPrefetchChrome?: boolean;
   iosCustomBrowser?: IOSCustomBrowser;
   androidAllowCustomBrowsers?: AndroidBrowser[];
+  /** Opens the login as a Trusted Web Activity. Custom Tabs only: ignored when the Auth Tab opens. */
   androidTrustedWebActivity?: boolean;
   androidPrefersEphemeralSession?: boolean;
   iosPrefersEphemeralSession?: boolean;

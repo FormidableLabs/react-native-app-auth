@@ -28,6 +28,7 @@ data class PrefetchConfigurationRequest(
   val connectionTimeoutMillis: Double,
   val dangerouslyAllowInsecureHttpRequests: Boolean,
   val warmAndPrefetchChrome: Boolean,
+  val androidAllowCustomBrowsers: List<String>?,
 )
 
 data class RegisterRequest(

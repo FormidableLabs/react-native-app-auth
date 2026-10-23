@@ -95,8 +95,11 @@ interface Platform {
 
   fun register(configuration: ServiceConfig, request: RegisterRequest, connection: ConnectionOptions, done: (Settlement) -> Unit)
 
-  /** Warms up the browser that would open, and pre-loads [authorizationEndpoint] when known. */
-  fun warmUp(authorizationEndpoint: String?)
+  /**
+   * Warms up the browser that [browsers] (`androidAllowCustomBrowsers`) selects, and pre-loads
+   * [authorizationEndpoint] when known.
+   */
+  fun warmUp(authorizationEndpoint: String?, browsers: List<String>?)
 
   /** Releases what [warmUp] holds. */
   fun release()

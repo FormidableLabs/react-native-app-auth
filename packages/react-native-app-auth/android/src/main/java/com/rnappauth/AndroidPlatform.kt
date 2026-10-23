@@ -66,7 +66,8 @@ internal class AndroidPlatform(context: Context, currentActivity: () -> Activity
     done: (Settlement) -> Unit,
   ) = protocol.register(configuration, request, connection, done)
 
-  override fun warmUp(authorizationEndpoint: String?) = warmup.warmUp(authorizationEndpoint)
+  override fun warmUp(authorizationEndpoint: String?, browsers: List<String>?) =
+    warmup.warmUp(authorizationEndpoint, browsers)
 
   override fun release() = warmup.release()
 

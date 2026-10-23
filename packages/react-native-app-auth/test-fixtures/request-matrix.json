@@ -112,7 +112,11 @@
         },
         "connectionTimeoutSeconds": 7,
         "dangerouslyAllowInsecureHttpRequests": true,
-        "warmAndPrefetchChrome": true
+        "warmAndPrefetchChrome": true,
+        "androidAllowCustomBrowsers": [
+          "chrome",
+          "samsungCustomTab"
+        ]
       }
     },
     {

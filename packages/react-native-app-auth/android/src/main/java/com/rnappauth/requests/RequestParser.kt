@@ -30,6 +30,7 @@ object RequestParser {
       connectionTimeoutMillis = request.connectionTimeoutMillis(),
       dangerouslyAllowInsecureHttpRequests = request.flag("dangerouslyAllowInsecureHttpRequests", false),
       warmAndPrefetchChrome = request.flag("warmAndPrefetchChrome", false),
+      androidAllowCustomBrowsers = request.optStringList("androidAllowCustomBrowsers"),
     )
 
   @JvmStatic

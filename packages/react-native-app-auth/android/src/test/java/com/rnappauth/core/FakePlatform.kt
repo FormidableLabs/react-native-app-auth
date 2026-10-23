@@ -44,6 +44,7 @@ class FakePlatform : Platform {
   val refreshes = mutableListOf<TokenCall>()
   val registrations = mutableListOf<TokenCall>()
   val warmUps = mutableListOf<String?>()
+  val warmUpBrowsers = mutableListOf<List<String>?>()
   var releases = 0
   var onExchange: ((Exchange) -> Unit)? = null
 
@@ -113,8 +114,9 @@ class FakePlatform : Platform {
     registrations += TokenCall(configuration, connection, done)
   }
 
-  override fun warmUp(authorizationEndpoint: String?) {
+  override fun warmUp(authorizationEndpoint: String?, browsers: List<String>?) {
     warmUps += authorizationEndpoint
+    warmUpBrowsers += browsers
   }
 
   override fun release() {

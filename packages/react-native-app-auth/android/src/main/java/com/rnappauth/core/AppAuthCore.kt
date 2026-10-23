@@ -64,7 +64,10 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
       )
     val done = { result: ConfigurationResult ->
       if (request.warmAndPrefetchChrome) {
-        platform.warmUp((result as? ConfigurationResult.Found)?.configuration?.authorizationEndpoint)
+        platform.warmUp(
+          (result as? ConfigurationResult.Found)?.configuration?.authorizationEndpoint,
+          request.androidAllowCustomBrowsers,
+        )
       }
       when (result) {
         is ConfigurationResult.Found -> reply.settle(Settlement.Success(true))
