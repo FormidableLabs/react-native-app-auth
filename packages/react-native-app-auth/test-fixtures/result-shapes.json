@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Result keys, absent-value behaviour and error codes per method, as they are on main (9.0.0) for each platform, and the 10.0 rule both platforms are tested against. 'today' values come from ios/RNAppAuth.m formatters and android/.../utils/*ResponseFactory.java, read 2026-10-22. Where the platforms disagree today the row is also listed under divergences. The 10.0 absent rule is decided. The strangler tests assert the 'today' columns per platform; the native tests assert the 10.0 column.",
+  "description": "Result keys, absent-value behaviour and error codes per method, as they are on main (9.0.0) for each platform, and the 10.0 rule both platforms are tested against. 'today' values come from ios/RNAppAuth.m formatters and android/.../utils/*ResponseFactory.java, read 2026-10-22. Where the platforms disagree today the row is also listed under divergences. Both platforms follow the 10.0 column: the Kotlin result-map tests (ResultMapsTest) and the Swift ones (ResultMapsTests) read this file.",
   "conventions": {
     "dateFormat": "yyyy-MM-dd'T'HH:mm:ss'Z' in UTC, en_US_POSIX / Locale.US, no fractional seconds. Both platforms today; unchanged in 10.0.",
     "scopes": "The authorization response's scope string split on single spaces. Absent or empty scope → []. Both platforms today; unchanged. Note: refresh results carry no scopes (callers keep the previous ones).",

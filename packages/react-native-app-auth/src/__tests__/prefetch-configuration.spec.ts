@@ -35,7 +35,52 @@ describe('prefetchConfiguration', () => {
 
   it('resolves false on Android when the native prefetch rejects', async () => {
     nativePrefetch.mockRejectedValue(new Error('Fixture discovery failure'));
-    await expect(prefetchConfiguration(config)).resolves.toBe(false);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(prefetchConfiguration(config)).resolves.toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  describe('when the native prefetch rejects', () => {
+    const globals = globalThis as { __DEV__?: boolean };
+    const dev = globals.__DEV__;
+    let warn: jest.SpyInstance;
+
+    beforeEach(() => {
+      warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      warn.mockRestore();
+      globals.__DEV__ = dev;
+    });
+
+    it('warns in development builds with the native error', async () => {
+      globals.__DEV__ = true;
+      const error = Object.assign(new Error('Failed to fetch configuration'), {
+        code: 'service_configuration_fetch_error',
+      });
+      nativePrefetch.mockRejectedValue(error);
+      await expect(prefetchConfiguration(config)).resolves.toBe(false);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith('react-native-app-auth: prefetchConfiguration failed', error);
+    });
+
+    it('stays silent in production builds', async () => {
+      globals.__DEV__ = false;
+      nativePrefetch.mockRejectedValue(new Error('Failed to fetch configuration'));
+      await expect(prefetchConfiguration(config)).resolves.toBe(false);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('does not warn when it resolves', async () => {
+      globals.__DEV__ = true;
+      nativePrefetch.mockResolvedValue(true);
+      await expect(prefetchConfiguration(config)).resolves.toBe(true);
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   it('waits for the native prefetch to settle', async () => {

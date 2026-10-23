@@ -125,7 +125,11 @@ export const prefetchConfiguration = async (config: AnyAuthConfiguration): Promi
   try {
     await pending;
     return true;
-  } catch {
+  } catch (error) {
+    // The boolean hides why discovery failed; development builds say it.
+    if (__DEV__) {
+      console.warn('react-native-app-auth: prefetchConfiguration failed', error);
+    }
     return false;
   }
 };
