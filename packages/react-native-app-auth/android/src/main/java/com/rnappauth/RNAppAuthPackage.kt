@@ -16,7 +16,7 @@ class RNAppAuthPackage : BaseReactPackage() {
         RNAppAuthModule.NAME to
           ReactModuleInfo(
             name = RNAppAuthModule.NAME,
-            className = RNAppAuthModule.NAME,
+            className = RNAppAuthModule::class.java.name,
             canOverrideExistingModule = false,
             needsEagerInit = false,
             isCxxModule = false,
