@@ -18,9 +18,8 @@ import org.junit.runners.Parameterized
 /**
  * Parses every request in test-fixtures/request-matrix.json, the requests the JS adapter is pinned
  * to send, and checks each parsed value against the fixture: sent values arrive unchanged (maps and
- * arrays as plain Kotlin maps and lists), absent or null values take the contract default, and the
- * timeout follows the 9.x rules. Every key the fixture sends must be read on Android unless only iOS
- * uses it.
+ * arrays as plain Kotlin maps and lists), absent or null values take the contract default (the
+ * the timeout included). Every key the fixture sends must be read on Android unless only iOS uses it.
  */
 @RunWith(Parameterized::class)
 class RequestMatrixFixtureTest(
@@ -105,8 +104,7 @@ class RequestMatrixFixtureTest(
         val seconds: JsonElement? = request["connectionTimeoutSeconds"]
         val expected =
           when {
-            seconds == null -> 15000.0
-            seconds.isJsonNull -> 0.0
+            seconds == null || seconds.isJsonNull -> 15000.0
             else -> seconds.asDouble * 1000
           }
         assertEquals("$id: $name", expected, value as Double, 0.0)

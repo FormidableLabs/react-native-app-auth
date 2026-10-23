@@ -146,10 +146,11 @@ class RequestParserTest {
   }
 
   @Test
-  fun nullTimeoutIsZeroMillisecondsAs9xSentIt() {
+  fun nullTimeoutMeansAbsentAndTakesTheDefault() {
+    // 10.0: 9.x sent null * 1000 = 0 ms here.
     val request = JavaOnlyMap().apply { putNull("connectionTimeoutSeconds") }
     for (parsed in timeoutsOfEveryRequest(request)) {
-      assertEquals(0.0, parsed, 0.0)
+      assertEquals(15000.0, parsed, 0.0)
     }
   }
 

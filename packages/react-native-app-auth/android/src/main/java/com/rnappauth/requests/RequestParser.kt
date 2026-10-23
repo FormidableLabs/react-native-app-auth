@@ -8,10 +8,9 @@ import com.rnappauth.protocol.ConnectionOptions
 /**
  * Reads the request objects JS sends (src/requests.ts) into the data classes in Requests.kt.
  *
- * - A missing key and a `null` value mean the same: the request contract's default. That is `null`
- *   for optional values, the JS default for flags, and `"basic"` for `clientAuthMethod`.
- * - `connectionTimeoutSeconds` keeps the values 9.x sent: absent means the Android default of 15 s,
- *   `null` means 0 ms (9.x computed `null * 1000`), and a number is converted from seconds.
+ * - A missing key and a `null` value mean the same: the request contract's default. That is
+ *   `null` for optional values, the JS default for flags, `"basic"` for `clientAuthMethod`, and the
+ *   Android default of 15 s for `connectionTimeoutSeconds`.
  * - A value of the wrong type throws [IllegalArgumentException], including a map or list entry that
  *   is not a string.
  */
@@ -198,12 +197,10 @@ object RequestParser {
   private fun ReadableMap.clientAuthMethod(): String = optString("clientAuthMethod") ?: "basic"
 
   private fun ReadableMap.connectionTimeoutMillis(): Double =
-    when {
-      !hasKey(TIMEOUT_KEY) -> DEFAULT_TIMEOUT_SECONDS * MILLIS_PER_SECOND
-      isNull(TIMEOUT_KEY) -> 0.0
-      else -> {
-        requireType(TIMEOUT_KEY, ReadableType.Number)
-        getDouble(TIMEOUT_KEY) * MILLIS_PER_SECOND
-      }
+    if (isSet(TIMEOUT_KEY)) {
+      requireType(TIMEOUT_KEY, ReadableType.Number)
+      getDouble(TIMEOUT_KEY) * MILLIS_PER_SECOND
+    } else {
+      DEFAULT_TIMEOUT_SECONDS * MILLIS_PER_SECOND
     }
 }
