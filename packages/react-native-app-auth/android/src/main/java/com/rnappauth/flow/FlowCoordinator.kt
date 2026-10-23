@@ -1,0 +1,224 @@
+package com.rnappauth.flow
+
+import com.rnappauth.recovery.RecoveryStash
+
+/**
+ * The state machine for the interactive flows (authorize and logout), as specified by
+ * test-fixtures/flow-sequences.json and its invariants I1–I8. Plain Kotlin with no Android or React
+ * Native types, so the fixture runs against it as a JVM test.
+ *
+ * One flow at a time: authorize and logout share the slot (I3). Each event method takes the lock,
+ * changes state, and returns the commands its owner must run after the lock is released. A
+ * [FlowCommand.Settle] is emitted at most once per flow, which is what makes every promise settle
+ * exactly once (I1) whatever order events arrive in.
+ *
+ * The coordinator shares [stash]'s lock: deciding whether a result has a live owner and stashing or
+ * consuming it happen in one step, so a recovery claim and a live result can never both win (I2, I7).
+ *
+ * Thread safety: every public method may be called from any thread.
+ */
+class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
+  private var current: Flow<C>? = null
+  private var nextId = 1L
+  private var ignored = 0
+
+  /** Events ignored because of the state they arrived in (I5). For tests and diagnostics. */
+  val ignoredEvents: Int
+    get() = synchronized(stash.lock) { ignored }
+
+  val state: FlowState
+    get() =
+      synchronized(stash.lock) {
+        val flow = current
+        when {
+          flow != null && flow.state != FlowState.Settled -> flow.state
+          stash.hasPending -> FlowState.Orphaned
+          flow != null -> FlowState.Settled
+          else -> FlowState.Idle
+        }
+      }
+
+  /**
+   * Starts an interactive flow, or rejects with `authentication_in_progress` while another one is
+   * live. A pending orphaned result is discarded: the app has moved on to a new flow.
+   */
+  fun start(kind: FlowKind, skipCodeExchange: Boolean, context: C): StartResult<C> =
+    synchronized(stash.lock) {
+      if (current?.isLive() == true) {
+        return StartResult.Rejected(
+          Failure(IN_PROGRESS, "Another authorization or logout is already in progress"),
+        )
+      }
+      stash.claim()
+      val flow = Flow(nextId++, kind, skipCodeExchange && kind == FlowKind.Authorize, recovered = false, context)
+      current = flow
+      StartResult.Started(flow, listOf(FlowCommand.Launch(flow)))
+    }
+
+  /** Whether [flow] is still waiting for its browser to open. Checked right before the launch. */
+  fun isLaunching(flow: Flow<C>): Boolean = synchronized(stash.lock) { flow === current && flow.state == FlowState.Launching }
+
+  /** The browser for [flow] is now showing. */
+  fun presented(flow: Flow<C>): List<FlowCommand<C>> =
+    synchronized(stash.lock) {
+      if (flow !== current || flow.state != FlowState.Launching) {
+        ignored++
+        return emptyList()
+      }
+      flow.state = FlowState.AwaitingRedirect
+      emptyList()
+    }
+
+  /** [flow] could not open its browser (or could not get as far as trying). */
+  fun launchFailed(flow: Flow<C>, failure: LaunchFailure): List<FlowCommand<C>> =
+    synchronized(stash.lock) {
+      if (flow !== current || flow.state != FlowState.Launching) {
+        ignored++
+        return emptyList()
+      }
+      val rejection =
+        when (failure) {
+          is LaunchFailure.BrowserNotFound -> Failure(BROWSER_NOT_FOUND, failure.message)
+          is LaunchFailure.StartFailed -> Failure(flow.launchFailureCode(), failure.message, failure.cause)
+          is LaunchFailure.Rejected -> failure.failure
+        }
+      settle(flow, Settlement.Rejected(rejection))
+    }
+
+  /**
+   * A browser result arrived. The live flow waiting for it takes it; a result for nobody, in a
+   * process where no flow ever started (the process died during the browser step), is kept for
+   * [resume]; anything else is ignored and consumed.
+   */
+  fun deliver(delivery: Delivery): List<FlowCommand<C>> =
+    synchronized(stash.lock) {
+      if (stash.isConsumed(delivery.token)) {
+        ignored++
+        return emptyList()
+      }
+      val flow = current
+      when {
+        flow == null && delivery.kind == FlowKind.Authorize -> {
+          stash.offer(delivery)
+          emptyList()
+        }
+        flow != null && flow.state == FlowState.AwaitingRedirect && flow.kind == delivery.kind -> {
+          stash.consume(delivery.token)
+          validate(flow, delivery)
+        }
+        else -> {
+          // A duplicate, a late result, or one for the other flow kind. Consuming it also removes
+          // the copy the host may have stashed, so it cannot be claimed later.
+          ignored++
+          stash.consume(delivery.token)
+          emptyList()
+        }
+      }
+    }
+
+  /** The code exchange that [flow] started finished. */
+  fun exchangeFinished(flow: Flow<C>, settlement: Settlement): List<FlowCommand<C>> =
+    synchronized(stash.lock) {
+      if (flow !== current || flow.state != FlowState.Exchanging) {
+        ignored++
+        return emptyList()
+      }
+      settle(flow, settlement)
+    }
+
+  /**
+   * Programmatic cancel. Settles a flow that is launching or waiting for its redirect with
+   * `flow_cancelled`; a redirect that follows is ignored (I8). A flow that is exchanging its code is
+   * left to finish, because the code has already been sent.
+   */
+  fun cancel(): CancelResult<C> =
+    synchronized(stash.lock) {
+      val flow = current
+      if (flow == null || (flow.state != FlowState.Launching && flow.state != FlowState.AwaitingRedirect)) {
+        ignored++
+        return CancelResult(false, emptyList())
+      }
+      CancelResult(true, settle(flow, Settlement.Rejected(Failure(FLOW_CANCELLED, "The flow was cancelled"))))
+    }
+
+  /**
+   * `resumePendingAuthorize()`: claims a stashed result once and completes it as an authorize flow
+   * with [context]'s options. Returns [ResumeResult.Nothing] when nothing is stashed or a live flow
+   * exists, so a live flow's result is never stolen (I7).
+   */
+  fun resume(skipCodeExchange: Boolean, context: C): ResumeResult<C> =
+    synchronized(stash.lock) {
+      if (current?.isLive() == true) {
+        return ResumeResult.Nothing()
+      }
+      val delivery = stash.claim() ?: return ResumeResult.Nothing()
+      val flow = Flow(nextId++, FlowKind.Authorize, skipCodeExchange, recovered = true, context)
+      current = flow
+      ResumeResult.Claimed(flow, validate(flow, delivery))
+    }
+
+  private fun validate(flow: Flow<C>, delivery: Delivery): List<FlowCommand<C>> {
+    flow.state = FlowState.Validating
+    val failure: Failure? =
+      when (val outcome = delivery.outcome) {
+        is RedirectOutcome.UserCancelled -> Failure(USER_CANCELLED, outcome.message)
+        is RedirectOutcome.Failed -> outcome.error.toFailure(flow)
+        is RedirectOutcome.Redirect ->
+          when {
+            outcome.error != null -> outcome.error.toFailure(flow)
+            !outcome.stateMatches ->
+              Failure(flow.redirectFailureCode(), "The state in the response does not match the request")
+            flow.kind == FlowKind.Authorize -> issuerFailure(flow, outcome)
+            else -> null
+          }
+      }
+    if (failure != null) {
+      return settle(flow, Settlement.Rejected(failure))
+    }
+    val outcome = delivery.outcome as RedirectOutcome.Redirect
+    if (flow.kind == FlowKind.Logout || flow.skipCodeExchange) {
+      return settle(flow, Settlement.Success(outcome.result))
+    }
+    flow.state = FlowState.Exchanging
+    return listOf(FlowCommand.Exchange(flow, delivery))
+  }
+
+  // RFC 9207: a required iss must be present, and a present iss must name the expected issuer.
+  private fun issuerFailure(flow: Flow<C>, redirect: RedirectOutcome.Redirect): Failure? {
+    val policy = flow.issuerPolicy ?: redirect.requestPolicy ?: IssuerPolicy.NONE
+    val iss = redirect.iss
+    return when {
+      iss == null && policy.required ->
+        Failure(AUTHENTICATION_ERROR, "The authorization response has no iss parameter, which the issuer requires")
+      iss != null && policy.expectedIssuer != null && iss != policy.expectedIssuer ->
+        Failure(AUTHENTICATION_ERROR, "The authorization response came from a different issuer")
+      else -> null
+    }
+  }
+
+  private fun settle(flow: Flow<C>, settlement: Settlement): List<FlowCommand<C>> {
+    flow.state = FlowState.Settled
+    return listOf(FlowCommand.Settle(flow, settlement))
+  }
+
+  private fun Flow<C>.isLive(): Boolean = state != FlowState.Settled
+
+  private fun Flow<C>.redirectFailureCode(): String =
+    if (kind == FlowKind.Authorize) AUTHENTICATION_ERROR else END_SESSION_FAILED
+
+  private fun Flow<C>.launchFailureCode(): String =
+    if (kind == FlowKind.Authorize) AUTHENTICATION_FAILED else END_SESSION_FAILED
+
+  private fun RedirectError.toFailure(flow: Flow<C>): Failure =
+    Failure(oauthCode ?: flow.redirectFailureCode(), message ?: oauthCode, cause, nativeError)
+
+  companion object {
+    const val IN_PROGRESS = "authentication_in_progress"
+    const val USER_CANCELLED = "user_cancelled"
+    const val FLOW_CANCELLED = "flow_cancelled"
+    const val BROWSER_NOT_FOUND = "browser_not_found"
+    const val AUTHENTICATION_ERROR = "authentication_error"
+    const val AUTHENTICATION_FAILED = "authentication_failed"
+    const val END_SESSION_FAILED = "end_session_failed"
+  }
+}

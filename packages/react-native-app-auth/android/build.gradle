@@ -70,6 +70,11 @@ android {
         unitTests.all {
             // The request parser tests parse every request in the shared fixture.
             systemProperty 'rnappauth.requestMatrix', file('../test-fixtures/request-matrix.json').absolutePath
+            // The flow coordinator runs every sequence in the shared fixture, plus a seeded random run.
+            systemProperty 'rnappauth.flowSequences', file('../test-fixtures/flow-sequences.json').absolutePath
+            if (project.hasProperty('rnappauth.flowSeed')) {
+                systemProperty 'rnappauth.flowSeed', project.property('rnappauth.flowSeed')
+            }
         }
     }
 }
