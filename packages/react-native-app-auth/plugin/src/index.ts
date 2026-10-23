@@ -7,7 +7,7 @@ import {
   withUrlSchemes,
   withBridgingHeader,
 } from './ios';
-import { withAppAuthAppBuildGradle, withAppAuthMainActivity } from './android';
+import { withAppAuthAppBuildGradle } from './android';
 
 const packageJson = require('../../package.json');
 
@@ -39,7 +39,6 @@ const withAppAuth: AppAuthConfigPlugin = (config, props) => {
 
     // Android
     [withAppAuthAppBuildGradle, transformedProps],
-    withAppAuthMainActivity,
   ]);
 };
 
