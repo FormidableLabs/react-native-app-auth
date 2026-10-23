@@ -14,7 +14,7 @@ Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (
   - `src/`: the JS API in TypeScript. `index.ts` is the public entry point, `types.ts` the public types, `requests.ts` the request objects sent to the native module. `NativeRNAppAuth.ts` is the Codegen spec of the TurboModule; the `codegenConfig` block in `package.json` (`RNAppAuthSpec`) generates the native interfaces for both platforms from it.
   - `lib/`: build output of `react-native-builder-bob`: CommonJS in `lib/commonjs`, ES modules in `lib/module`, and declarations for each under `lib/typescript`. Git-ignored; `yarn build` builds it, and `prepare` rebuilds it before `npm pack` and `npm publish`. A root `yarn install` does not.
   - `test-fixtures/`: JSON fixtures shared by the JS and native tests.
-  - `android/`: Android native module. `RNAppAuthModule.kt` extends the generated `NativeRNAppAuthSpec`; each method reads its request with `requests/RequestParser.kt` and calls `LegacyRNAppAuthModule.java`, which holds the flow logic. The library applies the `com.facebook.react` Gradle plugin, which runs Codegen into `android/build/generated/source/codegen/`; apps compile that JNI through autolinking.
+  - `android/`: Android native module, in Kotlin under `src/main/java/com/rnappauth/`. `RNAppAuthModule.kt` extends the generated `NativeRNAppAuthSpec`; each method reads its request with `requests/RequestParser.kt` into plain Kotlin values and hands it to `core/AppAuthCore.kt`. The core and `flow/FlowCoordinator.kt` (the authorize and logout state machine) use no Android or React Native types, so they run as JVM tests; they reach AppAuth and Android through the `core/Platform.kt` interface, implemented by `AndroidPlatform.kt` with `protocol/` (AppAuth requests, HTTP connections, error mapping), `browser/` (launch, warm-up, activity results) and `results/` (result maps). `recovery/RecoveryStash.kt` holds results that arrive after process death until `resumePendingAuthorize` claims them. The library applies the `com.facebook.react` Gradle plugin, which runs Codegen into `android/build/generated/source/codegen/`; apps compile that JNI through autolinking.
   - `ios/`: iOS native module. `RNAppAuth.mm` implements the generated `NativeRNAppAuthSpec` protocol: each spec method unpacks the request dictionary and calls the Objective-C flow methods in the same file.
   - `plugin/src/`: Expo config plugin (TypeScript, compiled to the git-ignored `plugin/build/`).
   - `native-tests/`: scripts that run native tests on a simulator or emulator.
@@ -57,6 +57,8 @@ The Kotlin unit tests (JVM, no device) run through the demo's Gradle project:
 ```sh
 cd examples/demo/android && ./gradlew :react-native-app-auth:test
 ```
+
+The library is compiled through the `node_modules/react-native-app-auth` symlink, and Kotlin's incremental compilation can then report bogus `internal` or unresolved-reference errors. Delete `packages/react-native-app-auth/android/build/kotlin` and run again. To repeat a failing random flow sequence, pass the seed it prints: `./gradlew :react-native-app-auth:testDebugUnitTest -Prnappauth.flowSeed=<seed>`.
 
 Codegen runs on `pod install` (iOS) and on every Gradle build (Android). The demo's Android build caches its autolinking configuration in `examples/demo/android/build/generated/autolinking/` and refreshes it only when the app's `package.json` or lockfile changes. After changing `codegenConfig`, delete that folder, or the app builds without the library's JNI and the module is missing at runtime.
 
@@ -118,6 +120,8 @@ Read the tests before changing behaviour. Paths are relative to `packages/react-
 - Result keys, absent values and error codes per platform: `test-fixtures/result-shapes.json`. Event sequences for the authorize and logout flows: `test-fixtures/flow-sequences.json`. Both are for the native tests.
 - Public types as an app sees them, including the `authorize` overloads: `type-tests/consumer.ts`.
 - How Android reads each request (defaults, timeouts, null versus absent), checked against every request in `request-matrix.json`: `android/src/test/java/com/rnappauth/requests/`
+- Flow states, events and invariants: every sequence in `flow-sequences.json` and a seeded random run, against the coordinator and through the module core: `android/src/test/java/com/rnappauth/flow/`. Per-call isolation, discovery cache, prefetch, `cancel()` and `iss`: `android/src/test/java/com/rnappauth/core/AppAuthCoreTest.kt`. Process-death recovery: `android/src/test/java/com/rnappauth/recovery/RecoveryTest.kt`.
+- Android result maps against the 10.0 column of `result-shapes.json`: `android/src/test/java/com/rnappauth/results/`. Connections, insecure mode and parameters: `android/src/test/java/com/rnappauth/protocol/`. Packages that must stay free of Android and React Native imports: `android/src/test/java/com/rnappauth/ArchitectureTest.kt`.
 - Expo plugin transforms: `plugin/src/__tests__/` and `plugin.fixture-coverage.spec.ts`
 - iOS presenter selection: `native-tests/ios-presentation.m`
-- Android recovery: `examples/demo/android/app/src/androidTest/java/com/example/RNAppAuthRecoveryInstrumentation.java`
+- Android recovery on a device (real result Intents, the activity-result listener, the `stashAuthorizationResult` shim and token requests): `examples/demo/android/app/src/androidTest/java/com/example/RNAppAuthRecoveryInstrumentation.java`
