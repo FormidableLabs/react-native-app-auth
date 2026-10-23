@@ -20,7 +20,6 @@ import com.facebook.react.bridge.ActivityEventListener;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
-import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReadableArray;
 import com.facebook.react.bridge.ReadableMap;
@@ -69,7 +68,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import java.lang.ref.WeakReference;
 
-public class RNAppAuthModule extends ReactContextBaseJavaModule implements ActivityEventListener {
+/**
+ * The 9.x implementation, unchanged apart from its name and the dropped @ReactMethod annotations.
+ * RNAppAuthModule, the TurboModule, parses each request and calls these methods; this class is no
+ * longer registered as a module itself. It stays the activity event listener and holds the
+ * process-wide authorization result stash.
+ */
+public class LegacyRNAppAuthModule extends ReactContextBaseJavaModule implements ActivityEventListener {
 
     public static final String CUSTOM_TAB_PACKAGE_NAME = "com.android.chrome";
 
@@ -108,13 +113,12 @@ public class RNAppAuthModule extends ReactContextBaseJavaModule implements Activ
     private final ConcurrentHashMap<String, AuthorizationServiceConfiguration> mServiceConfigurations = new ConcurrentHashMap<>();
     private boolean isPrefetched = false;
 
-    public RNAppAuthModule(ReactApplicationContext reactContext) {
+    public LegacyRNAppAuthModule(ReactApplicationContext reactContext) {
         super(reactContext);
         this.reactContext = reactContext;
         reactContext.addActivityEventListener(this);
     }
 
-    @ReactMethod
     public void prefetchConfiguration(
             final Boolean warmAndPrefetchChrome,
             final String issuer,
@@ -176,7 +180,6 @@ public class RNAppAuthModule extends ReactContextBaseJavaModule implements Activ
         }
     }
 
-    @ReactMethod
     public void register(
             String issuer,
             final ReadableArray redirectUris,
@@ -248,7 +251,6 @@ public class RNAppAuthModule extends ReactContextBaseJavaModule implements Activ
         }
     }
 
-    @ReactMethod
     public void authorize(
             String issuer,
             final String redirectUrl,
@@ -357,7 +359,6 @@ public class RNAppAuthModule extends ReactContextBaseJavaModule implements Activ
 
     }
 
-    @ReactMethod
     public void refresh(
             String issuer,
             final String redirectUrl,
@@ -450,7 +451,6 @@ public class RNAppAuthModule extends ReactContextBaseJavaModule implements Activ
 
     }
 
-    @ReactMethod
     public void logout(
             String issuer,
             final String idTokenHint,
@@ -516,7 +516,6 @@ public class RNAppAuthModule extends ReactContextBaseJavaModule implements Activ
         }
     }
 
-    @ReactMethod
     public void resumePendingAuthorize(
             final ReadableMap additionalParameters,
             final Double connectionTimeoutMillis,

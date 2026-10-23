@@ -44,6 +44,7 @@
     "plugin/src",
     "app.plugin.js",
     "react-native-app-auth.podspec",
+    "!android/src/test",
     "!**/__tests__",
     "!**/__fixtures__",
     "!**/__mocks__"

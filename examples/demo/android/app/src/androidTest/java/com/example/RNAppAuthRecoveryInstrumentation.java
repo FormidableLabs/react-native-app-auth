@@ -11,6 +11,7 @@ import com.facebook.react.bridge.JavaOnlyArray;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.BridgeReactContext;
 import com.facebook.react.bridge.ReadableMap;
+import com.rnappauth.LegacyRNAppAuthModule;
 import com.rnappauth.RNAppAuthModule;
 
 import net.openid.appauth.AuthorizationException;
@@ -58,8 +59,8 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         }
     }
 
-    private RNAppAuthModule module() {
-        return new RNAppAuthModule(new BridgeReactContext(getTargetContext()));
+    private LegacyRNAppAuthModule module() {
+        return new LegacyRNAppAuthModule(new BridgeReactContext(getTargetContext()));
     }
 
     private Intent response(int port, boolean pkce) {
@@ -72,7 +73,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         return new AuthorizationResponse.Builder(request).setAuthorizationCode("fixture-code").build().toIntent();
     }
 
-    private Result resume(RNAppAuthModule module, boolean skip, String secret, String method, ReadableMap parameters, ReadableMap headers) {
+    private Result resume(LegacyRNAppAuthModule module, boolean skip, String secret, String method, ReadableMap parameters, ReadableMap headers) {
         Result result = new Result();
         module.resumePendingAuthorize(parameters, 5000.0, headers, true, secret, method, skip, result.promise);
         return result;
@@ -96,16 +97,16 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         cancelled.waitForSettlement();
         check(cancelled.error != null && cancelled.settlements.get() == 1, "cancellation rejects once");
 
-        RNAppAuthModule orphaned = module();
+        LegacyRNAppAuthModule orphaned = module();
         orphaned.onActivityResult(null, RNAppAuthModule.AUTHORIZATION_REQUEST_CODE, Activity.RESULT_OK, response(1, true));
         check(resume(orphaned, true, null, "basic", null, null).await() != null, "listener stashes orphaned response");
 
-        RNAppAuthModule live = module();
+        LegacyRNAppAuthModule live = module();
         Result liveResult = new Result();
-        Field pending = RNAppAuthModule.class.getDeclaredField("pendingAuthorizePromise");
+        Field pending = LegacyRNAppAuthModule.class.getDeclaredField("pendingAuthorizePromise");
         pending.setAccessible(true);
         ((AtomicReference<Promise>)pending.get(live)).set(liveResult.promise);
-        Field skip = RNAppAuthModule.class.getDeclaredField("skipCodeExchange");
+        Field skip = LegacyRNAppAuthModule.class.getDeclaredField("skipCodeExchange");
         skip.setAccessible(true);
         skip.set(live, true);
         Intent liveResponse = response(1, true);
@@ -115,7 +116,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         check(liveResult.await() != null && liveResult.settlements.get() == 1 &&
                 resume(live, true, null, "basic", null, null).await() == null, "live result settles once and clears the stash");
 
-        RNAppAuthModule earlyRecovery = module();
+        LegacyRNAppAuthModule earlyRecovery = module();
         Intent earlyResponse = response(1, true);
         RNAppAuthModule.stashAuthorizationResult(earlyResponse);
         Result recoveredBeforeCallback = resume(earlyRecovery, true, null, "basic", null, null);
@@ -124,7 +125,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         check(resume(earlyRecovery, true, null, "basic", null, null).await() == null,
                 "delayed activity callback cannot restash a recovered result");
 
-        RNAppAuthModule repeatedCallback = module();
+        LegacyRNAppAuthModule repeatedCallback = module();
         Result repeatedOwner = new Result();
         ((AtomicReference<Promise>)pending.get(repeatedCallback)).set(repeatedOwner.promise);
         skip.set(repeatedCallback, true);
@@ -155,7 +156,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         // Race the UI result callback against the native-module startup recovery call.
         // Repeated simultaneous starts exercise both orders without network or browser timing.
         for (int iteration = 0; iteration < 500; iteration++) {
-            RNAppAuthModule racing = module();
+            LegacyRNAppAuthModule racing = module();
             Result owner = new Result();
             ((AtomicReference<Promise>)pending.get(racing)).set(owner.promise);
             skip.set(racing, true);
@@ -196,12 +197,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         check(true, "live result and concurrent startup recovery have one owner (500 races)");
 
         for (int iteration = 0; iteration < 500; iteration++) {
-            RNAppAuthModule racing = module();
+            LegacyRNAppAuthModule racing = module();
             Result owner = new Result();
             ((AtomicReference<Promise>)pending.get(racing)).set(owner.promise);
             skip.set(racing, true);
             Intent firstResponse = response(1, true);
-            Field insecure = RNAppAuthModule.class.getDeclaredField("dangerouslyAllowInsecureHttpRequests");
+            Field insecure = LegacyRNAppAuthModule.class.getDeclaredField("dangerouslyAllowInsecureHttpRequests");
             insecure.setAccessible(true);
             insecure.set(racing, true);
             RNAppAuthModule.stashAuthorizationResult(firstResponse);
@@ -256,7 +257,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
 
         try (TokenEndpoint endpoint = new TokenEndpoint(false)) {
             RNAppAuthModule.stashAuthorizationResult(response(endpoint.port(), true));
-            RNAppAuthModule recovered = module();
+            LegacyRNAppAuthModule recovered = module();
             Result first = resume(recovered, false, null, "basic",
                     JavaOnlyMap.of("audience", "fixture-api", "prompt", "login", "nonce", "original-nonce", "state", "original-state"), null);
             Result second = resume(recovered, false, null, "basic", null, null);
@@ -269,7 +270,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
 
         try (TokenEndpoint endpoint = new TokenEndpoint(true)) {
             RNAppAuthModule.stashAuthorizationResult(response(endpoint.port(), true));
-            RNAppAuthModule recovered = module();
+            LegacyRNAppAuthModule recovered = module();
             Result failed = resume(recovered, false, null, "basic", null, null);
             failed.waitForSettlement();
             check("invalid_grant".equals(failed.error) &&

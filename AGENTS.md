@@ -14,7 +14,7 @@ Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (
   - `src/`: the JS API in TypeScript. `index.ts` is the public entry point, `types.ts` the public types, `requests.ts` the request objects sent to the native module. `NativeRNAppAuth.ts` is the Codegen spec of the TurboModule; the `codegenConfig` block in `package.json` (`RNAppAuthSpec`) generates the native interfaces for both platforms from it.
   - `lib/`: build output of `react-native-builder-bob`: CommonJS in `lib/commonjs`, ES modules in `lib/module`, and declarations for each under `lib/typescript`. Git-ignored; `yarn build` builds it, and `prepare` rebuilds it before `npm pack` and `npm publish`. A root `yarn install` does not.
   - `test-fixtures/`: JSON fixtures shared by the JS and native tests.
-  - `android/`: Android native module.
+  - `android/`: Android native module. `RNAppAuthModule.kt` extends the generated `NativeRNAppAuthSpec`; each method reads its request with `requests/RequestParser.kt` and calls `LegacyRNAppAuthModule.java`, which holds the flow logic. The library applies the `com.facebook.react` Gradle plugin, which runs Codegen into `android/build/generated/source/codegen/`; apps compile that JNI through autolinking.
   - `ios/`: iOS native module. `RNAppAuth.mm` implements the generated `NativeRNAppAuthSpec` protocol: each spec method unpacks the request dictionary and calls the Objective-C flow methods in the same file.
   - `plugin/src/`: Expo config plugin (TypeScript, compiled to the git-ignored `plugin/build/`).
   - `native-tests/`: scripts that run native tests on a simulator or emulator.
@@ -52,6 +52,14 @@ yarn test:android-recovery <emulator-serial>     # builds the demo, runs the And
 
 Neither native script needs Metro or provider credentials. `test:android-recovery` builds the demo for the emulator's ABI and bakes the dev server port from `RCT_METRO_PORT` into the debug build.
 
+The Kotlin unit tests (JVM, no device) run through the demo's Gradle project:
+
+```sh
+cd examples/demo/android && ./gradlew :react-native-app-auth:test
+```
+
+Codegen runs on `pod install` (iOS) and on every Gradle build (Android). The demo's Android build caches its autolinking configuration in `examples/demo/android/build/generated/autolinking/` and refreshes it only when the app's `package.json` or lockfile changes. After changing `codegenConfig`, delete that folder, or the app builds without the library's JNI and the module is missing at runtime.
+
 Typecheck the examples with `./node_modules/.bin/tsc --noEmit` inside `examples/demo` or `examples/expo-cng`, after `yarn build`: they compile against the declarations in `lib/`.
 
 Bare demo (`examples/demo`):
@@ -79,13 +87,15 @@ The `portal:` link points at `packages/react-native-app-auth`, so the Expo app s
 
 The package's `exports` map sends installed apps to the built code: Metro resolves `import` (`lib/module`), Jest resolves `require` (`lib/commonjs`), and a resolver with neither falls back to `default` (`lib/commonjs`). Its first key, `source`, points at `src/index.ts`; both example apps add `source` to Metro's `unstable_conditionNames` in their `metro.config.js`, so they bundle the TypeScript source and pick up library edits without `yarn build`. Apps that install the package never set it.
 
+To check that the module works without React Native's legacy module interop: on iOS (React Native 0.87+), run `RCT_USE_PREBUILT_RNCORE=0 pod install` with a Podfile `post_install` that adds `RCT_REMOVE_LEGACY_MODULE_INTEROP=1` to every pod target's `GCC_PREPROCESSOR_DEFINITIONS`, then build; the prebuilt React Native core ignores the define. On Android, which has no compile-time switch in the prebuilt React Native, override `useTurboModuleInterop()` to return `false` with `ReactNativeFeatureFlags.dangerouslyForceOverride` after `loadReactNative(this)` in `MainApplication`.
+
 Metro's default port may already be in use on your machine. Pass `--port <port>` to `react-native start` / `expo start` and the same port to `run-ios`, `run-android`, `expo run:ios` or `expo run:android`.
 
 ## Verifying a change
 
 1. Static: `yarn lint`, `yarn typecheck`, `yarn test:types`, `yarn build` and `yarn check:pack` in the package, `git diff --check`. If the published files change on purpose, run `yarn check:pack --update` and review the snapshot diff.
 2. Unit: `yarn test`.
-3. Native: any change under `android/`, `ios/` or `plugin/` needs a native build. Build the bare demo for both platforms. For plugin changes, also run the Expo prebuild twice (the output must be identical) and build both platforms. Run `test:ios-presenter` and `test:android-recovery` when you touch presentation or recovery code.
+3. Native: any change under `android/`, `ios/` or `plugin/` needs a native build. Build the bare demo for both platforms, and run `./gradlew :react-native-app-auth:test` for changes under `android/`. For plugin changes, also run the Expo prebuild twice (the output must be identical) and build both platforms. Run `test:ios-presenter` and `test:android-recovery` when you touch presentation or recovery code.
 
 CI runs install, build, lint, typecheck, the type tests, the pack check and Jest; nothing native. Green JS tests are not evidence that native code compiles or that an auth flow works, so say exactly which native checks you ran.
 
@@ -107,6 +117,7 @@ Read the tests before changing behaviour. Paths are relative to `packages/react-
 - Revoke: `src/__tests__/revoke.spec.ts`; its Basic auth encoding: `src/__tests__/base64.spec.ts`. Native error mapping: `src/__tests__/native-auth-errors.spec.ts`. Android process-death recovery API: `src/__tests__/resume-pending-authorize.spec.ts`. Prefetch result: `src/__tests__/prefetch-configuration.spec.ts`.
 - Result keys, absent values and error codes per platform: `test-fixtures/result-shapes.json`. Event sequences for the authorize and logout flows: `test-fixtures/flow-sequences.json`. Both are for the native tests.
 - Public types as an app sees them, including the `authorize` overloads: `type-tests/consumer.ts`.
+- How Android reads each request (defaults, timeouts, null versus absent), checked against every request in `request-matrix.json`: `android/src/test/java/com/rnappauth/requests/`
 - Expo plugin transforms: `plugin/src/__tests__/` and `plugin.fixture-coverage.spec.ts`
 - iOS presenter selection: `native-tests/ios-presentation.m`
 - Android recovery: `examples/demo/android/app/src/androidTest/java/com/example/RNAppAuthRecoveryInstrumentation.java`
