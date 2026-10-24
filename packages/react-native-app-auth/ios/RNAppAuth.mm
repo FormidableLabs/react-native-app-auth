@@ -9,6 +9,11 @@
 #import "RNAppAuthAuthorizationFlowManager.h"
 #import "RNAppAuthPresentation.h"
 #import <RNAppAuthSpec/RNAppAuthSpec.h>
+#if __has_include(<react_native_app_auth/react_native_app_auth-Swift.h>)
+#import <react_native_app_auth/react_native_app_auth-Swift.h>
+#else
+#import "react_native_app_auth-Swift.h"
+#endif
 
 // The TurboModule spec is adopted here rather than in RNAppAuth.h, so the header imports without C++.
 @interface RNAppAuth()<RNAppAuthAuthorizationFlowManagerDelegate, NativeRNAppAuthSpec> {
@@ -99,8 +104,7 @@ RCT_EXPORT_MODULE(RNAppAuth)
                       resolve:(RCTPromiseResolveBlock)resolve
                        reject:(RCTPromiseRejectBlock)reject
 {
-    // Nothing to prefetch on iOS. The JS API resolves false without calling this.
-    resolve(@NO);
+    [[RNAppAuthCoreBridge new] prefetchConfiguration:request resolve:resolve];
 }
 
 - (void)registerClient:(NSDictionary *)request
