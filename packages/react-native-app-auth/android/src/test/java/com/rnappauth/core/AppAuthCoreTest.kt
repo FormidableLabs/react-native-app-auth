@@ -411,6 +411,39 @@ class AppAuthCoreTest {
   // ---- Logout (I1, I3) ----
 
   @Test
+  fun aLateLogoutResultAfterCancelIsIgnoredWithoutAWarning() {
+    // The dropped-logout warning blamed a reload for this module's own late result.
+    val logout = Probe("logout")
+    core.logout(logout(), logout::settle)
+    platform.present()
+    assertTrue(cancel())
+    core.onBrowserResult(endSession())
+    assertEquals("error:flow_cancelled", logout.outcome)
+    assertEquals(emptyList<String>(), platform.warnings)
+  }
+
+  @Test
+  fun aDuplicateLogoutResultIsIgnoredWithoutAWarning() {
+    val logout = Probe("logout")
+    core.logout(logout(), logout::settle)
+    platform.present()
+    val result = endSession()
+    core.onBrowserResult(result)
+    core.onBrowserResult(result)
+    core.onBrowserResult(endSession())
+    assertEquals("result", logout.outcome)
+    assertEquals(1, logout.settlements)
+    assertEquals(emptyList<String>(), platform.warnings)
+  }
+
+  @Test
+  fun aLogoutResultForAModuleThatNeverLoggedOutIsDroppedWithAWarning() {
+    core.onBrowserResult(endSession(state = "state-earlier-module"))
+    assertEquals(listOf(AppAuthCore.DROPPED_LOGOUT_WARNING), platform.warnings)
+    assertFalse(stash.hasPending)
+  }
+
+  @Test
   fun aSecondLogoutDoesNotTakeTheFirstOnesPromise() {
     // 9.x kept one logout promise field, which a second logout overwrote.
     val first = Probe("first")

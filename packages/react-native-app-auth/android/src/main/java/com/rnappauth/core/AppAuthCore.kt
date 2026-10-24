@@ -51,6 +51,9 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
   private val coordinator = FlowCoordinator<Call>(stash)
   private val configurations = ConcurrentHashMap<CacheKey, ServiceConfig>()
 
+  // Whether this module ever started a logout, which a logout result could then belong to.
+  @Volatile private var logoutStarted = false
+
   private data class CacheKey(val issuer: String, val insecure: Boolean)
 
   val flowState: FlowState get() = coordinator.state
@@ -209,13 +212,14 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
   }
 
   /**
-   * A browser result. A logout result that no live logout takes was for a flow this module never
-   * started (the app was reloaded or restarted while the browser was open): it is dropped, and
-   * nothing can claim it, so say so.
+   * A browser result. A logout result that reaches a module that never started a logout was for a
+   * flow of an earlier module (the app was reloaded or restarted while the browser was open): it is
+   * dropped, and nothing can claim it, so say so. A late or duplicate result of this module's own
+   * logout is ignored quietly.
    */
   fun onBrowserResult(delivery: Delivery) {
     val commands = coordinator.deliver(delivery)
-    if (delivery.kind == FlowKind.Logout && commands.isEmpty()) platform.warn(DROPPED_LOGOUT_WARNING)
+    if (delivery.kind == FlowKind.Logout && commands.isEmpty() && !logoutStarted) platform.warn(DROPPED_LOGOUT_WARNING)
     run(commands)
   }
 
@@ -240,6 +244,7 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
     when (val result = coordinator.start(kind, skipCodeExchange, Call(reply, exchange, launch))) {
       is StartResult.Rejected -> reply.settle(Settlement.Rejected(result.failure))
       is StartResult.Started -> {
+        if (kind == FlowKind.Logout) logoutStarted = true
         if (result.discardedOrphan) platform.warn(DISCARDED_ORPHAN_WARNING)
         run(result.commands)
       }
