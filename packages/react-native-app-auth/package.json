@@ -24,6 +24,7 @@
   "scripts": {
     "test": "jest",
     "test:ios-presenter": "bash native-tests/ios-presentation.sh",
+    "test:swift": "swift test --package-path native-tests/swift",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check:pack": "node scripts/check-pack.mjs",

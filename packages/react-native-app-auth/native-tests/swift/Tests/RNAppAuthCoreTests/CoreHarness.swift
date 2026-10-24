@@ -1,0 +1,120 @@
+import Foundation
+@testable import RNAppAuthCore
+
+/// The fixture's second binding: the module core, driven with parsed requests the way the facade
+/// drives it, over a `FakePlatform`. Each call's options go in as its request's token headers and
+/// timeout, and each exchange is checked against the call that started its flow, so a call that
+/// changed another call's options would show (I6).
+@MainActor
+final class CoreHarness: FlowHarness {
+  private var platform = FakePlatform()
+  private var core: AppAuthCore
+  private var ignoredBefore = 0
+  private var finished = 0
+  private var calls: [String: CallOptions] = [:]
+  private(set) var exchanges: [ExchangeRecord] = []
+
+  init() {
+    core = AppAuthCore(platform: platform)
+    watch(platform)
+  }
+
+  var state: FlowState { core.flowState }
+  var ignored: Int { ignoredBefore + core.ignoredEvents }
+  var hasPendingExchange: Bool { platform.exchanges.count > finished }
+
+  func start(kind: FlowKind, skipCodeExchange: Bool, policy: IssuerPolicy, options: CallOptions, probe: Probe) {
+    let id = options.headers["X-Call"]!
+    calls[id] = options
+    platform.discoveredPolicy = policy
+    // A distinct issuer per call, as each call discovers its own configuration.
+    let issuer = "https://issuer.example/\(id)"
+    switch kind {
+    case .authorize: core.authorize(authorizeRequest(issuer, skipCodeExchange, options), reply: probe.settle)
+    case .logout: core.logout(logoutRequest(issuer), reply: probe.settle)
+    }
+  }
+
+  // As the adapter does: the session asks whether to open with its request's state, then reports
+  // that it is showing. `presented` after a cancel models the race where the cancel landed first.
+  func presented(state: String) -> Bool {
+    guard let launch = platform.launches.last else { return false }
+    guard launch.shouldLaunch(state) else {
+      launch.done(.skipped)
+      return false
+    }
+    launch.done(.presented)
+    return true
+  }
+
+  func presentFailed(_ failure: LaunchFailure) -> Bool {
+    guard let launch = platform.launches.last else { return false }
+    launch.done(.failed(failure))
+    return true
+  }
+
+  // A session result goes to the core that launched it, through the launch's own closure.
+  func deliver(_ delivery: Delivery) -> Bool {
+    guard let launch = platform.launches.last else { return false }
+    launch.deliver(delivery)
+    return true
+  }
+
+  func cancel() -> Bool {
+    var cancelled: Bool?
+    core.cancel { settlement in
+      if case .success(let value) = settlement { cancelled = value as? Bool }
+    }
+    return cancelled!
+  }
+
+  func finishExchange(_ settlement: Settlement) {
+    let exchange = platform.exchanges[finished]
+    finished += 1
+    exchange.done(settlement)
+  }
+
+  func resume(probe: Probe) {
+    core.resumePendingAuthorize(reply: probe.settle)
+  }
+
+  func concurrentRefresh(options: CallOptions, probe: Probe) {
+    let request = RefreshRequest(
+      issuer: "https://issuer.example/refresh",
+      connection: Connection(customHeaders: CustomHeaders(token: options.headers), timeout: options.timeoutSeconds),
+      clientId: "client", redirectUrl: "com.example:/callback", refreshToken: "refresh-token")
+    core.refresh(request, reply: probe.settle)
+    platform.refreshes.last!.done(.success("refreshed"))
+  }
+
+  // The process is gone with its sessions: nothing from the old platform reaches the new core.
+  func processDeath() {
+    ignoredBefore += core.ignoredEvents
+    platform = FakePlatform()
+    watch(platform)
+    core = AppAuthCore(platform: platform)
+    finished = 0
+  }
+
+  private func watch(_ platform: FakePlatform) {
+    platform.onExchange = { [unowned self] exchange in
+      let used = CallOptions(headers: exchange.connection.headers, timeoutSeconds: exchange.connection.timeout)
+      // An exchange with options no call sent can never match.
+      let expected = exchange.connection.headers["X-Call"].flatMap { calls[$0] } ?? CallOptions(headers: [:], timeoutSeconds: -1)
+      exchanges.append(ExchangeRecord(code: exchangedCode(exchange.delivery), used: used, expected: expected))
+    }
+  }
+
+  private func authorizeRequest(_ issuer: String, _ skipCodeExchange: Bool, _ options: CallOptions) -> AuthorizeRequest {
+    AuthorizeRequest(
+      issuer: issuer,
+      connection: Connection(
+        customHeaders: CustomHeaders(authorize: ["X-Discovery": "yes"], token: options.headers), timeout: options.timeoutSeconds),
+      clientId: "client", redirectUrl: "com.example:/callback", scopes: ["openid"],
+      additionalParameters: ["audience": "api", "prompt": "login"], skipCodeExchange: skipCodeExchange)
+  }
+
+  private func logoutRequest(_ issuer: String) -> LogoutRequest {
+    LogoutRequest(issuer: issuer, idToken: "id-token", postLogoutRedirectUrl: "com.example:/logout")
+  }
+}

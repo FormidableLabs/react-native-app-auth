@@ -1,0 +1,243 @@
+import Foundation
+
+/// What the TurboModule does, without UIKit, AppAuth or React Native types: each spec method takes
+/// its parsed request and a reply. Interactive flows go through the `FlowCoordinator`; everything a
+/// call needs (its configuration, its headers and timeout, its issuer policy) comes from its own
+/// request and travels with it, so no call can change another (I6). There is no shared state
+/// besides the coordinator: no discovery cache (prefetch is Android-only) and no session or
+/// background task held by the module.
+///
+/// Each launch's session reports to the core that launched it. After `invalidate` (a JS reload) the
+/// core ignores every callback, so a late result of an old session never reaches the next module.
+///
+/// Thread confinement: main actor only.
+@MainActor
+public final class AppAuthCore {
+  public typealias Reply = (Settlement) -> Void
+
+  /// A flow's per-call data: where it settles, its exchange options, and how it opens its session.
+  public final class Call {
+    let reply: Reply
+    let exchange: ConnectionOptions?
+    let launch: (Flow<Call>) -> Void
+
+    init(reply: @escaping Reply, exchange: ConnectionOptions?, launch: @escaping (Flow<Call>) -> Void) {
+      self.reply = reply
+      self.exchange = exchange
+      self.launch = launch
+    }
+  }
+
+  private let platform: Platform
+  private let coordinator = FlowCoordinator<Call>()
+  private var backgroundWork: Set<Int> = []
+  private var invalidated = false
+
+  public init(platform: Platform) {
+    self.platform = platform
+  }
+
+  public var flowState: FlowState { coordinator.state }
+  public var ignoredEvents: Int { coordinator.ignoredEvents }
+
+  /// Whether background work is open, for tests.
+  public var openBackgroundWork: Int { backgroundWork.count }
+
+  public func register(_ request: RegisterRequest, reply: @escaping Reply) {
+    let connection = ConnectionOptions.of(.register, request.connection)
+    configuration(request.issuer, request.serviceConfiguration, connection) { [weak self] result in
+      switch result {
+      case .failed(let failure):
+        reply(.rejected(failure))
+      case .found(let configuration):
+        self?.network("register", reply) { platform, done in
+          platform.register(configuration, request: request, connection: connection, done: done)
+        }
+      }
+    }
+  }
+
+  public func refresh(_ request: RefreshRequest, reply: @escaping Reply) {
+    let connection = ConnectionOptions.of(.token, request.connection)
+    configuration(request.issuer, request.serviceConfiguration, connection) { [weak self] result in
+      switch result {
+      case .failed(let failure):
+        reply(.rejected(failure))
+      case .found(let configuration):
+        self?.network("refresh", reply) { platform, done in
+          platform.refresh(configuration, request: request, connection: connection, done: done)
+        }
+      }
+    }
+  }
+
+  public func authorize(_ request: AuthorizeRequest, reply: @escaping Reply) {
+    let exchange = ConnectionOptions.of(.token, request.connection)
+    let discovery = ConnectionOptions.of(.authorize, request.connection)
+    start(.authorize, request.skipCodeExchange, reply, exchange) { [weak self] flow in
+      self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
+        self?.launch(flow, result) { platform, configuration, shouldLaunch, done, deliver in
+          platform.launchAuthorization(
+            configuration, request: request, shouldLaunch: shouldLaunch, done: done, deliver: deliver)
+        }
+      }
+    }
+  }
+
+  public func logout(_ request: LogoutRequest, reply: @escaping Reply) {
+    // 9.x sent no headers for logout and used the default timeout; the request carries neither.
+    start(.logout, false, reply, nil) { [weak self] flow in
+      self?.configuration(request.issuer, request.serviceConfiguration, .none) { result in
+        self?.launch(flow, result) { platform, configuration, shouldLaunch, done, deliver in
+          platform.launchEndSession(configuration, request: request, shouldLaunch: shouldLaunch, done: done, deliver: deliver)
+        }
+      }
+    }
+  }
+
+  /// `resumePendingAuthorize()`: nothing survives a process death on iOS, so it resolves null.
+  public func resumePendingAuthorize(reply: Reply) {
+    reply(coordinator.resume())
+  }
+
+  /// Resolves true when a launching or waiting flow was cancelled: its promise is settled
+  /// first, then its session is closed, whose own result then arrives for a settled flow.
+  public func cancel(reply: Reply) {
+    let result = coordinator.cancel()
+    run(result.commands)
+    // Only the cancelled flow's own session: a newer flow's launch may already be on its way.
+    if result.cancelled, let state = result.state { platform.closeSession(state: state) }
+    reply(.success(result.cancelled))
+  }
+
+  /// The `state` of the launch a redirect URL can belong to: that of the live flow while it waits
+  /// for its redirect, else nil, and the URL is not ours to handle (#1152).
+  public var redirectTarget: String? {
+    guard !invalidated, let flow = coordinator.liveFlow, flow.state == .awaitingRedirect else { return nil }
+    return flow.expectedState
+  }
+
+  /// The module is going away (a JS reload): closes the live session, ends the background work
+  /// of calls in flight, and settles nothing, because the promises went with the old JS. Every later
+  /// callback is ignored.
+  public func invalidate() {
+    guard !invalidated else { return }
+    invalidated = true
+    if let state = coordinator.liveFlow?.expectedState { platform.closeSession(state: state) }
+    for id in backgroundWork { platform.endBackgroundWork(id) }
+    backgroundWork.removeAll()
+  }
+
+  private func start(
+    _ kind: FlowKind, _ skipCodeExchange: Bool, _ reply: @escaping Reply, _ exchange: ConnectionOptions?,
+    launch: @escaping (Flow<Call>) -> Void
+  ) {
+    guard !invalidated else { return }
+    switch coordinator.start(kind: kind, skipCodeExchange: skipCodeExchange, context: Call(reply: reply, exchange: exchange, launch: launch)) {
+    case .rejected(let failure):
+      reply(.rejected(failure))
+    case .started(_, let commands):
+      run(commands)
+    }
+  }
+
+  private typealias Open = (
+    Platform, ServiceConfig, @escaping (String?) -> Bool, @escaping (LaunchOutcome) -> Void, @escaping (Delivery) -> Void
+  ) -> Void
+
+  private func launch(_ flow: Flow<Call>, _ result: ConfigurationResult, open: Open) {
+    guard !invalidated else { return }
+    switch result {
+    case .failed(let failure):
+      run(coordinator.launchFailed(flow, failure: .rejected(failure)))
+    case .found(let configuration):
+      flow.issuerPolicy = configuration.issuerPolicy
+      guard coordinator.isLaunching(flow) else { return }
+      open(
+        platform, configuration,
+        { [weak self] state in
+          guard let self, !self.invalidated else { return false }
+          return self.coordinator.prepareLaunch(flow, expectedState: state)
+        },
+        { [weak self] outcome in
+          guard let self, !self.invalidated else { return }
+          switch outcome {
+          case .presented: self.run(self.coordinator.presented(flow))
+          case .failed(let failure): self.run(self.coordinator.launchFailed(flow, failure: failure))
+          case .skipped: break
+          }
+        },
+        { [weak self] delivery in
+          guard let self, !self.invalidated else { return }
+          self.run(self.coordinator.deliver(delivery))
+        })
+    }
+  }
+
+  /// Explicit endpoints win; otherwise discovery, fetched for this call with its own options.
+  private func configuration(
+    _ issuer: String?, _ explicit: ServiceConfigurationRequest?, _ connection: ConnectionOptions,
+    _ done: @escaping (ConfigurationResult) -> Void
+  ) {
+    if let explicit {
+      do {
+        done(.found(try platform.configuration(from: explicit, issuer: issuer)))
+      } catch let error as ConfigurationError {
+        done(.failed(Failure(code: ErrorCode.configurationError, message: error.message)))
+      } catch {
+        done(.failed(Failure(code: ErrorCode.configurationError, message: "\(error)")))
+      }
+      return
+    }
+    guard let issuer else {
+      done(.failed(Failure(code: ErrorCode.configurationError, message: "Pass an issuer or a serviceConfiguration")))
+      return
+    }
+    platform.fetchConfiguration(issuer: issuer, connection: connection) { [weak self] result in
+      guard let self, !self.invalidated else { return }
+      done(result)
+    }
+  }
+
+  /// One network call with its own background work, which ends when the call does.
+  private func network(
+    _ name: String, _ reply: @escaping Reply, _ call: (Platform, @escaping (Settlement) -> Void) -> Void
+  ) {
+    guard !invalidated else { return }
+    let work = platform.beginBackgroundWork(name)
+    backgroundWork.insert(work)
+    call(platform) { [weak self] settlement in
+      guard let self, !self.invalidated else { return }
+      self.endWork(work)
+      reply(settlement)
+    }
+  }
+
+  private func endWork(_ id: Int) {
+    if backgroundWork.remove(id) != nil { platform.endBackgroundWork(id) }
+  }
+
+  private func run(_ commands: [FlowCommand<Call>]) {
+    for command in commands {
+      switch command {
+      case .launch(let flow):
+        flow.context.launch(flow)
+      case .exchange(let flow, let delivery):
+        exchange(flow, delivery)
+      case .settle(let flow, let settlement):
+        flow.context.reply(settlement)
+      }
+    }
+  }
+
+  private func exchange(_ flow: Flow<Call>, _ delivery: Delivery) {
+    guard let connection = flow.context.exchange else { preconditionFailure("An authorize flow always has exchange options") }
+    let work = platform.beginBackgroundWork("exchange")
+    backgroundWork.insert(work)
+    platform.exchangeCode(delivery, connection: connection) { [weak self] settlement in
+      guard let self, !self.invalidated else { return }
+      self.endWork(work)
+      self.run(self.coordinator.exchangeFinished(flow, settlement: settlement))
+    }
+  }
+}

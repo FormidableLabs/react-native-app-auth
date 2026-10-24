@@ -1,0 +1,389 @@
+import XCTest
+@testable import RNAppAuthCore
+
+/// The module core over the fake platform: per-call options (I6), launch identity, the
+/// presentation outcomes, `invalidate` and the configuration errors.
+@MainActor
+final class AppAuthCoreTests: XCTestCase {
+  private var platform: FakePlatform!
+  private var core: AppAuthCore!
+
+  override func setUp() async throws {
+    try await super.setUp()
+    platform = FakePlatform()
+    core = AppAuthCore(platform: platform)
+  }
+
+  // MARK: - Per-call options (I6, #1141)
+
+  func testDeferredExchangeKeepsItsOwnOptions() {
+    let a = authorize(connection: Connection(customHeaders: CustomHeaders(token: ["x-qa-call": "A"]), timeout: 30))
+    present(0, state: "state-A")
+    let b = Probe("refresh B")
+    core.refresh(refreshRequest(Connection(additionalHeaders: ["x-qa-call": "B"], timeout: 5)), reply: b.settle)
+    platform.refreshes[0].done(.success("refreshed"))
+    redirect(0, state: "state-A", code: "code-A")
+
+    XCTAssertEqual(platform.exchanges.count, 1)
+    XCTAssertEqual(platform.exchanges[0].connection, ConnectionOptions(headers: ["x-qa-call": "A"], timeout: 30))
+    XCTAssertEqual(platform.refreshes[0].connection, ConnectionOptions(headers: ["x-qa-call": "B"], timeout: 5))
+    platform.exchanges[0].done(.success("tokens"))
+    XCTAssertEqual(a.outcome, "result")
+    XCTAssertEqual(b.outcome, "result")
+  }
+
+  func testEachCallUsesTheHeadersOfItsEndpoint() {
+    let connection = Connection(
+      customHeaders: CustomHeaders(authorize: ["h": "authorize"], token: ["h": "token"], register: ["h": "register"]),
+      additionalHeaders: ["h": "all", "shared": "yes"], timeout: 12)
+    _ = authorize(connection: connection)
+    present(0, state: "s")
+    redirect(0, state: "s", code: "c")
+    platform.exchanges[0].done(.success("tokens"))
+    core.refresh(refreshRequest(connection), reply: { _ in })
+    core.register(RegisterRequest(issuer: "https://issuer.example", connection: connection, redirectUrls: ["x:/cb"]), reply: { _ in })
+    core.logout(logoutRequest(), reply: { _ in })
+
+    XCTAssertEqual(platform.discoveries.map(\.connection.headers), [
+      ["h": "authorize", "shared": "yes"], ["h": "token", "shared": "yes"], ["h": "register", "shared": "yes"], [:],
+    ])
+    XCTAssertEqual(platform.discoveries.map(\.connection.timeout), [12, 12, 12, 60])
+    XCTAssertEqual(platform.exchanges[0].connection.headers, ["h": "token", "shared": "yes"])
+    XCTAssertEqual(platform.refreshes[0].connection.headers, ["h": "token", "shared": "yes"])
+    XCTAssertEqual(platform.registrations[0].connection.headers, ["h": "register", "shared": "yes"])
+  }
+
+  func testEachFlowUsesTheIssuerPolicyItsOwnDiscoveryReported() {
+    platform.discoveredPolicy = IssuerPolicy(expectedIssuer: "https://a.example", required: true)
+    let a = authorize()
+    present(0, state: "s")
+    // A refresh discovering another policy in the meantime changes nothing for the flow.
+    platform.discoveredPolicy = .none
+    core.refresh(refreshRequest(), reply: { _ in })
+    platform.launches[0].deliver(Delivery(launchState: "s", kind: .authorize, outcome: .redirect(Redirect(error: nil, state: "s", iss: nil, result: nil, response: "c"))))
+    XCTAssertEqual(a.code, ErrorCode.authenticationError)
+    XCTAssertEqual(platform.exchanges.count, 0)
+  }
+
+  // MARK: - Launch identity
+
+  func testLateProgramCancelOfANeverSettlesB() {
+    let a = authorize()
+    present(0, state: "state-A")
+    XCTAssertTrue(cancel())
+    XCTAssertEqual(a.code, ErrorCode.flowCancelled)
+    XCTAssertEqual(platform.closedSessions, ["state-A"])
+
+    let b = authorize()
+    present(1, state: "state-B")
+    // The cancelled session reports its cancel (AppAuth's −3) once B is waiting.
+    platform.launches[0].deliver(Delivery(launchState: "state-A", kind: .authorize, outcome: .userCancelled(message: "cancelled")))
+    XCTAssertEqual(core.flowState, .awaitingRedirect)
+    XCTAssertEqual(b.settlements, 0)
+    XCTAssertEqual(core.ignoredEvents, 1)
+
+    redirect(1, state: "state-B", code: "code-B")
+    platform.exchanges[0].done(.success("tokens"))
+    XCTAssertEqual(b.outcome, "result")
+    XCTAssertEqual(b.settlements, 1)
+    XCTAssertEqual(a.settlements, 1)
+  }
+
+  func testARedirectForAnotherLaunchIsIgnored() {
+    let a = authorize()
+    present(0, state: "state-A")
+    platform.launches[0].deliver(redirectDelivery(launchState: "state-old", state: "state-old", code: "c"))
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(core.ignoredEvents, 1)
+    XCTAssertEqual(core.redirectTarget, "state-A")
+  }
+
+  // MARK: - Presentation
+
+  func testPresentationFailedBeforeShown() {
+    let a = authorize()
+    XCTAssertTrue(platform.launches[0].shouldLaunch("s"))
+    platform.launches[0].done(.failed(.startFailed(message: "The session could not start")))
+    // AppAuth then reports the agent's NO as −9 to the same launch.
+    platform.launches[0].deliver(Delivery(launchState: "s", kind: .authorize, outcome: .failed(RedirectError(code: nil, message: "-9"))))
+    XCTAssertEqual(a.code, ErrorCode.authenticationFailed)
+    XCTAssertEqual(a.settlements, 1)
+
+    let logout = Probe("logout")
+    core.logout(logoutRequest(), reply: logout.settle)
+    platform.launches[1].done(.failed(.startFailed(message: "No view controller to present from")))
+    XCTAssertEqual(logout.code, ErrorCode.endSessionFailed)
+    XCTAssertEqual(logout.settlements, 1)
+  }
+
+  func testDismissedAfterShown() {
+    let a = authorize()
+    present(0, state: "s")
+    platform.launches[0].deliver(Delivery(launchState: "s", kind: .authorize, outcome: .userCancelled(message: "User cancelled flow")))
+    XCTAssertEqual(a.code, ErrorCode.userCancelled)
+    XCTAssertEqual(a.settlements, 1)
+    XCTAssertEqual(platform.closedSessions, [])
+  }
+
+  func testBrowserNotFound() {
+    let a = authorize()
+    platform.launches[0].done(.failed(.browserNotFound(message: "chrome needs googlechromes in LSApplicationQueriesSchemes")))
+    XCTAssertEqual(a.code, ErrorCode.browserNotFound)
+  }
+
+  func testCancelWhileDiscoveringOpensNoSession() {
+    platform.deferDiscovery = true
+    let a = authorize()
+    XCTAssertTrue(cancel())
+    XCTAssertEqual(a.code, ErrorCode.flowCancelled)
+    XCTAssertEqual(platform.closedSessions, [])
+    platform.runPendingDiscoveries()
+    XCTAssertEqual(platform.launches.count, 0)
+    XCTAssertEqual(a.settlements, 1)
+  }
+
+  func testCancelRightBeforeTheSessionOpensSkipsIt() {
+    let a = authorize()
+    XCTAssertTrue(cancel())
+    XCTAssertFalse(platform.launches[0].shouldLaunch("s"))
+    platform.launches[0].done(.skipped)
+    XCTAssertEqual(a.code, ErrorCode.flowCancelled)
+    XCTAssertEqual(a.settlements, 1)
+    XCTAssertEqual(core.flowState, .settled)
+  }
+
+  func testCancelDuringTheExchangeIsANoOp() {
+    let a = authorize()
+    present(0, state: "s")
+    redirect(0, state: "s", code: "c")
+    XCTAssertFalse(cancel())
+    XCTAssertEqual(platform.closedSessions, [])
+    platform.exchanges[0].done(.success("tokens"))
+    XCTAssertEqual(a.outcome, "result")
+  }
+
+  func testCancelWithNothingInFlight() {
+    XCTAssertFalse(cancel())
+  }
+
+  func testAnOverlappingStartRejectsInProgress() {
+    let a = authorize()
+    let second = authorize()
+    let logout = Probe("logout")
+    core.logout(logoutRequest(), reply: logout.settle)
+    XCTAssertEqual(second.code, ErrorCode.inProgress)
+    XCTAssertEqual(logout.code, ErrorCode.inProgress)
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(platform.launches.count, 1)
+  }
+
+  func testSkipCodeExchangeSettlesWithTheRedirectResult() {
+    let a = Probe("authorize")
+    core.authorize(authorizeRequest(skipCodeExchange: true), reply: a.settle)
+    present(0, state: "s")
+    redirect(0, state: "s", code: "c")
+    XCTAssertEqual(a.value as? String, "result:c")
+    XCTAssertEqual(platform.exchanges.count, 0)
+  }
+
+  // MARK: - The redirect URL path
+
+  func testRedirectTargetIsTheWaitingFlowsState() {
+    XCTAssertNil(core.redirectTarget)
+    _ = authorize()
+    XCTAssertNil(core.redirectTarget)
+    present(0, state: "s")
+    XCTAssertEqual(core.redirectTarget, "s")
+    redirect(0, state: "s", code: "c")
+    XCTAssertNil(core.redirectTarget)
+    platform.exchanges[0].done(.success("tokens"))
+    XCTAssertNil(core.redirectTarget)
+  }
+
+  // MARK: - Resume
+
+  func testResumeResolvesNull() {
+    let probe = Probe("resume")
+    core.resumePendingAuthorize(reply: probe.settle)
+    XCTAssertEqual(probe.outcome, "null")
+  }
+
+  // MARK: - invalidate
+
+  func testInvalidateSettlesNothingAndClosesTheSession() {
+    let a = authorize()
+    present(0, state: "s")
+    let refresh = Probe("refresh")
+    core.refresh(refreshRequest(), reply: refresh.settle)
+    XCTAssertEqual(core.openBackgroundWork, 1)
+
+    core.invalidate()
+    XCTAssertEqual(platform.closedSessions, ["s"])
+    XCTAssertEqual(platform.endedWork, [1])
+    XCTAssertEqual(core.openBackgroundWork, 0)
+    XCTAssertNil(core.redirectTarget)
+
+    // The closed session and the refresh report late; nothing reaches the old promises.
+    platform.launches[0].deliver(Delivery(launchState: "s", kind: .authorize, outcome: .userCancelled(message: "cancelled")))
+    platform.refreshes[0].done(.success("refreshed"))
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(refresh.settlements, 0)
+    XCTAssertEqual(platform.endedWork, [1])
+  }
+
+  func testInvalidateDuringTheExchangeEndsItsWork() {
+    let a = authorize()
+    present(0, state: "s")
+    redirect(0, state: "s", code: "c")
+    XCTAssertEqual(platform.begunWork, ["exchange"])
+    core.invalidate()
+    XCTAssertEqual(platform.endedWork, [1])
+    XCTAssertEqual(platform.closedSessions, ["s"])
+    platform.exchanges[0].done(.success("tokens"))
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(platform.endedWork, [1])
+  }
+
+  func testInvalidateWhileDiscoveringLaunchesNothing() {
+    platform.deferDiscovery = true
+    let a = authorize()
+    core.invalidate()
+    platform.runPendingDiscoveries()
+    XCTAssertEqual(platform.launches.count, 0)
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(platform.closedSessions, [])
+  }
+
+  func testLogoutAfterReloadIsIgnored() {
+    let logout = Probe("logout")
+    core.logout(logoutRequest(), reply: logout.settle)
+    present(0, state: "s")
+    core.invalidate()
+
+    // The new module's core, on a new platform.
+    let next = FakePlatform()
+    let nextCore = AppAuthCore(platform: next)
+    platform.launches[0].deliver(Delivery(launchState: "s", kind: .logout, outcome: .redirect(Redirect(error: nil, state: "s", iss: nil, result: "ok"))))
+    XCTAssertEqual(logout.settlements, 0)
+    XCTAssertEqual(nextCore.flowState, .idle)
+
+    let a = Probe("authorize")
+    nextCore.authorize(authorizeRequest(), reply: a.settle)
+    XCTAssertTrue(next.launches[0].shouldLaunch("n"))
+    next.launches[0].done(.presented)
+    next.launches[0].deliver(redirectDelivery(launchState: "n", state: "n", code: "c"))
+    next.exchanges[0].done(.success("tokens"))
+    XCTAssertEqual(a.outcome, "result")
+  }
+
+  // MARK: - Background work
+
+  func testEachNetworkCallHasItsOwnBackgroundWork() {
+    let refresh = Probe("refresh")
+    let register = Probe("register")
+    core.refresh(refreshRequest(), reply: refresh.settle)
+    core.register(RegisterRequest(issuer: "https://issuer.example", redirectUrls: ["x:/cb"]), reply: register.settle)
+    XCTAssertEqual(platform.begunWork, ["refresh", "register"])
+    platform.registrations[0].done(.rejected(Failure(code: "invalid_client_metadata", message: "bad")))
+    platform.refreshes[0].done(.success("refreshed"))
+    XCTAssertEqual(platform.endedWork, [2, 1])
+    XCTAssertEqual(register.code, "invalid_client_metadata")
+    XCTAssertEqual(refresh.outcome, "result")
+    XCTAssertEqual(core.openBackgroundWork, 0)
+  }
+
+  // MARK: - Configuration errors
+
+  func testADiscoveryFailureRejectsTheCall() {
+    platform.discoveryFailure = Failure(code: "service_configuration_fetch_error", message: "offline")
+    let a = authorize()
+    let refresh = Probe("refresh")
+    core.refresh(refreshRequest(), reply: refresh.settle)
+    XCTAssertEqual(a.code, "service_configuration_fetch_error")
+    XCTAssertEqual(refresh.code, "service_configuration_fetch_error")
+    XCTAssertEqual(core.flowState, .settled)
+    XCTAssertEqual(platform.launches.count, 0)
+    XCTAssertEqual(platform.begunWork, [])
+  }
+
+  func testUnusableEndpointsRejectConfigurationError() {
+    platform.configurationError = "serviceConfiguration.authorizationEndpoint is not a URL"
+    let a = Probe("authorize")
+    var request = authorizeRequest()
+    request.serviceConfiguration = ServiceConfigurationRequest(authorizationEndpoint: "::", tokenEndpoint: "https://t")
+    core.authorize(request, reply: a.settle)
+    XCTAssertEqual(a.code, ErrorCode.configurationError)
+    XCTAssertEqual(a.failure?.message, "serviceConfiguration.authorizationEndpoint is not a URL")
+    XCTAssertEqual(platform.discoveries.count, 0)
+  }
+
+  func testNoIssuerAndNoEndpointsRejectsConfigurationError() {
+    for call in ["authorize", "refresh", "register", "logout"] {
+      let probe = Probe(call)
+      switch call {
+      case "authorize": core.authorize(AuthorizeRequest(issuer: nil, clientId: "c", redirectUrl: "x:/cb", scopes: []), reply: probe.settle)
+      case "refresh": core.refresh(RefreshRequest(issuer: nil, clientId: "c", redirectUrl: "x:/cb", refreshToken: "r"), reply: probe.settle)
+      case "register": core.register(RegisterRequest(issuer: nil, redirectUrls: ["x:/cb"]), reply: probe.settle)
+      default: core.logout(LogoutRequest(issuer: nil, idToken: "i", postLogoutRedirectUrl: "x:/out"), reply: probe.settle)
+      }
+      XCTAssertEqual(probe.code, ErrorCode.configurationError, call)
+    }
+    XCTAssertEqual(platform.discoveries.count, 0)
+  }
+
+  func testExplicitEndpointsSkipDiscoveryAndCarryNoIssuerPolicy() {
+    let a = Probe("authorize")
+    var request = authorizeRequest()
+    request.serviceConfiguration = ServiceConfigurationRequest(authorizationEndpoint: "https://a", tokenEndpoint: "https://t")
+    core.authorize(request, reply: a.settle)
+    XCTAssertEqual(platform.discoveries.count, 0)
+    XCTAssertEqual(platform.launches[0].configuration.issuerPolicy, .none)
+  }
+
+  // MARK: - Helpers
+
+  private func authorizeRequest(connection: Connection = Connection(), skipCodeExchange: Bool = false) -> AuthorizeRequest {
+    AuthorizeRequest(
+      issuer: "https://issuer.example", connection: connection, clientId: "client", redirectUrl: "com.example:/callback",
+      scopes: ["openid"], skipCodeExchange: skipCodeExchange)
+  }
+
+  private func refreshRequest(_ connection: Connection = Connection()) -> RefreshRequest {
+    RefreshRequest(
+      issuer: "https://issuer.example", connection: connection, clientId: "client", redirectUrl: "com.example:/callback",
+      refreshToken: "refresh-token")
+  }
+
+  private func logoutRequest() -> LogoutRequest {
+    LogoutRequest(issuer: "https://issuer.example", idToken: "id-token", postLogoutRedirectUrl: "com.example:/logout")
+  }
+
+  private func authorize(connection: Connection = Connection()) -> Probe {
+    let probe = Probe("authorize")
+    core.authorize(authorizeRequest(connection: connection), reply: probe.settle)
+    return probe
+  }
+
+  private func present(_ launch: Int, state: String) {
+    XCTAssertTrue(platform.launches[launch].shouldLaunch(state))
+    platform.launches[launch].done(.presented)
+  }
+
+  private func redirect(_ launch: Int, state: String, code: String) {
+    platform.launches[launch].deliver(redirectDelivery(launchState: state, state: state, code: code))
+  }
+
+  private func redirectDelivery(launchState: String, state: String, code: String) -> Delivery {
+    Delivery(
+      launchState: launchState, kind: .authorize,
+      outcome: .redirect(Redirect(error: nil, state: state, iss: nil, result: "result:\(code)", response: code)))
+  }
+
+  private func cancel() -> Bool {
+    var cancelled: Bool?
+    core.cancel { settlement in
+      if case .success(let value) = settlement { cancelled = value as? Bool }
+    }
+    return cancelled!
+  }
+}

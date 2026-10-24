@@ -22,6 +22,11 @@ DerivedData
 *.xcuserstate
 project.xcworkspace
 
+# SwiftPM (native-tests/swift)
+#
+.build/
+.swiftpm/
+
 # Android/IntelliJ
 #
 build/
