@@ -13,6 +13,7 @@ import kotlin.random.Random
 class FlowSequencesTest(private val id: String, private val sequence: JsonObject) {
   @Test
   fun runsTheSequence() {
+    assertTrue("$id does not run on Android", "android" in fixture.platforms(sequence))
     val result = FlowSequenceRunner(CoordinatorHarness()).run(fixture.events(sequence))
     val problems = FlowSequenceRunner.check(fixture, sequence, result)
     assertTrue("$id:\n${problems.joinToString("\n")}", problems.isEmpty())
@@ -48,6 +49,15 @@ class FlowFixtureTest {
       assertTrue(runCatching { fixture.events(bad) }.isFailure)
     }
     assertTrue(runCatching { fixture.expectations(unknownExpectation) }.isFailure)
+  }
+
+  @Test
+  fun readsThePlatformsStrictly() {
+    fun sequence(json: String) = com.google.gson.JsonParser.parseString(json).asJsonObject
+    assertEquals(setOf("android", "ios"), fixture.platforms(sequence("""{"id":"x"}""")))
+    assertEquals(setOf("android"), fixture.platforms(sequence("""{"id":"x","platforms":["android"]}""")))
+    assertTrue(runCatching { fixture.platforms(sequence("""{"id":"x","platforms":["web"]}""")) }.isFailure)
+    assertTrue(runCatching { fixture.platforms(sequence("""{"id":"x","platforms":[]}""")) }.isFailure)
   }
 
   @Test
@@ -99,6 +109,7 @@ class FlowSequencesThroughCoreTest(private val id: String, private val sequence:
   @Test
   fun runsTheSequence() {
     val fixture = FlowSequencesTest.fixture
+    assertTrue("$id does not run on Android", "android" in fixture.platforms(sequence))
     val result = FlowSequenceRunner(com.rnappauth.core.CoreHarness()).run(fixture.events(sequence))
     val problems = FlowSequenceRunner.check(fixture, sequence, result)
     assertTrue("$id:\n${problems.joinToString("\n")}", problems.isEmpty())

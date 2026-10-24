@@ -37,6 +37,15 @@ class FlowFixture(val root: JsonObject) {
       event
     }
 
+  /** The platforms a sequence runs on: its `platforms` list, or every platform when it has none. */
+  fun platforms(sequence: JsonObject): Set<String> {
+    val listed = sequence.getAsJsonArray("platforms") ?: return PLATFORMS
+    require(listed.size() > 0) { "Empty platforms in ${sequence.id}" }
+    return listed.map { element ->
+      element.asString.also { require(it in PLATFORMS) { "Unknown platform $it in ${sequence.id}" } }
+    }.toSet()
+  }
+
   fun expectations(sequence: JsonObject): JsonObject {
     val expect = sequence.getAsJsonObject("expect")
     for (key in expect.keySet()) {
@@ -68,6 +77,8 @@ class FlowFixture(val root: JsonObject) {
         "concurrentRefresh" to emptyMap(),
         "lateEvent" to emptyMap(),
       )
+
+    val PLATFORMS = setOf("android", "ios")
 
     val KNOWN_EXPECTATIONS =
       setOf("settled", "secondStart", "exchanges", "ignored", "resume", "cancelReturned", "exchangeOptionsUnchanged", "finalState")
