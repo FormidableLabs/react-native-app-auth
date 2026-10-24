@@ -84,11 +84,13 @@ sealed interface RedirectOutcome {
 /**
  * One delivery of a browser result. [token] is its identity (one object per settlement of the
  * browser activity): the same delivery forwarded twice is the same token, and a consumed token is
- * never handled again. A delivery that is not [recoverable] (a cancel, or any logout result) is
- * never kept for recovery.
+ * never handled again. [launchState] is the `state` of the launch the result was produced for; a
+ * live flow takes only a delivery addressed to its own launch. A delivery that is not
+ * [recoverable] (a cancel, or any logout result) is never kept for recovery.
  */
 class Delivery(
   val token: Any,
+  val launchState: String?,
   val kind: FlowKind,
   val outcome: RedirectOutcome,
   val recoverable: Boolean = true,

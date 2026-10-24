@@ -331,6 +331,57 @@ class AppAuthCoreTest {
     assertEquals("result", authorize.outcome)
   }
 
+  // ---- A delivery is addressed to its launch ----
+
+  /** Authorize A, cancel it at consent, then authorize B, whose browser is now showing. */
+  private fun cancelledThenRelaunched(): Pair<Probe, Probe> {
+    val first = Probe("first")
+    core.authorize(authorize(), first::settle)
+    platform.present()
+    assertTrue(cancel())
+    val second = Probe("second")
+    core.authorize(authorize(), second::settle)
+    platform.present()
+    assertEquals(listOf("state-1", "state-2"), platform.launches.map { it.state })
+    return first to second
+  }
+
+  @Test
+  fun aStaleCancelFromTheEarlierLaunchDoesNotSettleTheNewFlow() {
+    // A's browser closing late (its activity settling after cancel()) reached B and rejected it
+    // user_cancelled.
+    val (first, second) = cancelledThenRelaunched()
+    val ignored = core.ignoredEvents
+    core.onBrowserResult(
+      Delivery("intent-stale", "state-1", FlowKind.Authorize, RedirectOutcome.UserCancelled("The browser was closed"), recoverable = false),
+    )
+    assertEquals("pending", second.outcome)
+    assertEquals(FlowState.AwaitingRedirect, core.flowState)
+    assertEquals(ignored + 1, core.ignoredEvents)
+    core.onBrowserResult(redirect())
+    assertEquals(1, platform.exchanges.size)
+    assertEquals("error:flow_cancelled", first.outcome)
+    assertEquals(1, first.settlements)
+  }
+
+  @Test
+  fun aRedirectForTheEarlierLaunchIsIgnoredNotRejected() {
+    val (_, second) = cancelledThenRelaunched()
+    core.onBrowserResult(redirect(state = "state-1", launchState = "state-1"))
+    assertEquals("pending", second.outcome)
+    assertEquals(FlowState.AwaitingRedirect, core.flowState)
+    assertTrue(platform.exchanges.isEmpty())
+    assertFalse(stash.hasPending)
+  }
+
+  @Test
+  fun aWrongStateOnTheFlowsOwnLaunchStillRejects() {
+    val (_, second) = cancelledThenRelaunched()
+    core.onBrowserResult(redirect(state = "state-1", launchState = "state-2"))
+    assertEquals("error:authentication_error", second.outcome)
+    assertTrue(platform.exchanges.isEmpty())
+  }
+
   // ---- iss (RFC 9207) ----
 
   @Test
@@ -466,7 +517,7 @@ class AppAuthCoreTest {
     assertEquals(FlowState.Launching, core.flowState)
     core.onBrowserPresented("state-built")
     assertEquals(FlowState.AwaitingRedirect, core.flowState)
-    core.onBrowserResult(redirect(state = "state-built"))
+    core.onBrowserResult(redirect(state = "state-built", launchState = "state-built"))
     assertEquals(1, platform.exchanges.size)
   }
 
@@ -548,9 +599,10 @@ class AppAuthCoreTest {
   // The `state` of the last launch's request, which is what the live flow expects back.
   private fun launchedState(): String = platform.launches.lastOrNull()?.state ?: "no-launch"
 
-  private fun redirect(iss: String? = null, state: String = launchedState()) =
+  private fun redirect(iss: String? = null, state: String = launchedState(), launchState: String = launchedState()) =
     Delivery(
       "intent-${++intents}",
+      launchState,
       FlowKind.Authorize,
       RedirectOutcome.Redirect(error = null, state = state, stateMatches = true, iss = iss, requestPolicy = null, result = mapOf("authorizationCode" to "code")),
     )
@@ -558,6 +610,7 @@ class AppAuthCoreTest {
   private fun endSession(state: String = launchedState()) =
     Delivery(
       "intent-${++intents}",
+      state,
       FlowKind.Logout,
       RedirectOutcome.Redirect(error = null, state = state, stateMatches = true, iss = null, requestPolicy = null, result = mapOf("state" to state)),
       recoverable = false,

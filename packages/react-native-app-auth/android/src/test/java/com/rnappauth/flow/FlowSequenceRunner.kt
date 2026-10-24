@@ -268,7 +268,8 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
   private fun deliver(outcome: RedirectOutcome) {
     // As RNAppAuthActivity settles: a cancel and any logout result are never kept for recovery.
     val recoverable = attemptKind == FlowKind.Authorize && outcome !is RedirectOutcome.UserCancelled
-    val delivery = Delivery(FakeIntent("code-$attempt", ++intents), attemptKind, outcome, recoverable)
+    // Produced by this attempt's browser, so addressed to its launch.
+    val delivery = Delivery(FakeIntent("code-$attempt", ++intents), attemptState, attemptKind, outcome, recoverable)
     // The sink offers to the stash first, then hands the result to the live module.
     if (delivery.recoverable) harness.stash.offer(delivery)
     harness.deliver(delivery)

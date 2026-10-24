@@ -371,7 +371,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         code = (ReadableMap) resume(module(), true, null, "basic", null, null).await();
         check(!code.hasKey("codeVerifier"), "4 skip exchange without PKCE");
 
-        seed(new Delivery(new Object(), FlowKind.Authorize, new RedirectOutcome.UserCancelled("The browser was closed"), false));
+        seed(new Delivery(new Object(), "cancelled-state", FlowKind.Authorize, new RedirectOutcome.UserCancelled("The browser was closed"), false));
         check(!stash.getHasPending() && resume(module(), false, null, "basic", null, null).await() == null,
                 "5 a cancel is never kept for recovery");
 
@@ -479,7 +479,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         Uri.Builder uri = Uri.parse(REDIRECT).buildUpon().appendQueryParameter("code", "fixture-code").appendQueryParameter("state", request.state);
         if (iss != null && !iss.isEmpty()) uri.appendQueryParameter("iss", iss);
         RedirectOutcome outcome = RedirectParsing.INSTANCE.authorization(request, uri.build());
-        return new Delivery(new Object(), FlowKind.Authorize, outcome, true);
+        return new Delivery(new Object(), request.getState(), FlowKind.Authorize, outcome, true);
     }
 
     /** A configuration whose discovery document requires the RFC 9207 iss parameter. */

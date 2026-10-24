@@ -71,6 +71,7 @@ class RecoveryTest {
     val fields = AuthorizationFields("fixture-code", state, "profile", null, null, null, null, emptyMap(), if (pkce) VERIFIER else null)
     return Delivery(
       Any(),
+      state,
       FlowKind.Authorize,
       RedirectOutcome.Redirect(null, state, stateMatches = true, iss = null, requestPolicy = null, result = ResultMaps.authorizeCode(fields)),
     ).also { intents++ }
@@ -78,11 +79,18 @@ class RecoveryTest {
 
   // RNAppAuthActivity never keeps a cancel for recovery.
   private fun cancelled() =
-    Delivery(Any(), FlowKind.Authorize, RedirectOutcome.UserCancelled("The browser was closed"), recoverable = false)
+    Delivery(
+      Any(),
+      platform.launches.lastOrNull()?.state,
+      FlowKind.Authorize,
+      RedirectOutcome.UserCancelled("The browser was closed"),
+      recoverable = false,
+    )
 
   private fun endSession(state: String = platform.launches.lastOrNull()?.state ?: "state") =
     Delivery(
       Any(),
+      state,
       FlowKind.Logout,
       RedirectOutcome.Redirect(null, state, stateMatches = true, iss = null, requestPolicy = null, result = mapOf("state" to state)),
       recoverable = false,

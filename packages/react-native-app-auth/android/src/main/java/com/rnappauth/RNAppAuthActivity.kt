@@ -156,7 +156,7 @@ class RNAppAuthActivity : ComponentActivity() {
     settled = true
     // One delivery object per settlement: its identity is what the stash and coordinator track.
     val recoverable = launch.kind == FlowKind.Authorize && outcome !is RedirectOutcome.UserCancelled
-    sink.deliver(Delivery(Any(), launch.kind, outcome, recoverable))
+    sink.deliver(Delivery(Any(), launch.state, launch.kind, outcome, recoverable))
     finish()
   }
 

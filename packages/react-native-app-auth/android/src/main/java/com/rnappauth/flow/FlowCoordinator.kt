@@ -123,7 +123,8 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
     }
 
   /**
-   * A browser result arrived. The live flow waiting for it takes it; a result for nobody, in a
+   * A browser result arrived. The live flow waiting for it takes it if it was produced for that
+   * flow's launch; a result for nobody, in a
    * process where no flow ever started (the process died during the browser step), is kept for
    * [resume]; anything else is ignored and consumed.
    */
@@ -139,13 +140,14 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
           stash.offer(delivery)
           emptyList()
         }
-        flow != null && flow.state == FlowState.AwaitingRedirect && flow.kind == delivery.kind -> {
+        flow != null && flow.state == FlowState.AwaitingRedirect && flow.kind == delivery.kind && flow.addressedBy(delivery) -> {
           stash.consume(delivery.token)
           validate(flow, delivery)
         }
         else -> {
-          // A duplicate, a late result, or one for the other flow kind. Consuming it also removes
-          // the copy the host may have stashed, so it cannot be claimed later.
+          // A duplicate, a late result, one for an earlier launch, or one for the other flow kind.
+          // Consuming it also removes the copy the host may have stashed, so it cannot be claimed
+          // later.
           ignored++
           stash.consume(delivery.token)
           emptyList()
@@ -238,6 +240,13 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
   private fun Flow<C>.accepts(redirect: RedirectOutcome.Redirect): Boolean {
     val expected = expectedState ?: return redirect.stateMatches
     return redirect.state == expected
+  }
+
+  // A live flow takes only a result of its own launch, so a cancel or redirect that an earlier
+  // launch's browser settles late cannot settle it. A recovered flow launched nothing in this process.
+  private fun Flow<C>.addressedBy(delivery: Delivery): Boolean {
+    val expected = expectedState ?: return true
+    return delivery.launchState == expected
   }
 
   private fun launchingFlow(expectedState: String): Flow<C>? =
