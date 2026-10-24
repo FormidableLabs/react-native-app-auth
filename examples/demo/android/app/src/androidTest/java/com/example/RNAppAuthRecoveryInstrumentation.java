@@ -121,6 +121,8 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             liveFlows();
         }
         authTabRedirects();
+        // Before savedState(): its locale changes recreate the host, which the module flows open from.
+        abandoned();
         savedState();
         authTabResults();
         recovery();
@@ -376,6 +378,64 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         }
     }
 
+    // ---- (i): an instance finished before it settled settles on the way out ----
+
+    private void abandoned() throws Exception {
+        clearStash();
+        Recorder recorder = new Recorder();
+        RNAppAuthActivity shown = launch(request(fixtureConfiguration(9), "abandoned-state", "stay", null), BrowserPath.AuthTab, recorder);
+        runOnMainSync(shown::finish);
+        Delivery cancelled = recorder.awaitDelivery();
+        check(cancelled.getOutcome() instanceof RedirectOutcome.UserCancelled && !cancelled.getRecoverable() &&
+                        "abandoned-state".equals(cancelled.getLaunchState()) && activities.awaitDestroyed(shown) &&
+                        waitForQuiet(() -> recorder.deliveries.size() == 1),
+                "i an instance finished while the Auth Tab shows delivers user_cancelled once, not recoverable");
+        sink.stopListening(recorder);
+        closeFakeBrowser();
+
+        Recorder waiting = new Recorder();
+        RNAppAuthActivity first = launch(request(fixtureConfiguration(9), "recreated-state", "stay", null), BrowserPath.AuthTab, waiting);
+        runOnMainSync(first::recreate);
+        RNAppAuthActivity recreated = activities.awaitNewBrowser();
+        check(activities.awaitDestroyed(first) && activities.restored.contains(recreated) && waitForQuiet(waiting.deliveries::isEmpty),
+                "i recreate() while the Auth Tab shows delivers nothing");
+        runOnMainSync(recreated::finish);
+        Delivery afterRecreate = waiting.awaitDelivery();
+        check(afterRecreate.getOutcome() instanceof RedirectOutcome.UserCancelled && "recreated-state".equals(afterRecreate.getLaunchState()) &&
+                        waitForQuiet(() -> waiting.deliveries.size() == 1),
+                "i the recreated instance still owns the launch: finished, it delivers user_cancelled once");
+        sink.stopListening(waiting);
+        closeFakeBrowser();
+
+        Recorder unopened = new Recorder();
+        sink.listen(unopened);
+        activities.finishNextOnCreate = true;
+        RNAppAuthActivity early = launch(request(fixtureConfiguration(9), "unopened-state", "stay", null), BrowserPath.AuthTab);
+        check(activities.awaitDestroyed(early) && waitFor(() -> unopened.failed.contains("unopened-state")) &&
+                        unopened.presented.isEmpty() && waitForQuiet(unopened.deliveries::isEmpty),
+                "i an instance finished before the browser opened reports a launch failure, and delivers nothing");
+        sink.stopListening(unopened);
+
+        RNAppAuthModule module = module();
+        Result result = authorize(module, "abandoned-module-state", false, REDIRECT, true);
+        RNAppAuthActivity chrome = awaitBrowser();
+        int resumed = activities.hostResumes.get();
+        runOnMainSync(chrome::finish);
+        result.waitForSettlement();
+        check("user_cancelled".equals(result.error) && result.settlements.get() == 1,
+                "i through the module: an instance finished while Chrome's Auth Tab shows rejects user_cancelled");
+        // The Auth Tab outlives the activity that opened it; close it.
+        shell("input keyevent KEYCODE_BACK");
+        waitFor(() -> activities.hostResumes.get() > resumed);
+        module.invalidate();
+    }
+
+    /** Closes a fake browser left open (rnaa_fake=stay) once its RNAppAuthActivity is gone. */
+    private void closeFakeBrowser() throws Exception {
+        if (awaitFakeBrowserInFront()) shell("input keyevent KEYCODE_BACK");
+        waitFor(() -> !topResumed().contains(FAKE_BROWSER + "/com.example.FakeBrowserActivity"));
+    }
+
     // ---- (h): process-death recovery, through the sink ----
 
     private void recovery() throws Exception {
@@ -610,11 +670,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     /** Stands in for the live module on the sink: records what RNAppAuthActivity reports. */
     private static class Recorder implements BrowserResultSink.Listener {
         final List<String> presented = Collections.synchronizedList(new ArrayList<>());
+        final List<String> failed = Collections.synchronizedList(new ArrayList<>());
         final List<Delivery> deliveries = Collections.synchronizedList(new ArrayList<>());
 
         @Override public boolean shouldOpen(String state) { return true; }
         @Override public void presented(String state) { presented.add(state); }
-        @Override public void presentFailed(String state, LaunchFailure failure) { }
+        @Override public void presentFailed(String state, LaunchFailure failure) { if (failure instanceof LaunchFailure.StartFailed) failed.add(state); }
         @Override public void deliver(Delivery delivery) { deliveries.add(delivery); }
 
         boolean awaitPresented(String state) throws InterruptedException { return waitFor(() -> presented.contains(state)); }
@@ -632,6 +693,8 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         final List<Activity> stopped = Collections.synchronizedList(new ArrayList<>());
         final List<Activity> destroyed = Collections.synchronizedList(new ArrayList<>());
         final AtomicInteger hostResumes = new AtomicInteger();
+        /** Finishes the next RNAppAuthActivity at the end of its onCreate, before it can open the browser. */
+        volatile boolean finishNextOnCreate;
         private int seen;
 
         int seen() { return seen; }
@@ -647,6 +710,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             if (activity instanceof RNAppAuthActivity) {
                 created.add((RNAppAuthActivity) activity);
                 if (savedInstanceState != null) restored.add((RNAppAuthActivity) activity);
+            }
+        }
+        @Override public void onActivityPostCreated(Activity activity, Bundle savedInstanceState) {
+            if (activity instanceof RNAppAuthActivity && finishNextOnCreate) {
+                finishNextOnCreate = false;
+                activity.finish();
             }
         }
         @Override public void onActivityResumed(Activity activity) { if (activity == host) hostResumes.incrementAndGet(); }

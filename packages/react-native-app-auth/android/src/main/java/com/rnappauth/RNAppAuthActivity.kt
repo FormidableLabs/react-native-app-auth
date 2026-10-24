@@ -23,10 +23,10 @@ import java.lang.ref.WeakReference
 /**
  * Owns one flow's browser step, as AppAuth's AuthorizationManagementActivity did: translucent, not
  * exported, `singleTask`. It opens the browser once, receives the redirect, and settles exactly once
- * through [BrowserResultSink], then finishes. Its launch, whether it opened the browser and whether
- * it settled are saved with its state, so after process death the recreated activity parses the
- * redirect against the request that was sent and delivers into the sink, whose stash keeps it for
- * `resumePendingAuthorize()`.
+ * through [BrowserResultSink], then finishes; finished before it settled, it settles on the way out
+ * Its launch, whether it opened the browser and whether it settled are saved with its state, so
+ * so after process death the recreated activity parses the redirect against the request that was
+ * sent and delivers into the sink, whose stash keeps it for `resumePendingAuthorize()`.
  *
  * Two paths:
  * - Custom Tabs: the redirect comes back as a new intent from [RNAppAuthRedirectActivity]. Resuming
@@ -93,8 +93,22 @@ class RNAppAuthActivity : ComponentActivity() {
   }
 
   override fun onDestroy() {
+    // An instance that goes away for good before it settled settles the launch it still owns,
+    // so the flow never waits forever. A configuration change recreates it with its saved state.
+    if (isFinishing && !isChangingConfigurations) settleAbandoned()
     if (current?.get() === this) current = null
     super.onDestroy()
+  }
+
+  private fun settleAbandoned() {
+    val launch = launch
+    if (launch == null || settled) return
+    if (started) {
+      deliver(launch, RedirectOutcome.UserCancelled("The browser step was closed before it finished"))
+    } else {
+      settled = true
+      sink.presentFailed(launch.state, LaunchFailure.StartFailed("The browser step was closed before the browser opened"))
+    }
   }
 
   private fun open(launch: BrowserLaunch) {
@@ -161,11 +175,15 @@ class RNAppAuthActivity : ComponentActivity() {
 
   private fun settle(launch: BrowserLaunch, outcome: RedirectOutcome) {
     if (settled) return
+    deliver(launch, outcome)
+    finish()
+  }
+
+  private fun deliver(launch: BrowserLaunch, outcome: RedirectOutcome) {
     settled = true
     // One delivery object per settlement: its identity is what the stash and coordinator track.
     val recoverable = launch.kind == FlowKind.Authorize && outcome !is RedirectOutcome.UserCancelled
     sink.deliver(Delivery(Any(), launch.state, launch.kind, outcome, recoverable))
-    finish()
   }
 
   private fun finishSettled() {
