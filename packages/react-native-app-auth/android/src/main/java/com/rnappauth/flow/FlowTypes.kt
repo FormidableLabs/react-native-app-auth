@@ -163,4 +163,5 @@ sealed interface ResumeResult<C> {
   class Claimed<C>(val flow: Flow<C>, val commands: List<FlowCommand<C>>) : ResumeResult<C>
 }
 
-class CancelResult<C>(val cancelled: Boolean, val commands: List<FlowCommand<C>>)
+/** [state] is the `state` of the cancelled flow's launch, when it had one: the browser step to close. */
+class CancelResult<C>(val cancelled: Boolean, val commands: List<FlowCommand<C>>, val state: String? = null)

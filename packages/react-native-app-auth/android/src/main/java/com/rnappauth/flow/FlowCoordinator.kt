@@ -177,7 +177,8 @@ class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
         ignored++
         return CancelResult(false, emptyList())
       }
-      CancelResult(true, settle(flow, Settlement.Rejected(Failure(FLOW_CANCELLED, "The flow was cancelled"))))
+      val state = flow.expectedState
+      CancelResult(true, settle(flow, Settlement.Rejected(Failure(FLOW_CANCELLED, "The flow was cancelled"))), state)
     }
 
   /**

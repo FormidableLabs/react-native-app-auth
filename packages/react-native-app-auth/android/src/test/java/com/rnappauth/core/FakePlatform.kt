@@ -101,10 +101,11 @@ class FakePlatform : Platform {
     launch.done(if (launch.shouldLaunch(launch.state)) LaunchOutcome.Presented else LaunchOutcome.Skipped)
   }
 
-  var browsersClosed = 0
+  val closedBrowsers = mutableListOf<String>()
+  val browsersClosed get() = closedBrowsers.size
 
-  override fun closeBrowser() {
-    browsersClosed++
+  override fun closeBrowser(state: String) {
+    closedBrowsers += state
   }
 
   override fun exchangeCode(delivery: Delivery, options: ExchangeOptions, done: (Settlement) -> Unit) {

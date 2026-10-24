@@ -33,10 +33,15 @@ import java.lang.ref.WeakReference
  *   after the browser opened without one means the person closed the tab.
  * - Auth Tab: the browser returns the redirect as an activity result to the launcher registered
  *   below. It is registered on every creation, before the activity starts, so a recreated activity
- *   receives the result too.
+ *   receives the result too. The result is applied in onResume, once every intent of the same return
+ *   has arrived: a redirect that came as a new intent wins over the result of the tab it cleared.
  *
  * Runs on the main thread. A new launch delivered to a lingering instance (it is `singleTask`)
- * replaces the old one, whose flow has settled already, since a new flow can only start then.
+ * replaces the old one, whose flow has settled already, since a new flow can only start then; one
+ * that reaches an instance already finishing is sent on to a fresh instance. Everything that arrives
+ * later for the old launch is addressed by its `state` and ignored: `cancel()`'s close, and the Auth
+ * Tab result, which carries no identity of its own, so the instance records the launch it opened the
+ * Auth Tab for.
  */
 class RNAppAuthActivity : ComponentActivity() {
   private val sink = BrowserResultSink.process
@@ -46,12 +51,17 @@ class RNAppAuthActivity : ComponentActivity() {
   private var started = false
   private var settled = false
 
+  // The state of the launch whose Auth Tab is outstanding, and that tab's result until onResume.
+  private var authTabState: String? = null
+  private var authTabOutcome: RedirectOutcome? = null
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     if (savedInstanceState != null) {
       launch = BrowserLaunch.from(savedInstanceState.getBundle(KEY_LAUNCH))
       started = savedInstanceState.getBoolean(KEY_STARTED)
       settled = savedInstanceState.getBoolean(KEY_SETTLED)
+      authTabState = savedInstanceState.getString(KEY_AUTH_TAB)
     } else {
       launch = BrowserLaunch.from(intent.extras)
     }
@@ -60,11 +70,20 @@ class RNAppAuthActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    setIntent(intent)
-    BrowserLaunch.from(intent.extras)?.let { next ->
-      launch = next
-      started = false
-      settled = false
+    val next = BrowserLaunch.from(intent.extras)
+    when {
+      // This instance is on its way out for the old launch: a fresh instance opens the new one.
+      next != null && isFinishing -> startActivity(launchIntent(this, next))
+      next != null -> {
+        setIntent(intent)
+        launch = next
+        started = false
+        settled = false
+        authTabOutcome = null
+      }
+      // cancel(): the module settled the flow already. A close for an older launch is ignored.
+      intent.hasExtra(EXTRA_CANCEL) -> if (launch?.state == intent.getStringExtra(EXTRA_CANCEL)) settled = true
+      else -> setIntent(intent)
     }
   }
 
@@ -72,15 +91,14 @@ class RNAppAuthActivity : ComponentActivity() {
     super.onResume()
     val launch = launch
     when {
-      // cancel(): the module settled the flow already.
-      intent.getBooleanExtra(EXTRA_CANCEL, false) -> finishSettled()
-      // A redirect or cancel for nothing this activity started, or a flow it has settled.
+      // A redirect for nothing this activity started, or a flow it has settled.
       launch == null || settled -> finishSettled()
       intent.data != null -> settle(launch, launch.redirect(requireNotNull(intent.data)))
+      authTabOutcome != null -> settle(launch, requireNotNull(authTabOutcome))
       !started -> open(launch)
       // The Custom Tab closed without a redirect.
       launch.path == BrowserPath.CustomTabs -> settle(launch, RedirectOutcome.UserCancelled("The browser was closed"))
-      // Auth Tab: the launcher's callback settles.
+      // Auth Tab: its result comes with the return from the tab.
       else -> Unit
     }
   }
@@ -90,6 +108,7 @@ class RNAppAuthActivity : ComponentActivity() {
     launch?.let { outState.putBundle(KEY_LAUNCH, it.toBundle()) }
     outState.putBoolean(KEY_STARTED, started)
     outState.putBoolean(KEY_SETTLED, settled)
+    outState.putString(KEY_AUTH_TAB, authTabState)
   }
 
   override fun onDestroy() {
@@ -104,7 +123,7 @@ class RNAppAuthActivity : ComponentActivity() {
     val launch = launch
     if (launch == null || settled) return
     if (started) {
-      deliver(launch, RedirectOutcome.UserCancelled("The browser step was closed before it finished"))
+      deliver(launch, authTabOutcome ?: RedirectOutcome.UserCancelled("The browser step was closed before it finished"))
     } else {
       settled = true
       sink.presentFailed(launch.state, LaunchFailure.StartFailed("The browser step was closed before the browser opened"))
@@ -154,6 +173,7 @@ class RNAppAuthActivity : ComponentActivity() {
   private fun openAuthTab(launch: BrowserLaunch) {
     val authTabIntent = AuthTabIntent.Builder().setEphemeralBrowsingEnabled(launch.ephemeral).build()
     authTabIntent.intent.setPackage(launch.browserPackage)
+    authTabState = launch.state
     when (val redirect = checkNotNull(launch.authTab) { "The Auth Tab launch has no redirect" }) {
       is AuthTabRedirect.Scheme -> authTabIntent.launch(authTab, launch.browserUri(), redirect.scheme)
       is AuthTabRedirect.Https -> authTabIntent.launch(authTab, launch.browserUri(), redirect.host, redirect.path)
@@ -162,9 +182,11 @@ class RNAppAuthActivity : ComponentActivity() {
 
   private fun onAuthTabResult(result: AuthTabIntent.AuthResult) {
     val launch = launch ?: return
-    if (settled || intent.getBooleanExtra(EXTRA_CANCEL, false)) return
+    // A result for an older launch (a newer one cleared its Auth Tab) neither settles nor finishes
+    // the newer one.
+    if (settled || authTabState != launch.state) return
     val uri = result.resultUri
-    settle(launch, AuthTabResults.outcome(result.resultCode, uri != null) { launch.redirect(requireNotNull(uri)) })
+    authTabOutcome = AuthTabResults.outcome(result.resultCode, uri != null) { launch.redirect(requireNotNull(uri)) }
   }
 
   private fun launchFailed(launch: BrowserLaunch, failure: LaunchFailure) {
@@ -197,6 +219,7 @@ class RNAppAuthActivity : ComponentActivity() {
     private const val KEY_LAUNCH = "com.rnappauth.launch"
     private const val KEY_STARTED = "com.rnappauth.started"
     private const val KEY_SETTLED = "com.rnappauth.settled"
+    private const val KEY_AUTH_TAB = "com.rnappauth.authTab"
 
     // The instance of this process, for cancel(); main thread only.
     private var current: WeakReference<RNAppAuthActivity>? = null
@@ -205,15 +228,16 @@ class RNAppAuthActivity : ComponentActivity() {
       Intent(context, RNAppAuthActivity::class.java).putExtras(launch.toBundle())
 
     /**
-     * Brings the activity back to the top with a cancel extra: CLEAR_TOP removes the browser above
-     * it, and the activity finishes without delivering. Main thread.
+     * Brings the activity back to the top with a cancel extra naming the launch: CLEAR_TOP removes
+     * the browser above it, and the activity finishes without delivering. Only for the launch whose
+     * request carries [state]: an instance that has taken a newer launch keeps it. Main thread.
      */
-    internal fun closeBrowser() {
+    internal fun closeBrowser(state: String) {
       val activity = current?.get() ?: return
-      if (activity.isFinishing || activity.isDestroyed) return
+      if (activity.isFinishing || activity.isDestroyed || activity.launch?.state != state) return
       activity.startActivity(
         Intent(activity, RNAppAuthActivity::class.java)
-          .putExtra(EXTRA_CANCEL, true)
+          .putExtra(EXTRA_CANCEL, state)
           .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
       )
     }

@@ -47,7 +47,7 @@ internal class AndroidPlatform(context: Context, currentActivity: () -> Activity
     done: (LaunchOutcome) -> Unit,
   ) = launcher.launchEndSession(configuration, request, shouldLaunch, done)
 
-  override fun closeBrowser() = launcher.close()
+  override fun closeBrowser(state: String) = launcher.close(state)
 
   override fun exchangeCode(delivery: Delivery, options: ExchangeOptions, done: (Settlement) -> Unit) =
     protocol.exchangeCode(delivery, options, done)

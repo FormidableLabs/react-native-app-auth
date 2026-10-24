@@ -72,9 +72,9 @@ class BrowserLauncher(
     launch(FlowKind.Logout, options, shouldLaunch, done) { AppAuthRequests.endSession(configuration, request) }
   }
 
-  /** Closes the browser of the flow in progress, if one is showing. */
-  fun close() {
-    main.post { RNAppAuthActivity.closeBrowser() }
+  /** Closes the browser of the launch whose request carries [state], if one is showing. */
+  fun close(state: String) {
+    main.post { RNAppAuthActivity.closeBrowser(state) }
   }
 
   private fun launch(

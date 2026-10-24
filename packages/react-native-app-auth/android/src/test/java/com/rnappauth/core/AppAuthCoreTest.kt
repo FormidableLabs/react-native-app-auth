@@ -591,6 +591,23 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun cancelClosesOnlyTheBrowserStepOfTheCancelledLaunch() {
+    // The close names the launch, so it cannot reach a newer flow's browser step.
+    val (_, second) = cancelledThenRelaunched()
+    assertEquals(listOf(platform.launches.first().state), platform.closedBrowsers)
+    assertTrue(cancel())
+    assertEquals(platform.launches.map { it.state }, platform.closedBrowsers)
+    assertEquals("error:flow_cancelled", second.outcome)
+  }
+
+  @Test
+  fun aFlowCancelledBeforeItBuiltItsLaunchClosesNothing() {
+    core.authorize(authorize(), Probe("authorize")::settle)
+    assertTrue(cancel())
+    assertEquals(emptyList<String>(), platform.closedBrowsers)
+  }
+
+  @Test
   fun aFlowCancelledBeforeItsBrowserOpenedNoLongerWantsIt() {
     val probe = Probe("authorize")
     core.authorize(authorize(), probe::settle)

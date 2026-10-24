@@ -85,8 +85,11 @@ interface Platform {
     done: (LaunchOutcome) -> Unit,
   )
 
-  /** Closes the browser a flow opened, if it is still showing. Best effort; the flow is settled already. */
-  fun closeBrowser()
+  /**
+   * Closes the browser of the launch whose request carries [state], if it is still showing. Best
+   * effort; the flow is settled already.
+   */
+  fun closeBrowser(state: String)
 
   /** Exchanges the code of [delivery] (a successful authorization response). */
   fun exchangeCode(delivery: Delivery, options: ExchangeOptions, done: (Settlement) -> Unit)

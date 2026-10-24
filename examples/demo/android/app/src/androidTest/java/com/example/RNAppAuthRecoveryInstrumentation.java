@@ -110,8 +110,9 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         check(CustomTabsClient.isAuthTabSupported(getTargetContext(), "com.android.chrome"), "f Chrome supports Auth Tab");
 
         boolean legacy = receivers().contains(LEGACY_RECEIVER);
+        // CLEAR_TASK: a task an interrupted run left behind would take the intent without a new host.
         host = startActivitySync(new Intent(getTargetContext(), com.facebook.react.devsupport.DevSettingsActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         waitForIdleSync();
 
         if (legacy) {
@@ -119,10 +120,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         } else {
             check(receivers().equals(Collections.singletonList(RECEIVER)), "g the migrated manifest sends the redirect to RNAppAuthRedirectActivity only");
             liveFlows();
+            cancelThenAuthorize();
         }
         authTabRedirects();
         // Before savedState(): its locale changes recreate the host, which the module flows open from.
         abandoned();
+        relaunched();
         savedState();
         authTabResults();
         recovery();
@@ -286,12 +289,15 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     }
 
     private RNAppAuthActivity launch(AuthorizationRequest request, BrowserPath path) throws Exception {
+        getTargetContext().startActivity(launchIntent(request, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        return activities.awaitNewBrowser();
+    }
+
+    /** What BrowserLauncher starts for [request]: RNAppAuthActivity with the launch, in the fake browser. */
+    private Intent launchIntent(AuthorizationRequest request, BrowserPath path) {
         BrowserLaunch launch = new BrowserLaunch(FlowKind.Authorize, request.jsonSerializeString(), request.state, path,
                 FAKE_BROWSER, true, false, false, path == BrowserPath.AuthTab ? AuthTabRedirect.Companion.of(REDIRECT) : null);
-        getTargetContext().startActivity(new Intent(getTargetContext(), RNAppAuthActivity.class)
-                .putExtras(launch.toBundle())
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        return activities.awaitNewBrowser();
+        return new Intent(getTargetContext(), RNAppAuthActivity.class).putExtras(launch.toBundle());
     }
 
     private RNAppAuthActivity launch(AuthorizationRequest request, BrowserPath path, Recorder recorder) throws Exception {
@@ -428,6 +434,123 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         shell("input keyevent KEYCODE_BACK");
         waitFor(() -> activities.hostResumes.get() > resumed);
         module.invalidate();
+    }
+
+    // ---- (j): a newer launch reaching a busy instance is never lost ----
+
+    private void relaunched() throws Exception {
+        clearStash();
+        Recorder recorder = new Recorder();
+        RNAppAuthActivity shown = launch(request(fixtureConfiguration(9), "older-state", "stay", null), BrowserPath.AuthTab, recorder);
+        int created = activities.created.size();
+        // singleTask: the newer launch clears the fake Auth Tab, whose RESULT_CANCELED is for the older one.
+        getTargetContext().startActivity(launchIntent(request(fixtureConfiguration(9), "newer-state", "result", AuthTabIntent.RESULT_OK),
+                BrowserPath.AuthTab).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        check(recorder.awaitPresented("newer-state") && redirectFor(recorder.awaitDelivery(), "newer-state") &&
+                        activities.awaitDestroyed(shown) && waitForQuiet(() -> recorder.deliveries.size() == 1) &&
+                        activities.created.size() == created,
+                "j a newer launch replaces an instance whose Auth Tab shows: it opens, and only its own result is delivered");
+        sink.stopListening(recorder);
+
+        Recorder finishing = new Recorder();
+        RNAppAuthActivity old = launch(request(fixtureConfiguration(9), "finishing-state", "stay", null), BrowserPath.AuthTab, finishing);
+        Intent newer = launchIntent(request(fixtureConfiguration(9), "redispatched-state", "result", AuthTabIntent.RESULT_OK), BrowserPath.AuthTab);
+        // The launch reaches the instance as a new intent after it started finishing.
+        runOnMainSync(() -> {
+            old.startActivity(newer);
+            old.finish();
+        });
+        RNAppAuthActivity fresh = activities.awaitNewBrowser();
+        check(fresh != old && finishing.awaitPresented("redispatched-state") &&
+                        waitForQuiet(() -> finishing.deliveries.size() == 2) &&
+                        cancelledFor(finishing.deliveries, "finishing-state") && redirectFor(finishing.deliveries, "redispatched-state") &&
+                        activities.awaitDestroyed(old) && activities.awaitDestroyed(fresh),
+                "j a launch that reaches an instance already finishing opens in a fresh instance; the old one settles only its own launch");
+        sink.stopListening(finishing);
+        closeFakeBrowser();
+    }
+
+    /** cancel() and then authorize() at once: the second flow opens and resolves, on each path. */
+    private void cancelThenAuthorize() throws Exception {
+        clearStash();
+        RNAppAuthModule module = module();
+        for (boolean authTab : new boolean[]{false, true}) {
+            String path = authTab ? "Auth Tab" : "Custom Tabs";
+            for (int run = 1; run <= 3; run++) {
+                String older = "cancelled-" + run + "-" + authTab;
+                String newer = "relaunched-" + run + "-" + authTab;
+                Result first = authorize(module, older, true, REDIRECT, authTab);
+                if (!waitFor(() -> opened(older))) throw new AssertionError("The first browser did not open");
+                Result cancel = new Result();
+                module.cancel(cancel.promise);
+                Result second = authorize(module, newer, true, REDIRECT, authTab);
+                boolean opened = waitFor(() -> opened(newer));
+                if (opened) redirect(newer, "code-" + newer);
+                Object code = opened ? second.await() : null;
+                int resumed = activities.hostResumes.get();
+                check(Boolean.TRUE.equals(cancel.await()) && "flow_cancelled".equals(first.error) && first.settlements.get() == 1 &&
+                                code != null && ("code-" + newer).equals(((ReadableMap) code).getString("authorizationCode")) &&
+                                second.settlements.get() == 1 &&
+                                waitFor(() -> activities.hostResumes.get() > resumed || topResumed().contains(host.getComponentName().getClassName())),
+                        "j " + path + " run " + run + ": cancel() then authorize() at once: the first rejects flow_cancelled, the second opens and resolves");
+                waitFor(this::noBrowserStep);
+            }
+        }
+        check(!stash.getHasPending(), "j nothing is left to claim after the cancelled and relaunched flows");
+        activities.skipCreated();
+        module.invalidate();
+    }
+
+    /**
+     * A live RNAppAuthActivity has taken the launch whose request carries [state] and its browser
+     * shows: the activity stopped after it last resumed, which is where it opens the browser.
+     */
+    private boolean opened(String state) {
+        try {
+            java.lang.reflect.Field launch = RNAppAuthActivity.class.getDeclaredField("launch");
+            java.lang.reflect.Field started = RNAppAuthActivity.class.getDeclaredField("started");
+            launch.setAccessible(true);
+            started.setAccessible(true);
+            synchronized (activities.created) {
+                for (RNAppAuthActivity activity : activities.created) {
+                    if (activities.destroyed.contains(activity)) continue;
+                    BrowserLaunch current = (BrowserLaunch) launch.get(activity);
+                    if (current != null && state.equals(current.getState()) && started.getBoolean(activity) &&
+                            activities.coveredSinceResumed(activity)) return true;
+                }
+            }
+            return false;
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
+    private boolean noBrowserStep() {
+        synchronized (activities.created) {
+            for (RNAppAuthActivity activity : activities.created) if (!activities.destroyed.contains(activity)) return false;
+        }
+        return true;
+    }
+
+    private static boolean redirectFor(Delivery delivery, String state) {
+        RedirectOutcome outcome = delivery.getOutcome();
+        return state.equals(delivery.getLaunchState()) && outcome instanceof RedirectOutcome.Redirect &&
+                ((RedirectOutcome.Redirect) outcome).getStateMatches() && state.equals(((RedirectOutcome.Redirect) outcome).getState());
+    }
+
+    private static boolean redirectFor(List<Delivery> deliveries, String state) {
+        synchronized (deliveries) {
+            return deliveries.stream().filter(delivery -> state.equals(delivery.getLaunchState())).count() == 1 &&
+                    deliveries.stream().anyMatch(delivery -> redirectFor(delivery, state));
+        }
+    }
+
+    private static boolean cancelledFor(List<Delivery> deliveries, String state) {
+        synchronized (deliveries) {
+            return deliveries.stream().filter(delivery -> state.equals(delivery.getLaunchState())).count() == 1 &&
+                    deliveries.stream().anyMatch(delivery -> state.equals(delivery.getLaunchState()) &&
+                            delivery.getOutcome() instanceof RedirectOutcome.UserCancelled && !delivery.getRecoverable());
+        }
     }
 
     /** Closes a fake browser left open (rnaa_fake=stay) once its RNAppAuthActivity is gone. */
@@ -693,11 +816,17 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         final List<Activity> stopped = Collections.synchronizedList(new ArrayList<>());
         final List<Activity> destroyed = Collections.synchronizedList(new ArrayList<>());
         final AtomicInteger hostResumes = new AtomicInteger();
+        private final AtomicInteger clock = new AtomicInteger();
+        private final Map<Activity, Integer> lastResumed = Collections.synchronizedMap(new HashMap<>());
+        private final Map<Activity, Integer> lastStopped = Collections.synchronizedMap(new HashMap<>());
         /** Finishes the next RNAppAuthActivity at the end of its onCreate, before it can open the browser. */
         volatile boolean finishNextOnCreate;
         private int seen;
 
         int seen() { return seen; }
+
+        /** Instances created so far are not new browsers for awaitNewBrowser(). */
+        void skipCreated() { seen = created.size(); }
 
         RNAppAuthActivity awaitNewBrowser() throws InterruptedException {
             if (!waitFor(() -> created.size() > seen)) throw new AssertionError("RNAppAuthActivity did not start");
@@ -705,6 +834,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         }
 
         boolean awaitDestroyed(Activity activity) throws InterruptedException { return waitFor(() -> destroyed.contains(activity)); }
+
+        boolean coveredSinceResumed(Activity activity) {
+            Integer resumed = lastResumed.get(activity);
+            Integer stopped = lastStopped.get(activity);
+            return resumed != null && stopped != null && stopped > resumed;
+        }
 
         @Override public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
             if (activity instanceof RNAppAuthActivity) {
@@ -718,8 +853,14 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 activity.finish();
             }
         }
-        @Override public void onActivityResumed(Activity activity) { if (activity == host) hostResumes.incrementAndGet(); }
-        @Override public void onActivityStopped(Activity activity) { stopped.add(activity); }
+        @Override public void onActivityResumed(Activity activity) {
+            lastResumed.put(activity, clock.incrementAndGet());
+            if (activity == host) hostResumes.incrementAndGet();
+        }
+        @Override public void onActivityStopped(Activity activity) {
+            lastStopped.put(activity, clock.incrementAndGet());
+            stopped.add(activity);
+        }
         @Override public void onActivityDestroyed(Activity activity) { destroyed.add(activity); }
         @Override public void onActivityStarted(Activity activity) { }
         @Override public void onActivityPaused(Activity activity) { }

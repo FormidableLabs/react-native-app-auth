@@ -207,7 +207,8 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
   fun cancel(reply: Reply) {
     val result = coordinator.cancel()
     run(result.commands)
-    if (result.cancelled) platform.closeBrowser()
+    // Only the cancelled flow's own browser step: a newer flow's launch may already be on its way.
+    if (result.cancelled) result.state?.let(platform::closeBrowser)
     reply.settle(Settlement.Success(result.cancelled))
   }
 
