@@ -39,6 +39,7 @@
     "ios/Core/FlowCoordinator.swift",
     "ios/Core/FlowTypes.swift",
     "ios/Core/Platform.swift",
+    "ios/Core/RequestParser.swift",
     "ios/Core/Requests.swift",
     "ios/RNAppAuth.h",
     "ios/RNAppAuth.mm",
