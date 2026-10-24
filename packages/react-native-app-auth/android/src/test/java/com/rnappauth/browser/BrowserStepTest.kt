@@ -104,5 +104,25 @@ class BrowserStepTest {
   fun anHttpsRedirectGoesToTheAuthTabAsHostAndPath() {
     assertEquals(AuthTabRedirect.Https("auth.example.com", "/callback"), AuthTabRedirect.of("https://auth.example.com/callback?x=1"))
     assertEquals(AuthTabRedirect.Https("auth.example.com", "/"), AuthTabRedirect.of("https://auth.example.com"))
+    assertEquals(AuthTabRedirect.Https("auth.example.com", "/cb"), AuthTabRedirect.of("https://user@auth.example.com:8443/cb#x"))
+  }
+
+  @Test
+  fun anyRedirectWithASchemeGoesToTheAuthTabAsCustomTabsTakesIt() {
+    // java.net.URI threw on these, in the activity, and the app crashed.
+    assertEquals(AuthTabRedirect.Scheme("com.example.app"), AuthTabRedirect.of("com.example.app:/cb|x"))
+    assertEquals(AuthTabRedirect.Scheme("com.example.app"), AuthTabRedirect.of("com.example.app:/oauth2redirect"))
+    assertEquals(AuthTabRedirect.Scheme("com.example.app"), AuthTabRedirect.of("com.example.app:/cb path?x={y}"))
+    assertEquals(AuthTabRedirect.Https("host", "/"), AuthTabRedirect.of("HTTPS://host"))
+  }
+
+  @Test
+  fun aRedirectTheAuthTabCannotTakeIsRejectedNamingIt() {
+    for (redirect in listOf("https:/cb", "callback", "https://", "https:///cb", ":cb", "/cb:x")) {
+      assertNull(redirect, AuthTabRedirect.of(redirect))
+    }
+    val failure = AuthTabRedirect.unsupported("https:/cb")
+    assertEquals("configuration_error", failure.code)
+    assertTrue(failure.message!!.contains("https:/cb"))
   }
 }

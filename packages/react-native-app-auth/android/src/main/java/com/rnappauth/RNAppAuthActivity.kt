@@ -111,9 +111,11 @@ class RNAppAuthActivity : ComponentActivity() {
         BrowserPath.CustomTabs -> openCustomTab(launch)
       }
     } catch (error: ActivityNotFoundException) {
-      settled = true
-      sink.presentFailed(launch.state, LaunchFailure.BrowserNotFound(error.message))
-      finish()
+      launchFailed(launch, LaunchFailure.BrowserNotFound(error.message))
+      return
+    } catch (error: Exception) {
+      // No exception of the browser step reaches the app: the flow rejects instead.
+      launchFailed(launch, LaunchFailure.StartFailed(error.message, error))
       return
     }
     sink.presented(launch.state)
@@ -138,7 +140,7 @@ class RNAppAuthActivity : ComponentActivity() {
   private fun openAuthTab(launch: BrowserLaunch) {
     val authTabIntent = AuthTabIntent.Builder().setEphemeralBrowsingEnabled(launch.ephemeral).build()
     authTabIntent.intent.setPackage(launch.browserPackage)
-    when (val redirect = AuthTabRedirect.of(launch.redirectUri().toString())) {
+    when (val redirect = checkNotNull(launch.authTab) { "The Auth Tab launch has no redirect" }) {
       is AuthTabRedirect.Scheme -> authTabIntent.launch(authTab, launch.browserUri(), redirect.scheme)
       is AuthTabRedirect.Https -> authTabIntent.launch(authTab, launch.browserUri(), redirect.host, redirect.path)
     }
@@ -149,6 +151,12 @@ class RNAppAuthActivity : ComponentActivity() {
     if (settled || intent.getBooleanExtra(EXTRA_CANCEL, false)) return
     val uri = result.resultUri
     settle(launch, AuthTabResults.outcome(result.resultCode, uri != null) { launch.redirect(requireNotNull(uri)) })
+  }
+
+  private fun launchFailed(launch: BrowserLaunch, failure: LaunchFailure) {
+    settled = true
+    sink.presentFailed(launch.state, failure)
+    finish()
   }
 
   private fun settle(launch: BrowserLaunch, outcome: RedirectOutcome) {

@@ -18,6 +18,7 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReadableMap;
 import com.rnappauth.RNAppAuthActivity;
 import com.rnappauth.RNAppAuthModule;
+import com.rnappauth.browser.AuthTabRedirect;
 import com.rnappauth.browser.BrowserLaunch;
 import com.rnappauth.browser.BrowserPath;
 import com.rnappauth.browser.BrowserResultSink;
@@ -119,6 +120,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             check(receivers().equals(Collections.singletonList(RECEIVER)), "g the migrated manifest sends the redirect to RNAppAuthRedirectActivity only");
             liveFlows();
         }
+        authTabRedirects();
         savedState();
         authTabResults();
         recovery();
@@ -189,12 +191,17 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     }
 
     private Result authorize(RNAppAuthModule module, String state, boolean skip) {
+        return authorize(module, state, skip, REDIRECT, false);
+    }
+
+    private Result authorize(RNAppAuthModule module, String state, boolean skip, String redirectUrl, boolean authTab) {
         JavaOnlyMap request = JavaOnlyMap.of(
                 "serviceConfiguration", JavaOnlyMap.of(
                         "authorizationEndpoint", "http://127.0.0.1:9/authorize",
                         "tokenEndpoint", "http://127.0.0.1:9/token"),
                 "clientId", "fixture-client",
-                "redirectUrl", REDIRECT,
+                "redirectUrl", redirectUrl,
+                "androidUseAuthTab", authTab,
                 "scopes", com.facebook.react.bridge.JavaOnlyArray.of("profile"),
                 "additionalParameters", JavaOnlyMap.of("state", state),
                 "dangerouslyAllowInsecureHttpRequests", true,
@@ -278,7 +285,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
 
     private RNAppAuthActivity launch(AuthorizationRequest request, BrowserPath path) throws Exception {
         BrowserLaunch launch = new BrowserLaunch(FlowKind.Authorize, request.jsonSerializeString(), request.state, path,
-                FAKE_BROWSER, true, false, false);
+                FAKE_BROWSER, true, false, false, path == BrowserPath.AuthTab ? AuthTabRedirect.Companion.of(REDIRECT) : null);
         getTargetContext().startActivity(new Intent(getTargetContext(), RNAppAuthActivity.class)
                 .putExtras(launch.toBundle())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -318,6 +325,20 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         } catch (java.io.IOException error) {
             throw new AssertionError(error);
         }
+    }
+
+    // ---- (l): the browser step crashes nothing ----
+
+    private void authTabRedirects() throws Exception {
+        clearStash();
+        RNAppAuthModule module = module();
+        int created = activities.created.size();
+        Result rejected = authorize(module, "bad-redirect-state", false, "https:/cb", true);
+        rejected.waitForSettlement();
+        check("configuration_error".equals(rejected.error) && rejected.message.contains("https:/cb") &&
+                activities.created.size() == created,
+                "S8a an Auth Tab redirect without a host rejects configuration_error naming it, and no activity starts");
+        module.invalidate();
     }
 
     // ---- (e): Auth Tab results through the launcher ----

@@ -25,8 +25,9 @@ import net.openid.appauth.browser.BrowserSelector
 /**
  * Starts a flow's browser step: builds AppAuth's request, selects the browser
  * (`androidAllowCustomBrowsers`) and the path (Auth Tab or Custom Tabs), checks on the Custom Tabs
- * path that the redirect reaches RNAppAuthRedirectActivity, and starts RNAppAuthActivity with
- * the launch, which opens the browser and reports back through [BrowserResultSink].
+ * path that the redirect reaches RNAppAuthRedirectActivity and on the Auth Tab path that the
+ * Auth Tab can take it, and starts RNAppAuthActivity with the launch, which opens the browser and
+ * reports back through [BrowserResultSink]. A failure rejects the flow; none reaches the app.
  *
  * Everything runs on the main thread. [shouldLaunch] is asked last, right before the activity
  * starts, and records the request's `state` for the flow.
@@ -110,14 +111,31 @@ class BrowserLauncher(
         browser.useCustomTab && CustomTabsClient.isAuthTabSupported(context, browser.packageName)
       }
     val state = checkNotNull(request.state) { "The request has no state" }
-    val launch =
-      BrowserLaunch(kind, request.jsonSerializeString(), state, path, browser.packageName, browser.useCustomTab, options.ephemeral, options.trustedWebActivity)
-    if (path == BrowserPath.CustomTabs) {
-      val redirect = launch.redirectUri()
-      RedirectReceivers.check(redirect.toString(), receivers(redirect))?.let { failure ->
-        return LaunchOutcome.Failed(LaunchFailure.Rejected(failure))
+    val redirect = BrowserLaunch.redirectUri(request)
+    val authTab =
+      when (path) {
+        BrowserPath.CustomTabs -> {
+          RedirectReceivers.check(redirect.toString(), receivers(redirect))?.let { failure ->
+            return LaunchOutcome.Failed(LaunchFailure.Rejected(failure))
+          }
+          null
+        }
+        BrowserPath.AuthTab ->
+          AuthTabRedirect.of(redirect.toString())
+            ?: return LaunchOutcome.Failed(LaunchFailure.Rejected(AuthTabRedirect.unsupported(redirect.toString())))
       }
-    }
+    val launch =
+      BrowserLaunch(
+        kind,
+        request.jsonSerializeString(),
+        state,
+        path,
+        browser.packageName,
+        browser.useCustomTab,
+        options.ephemeral,
+        options.trustedWebActivity,
+        authTab,
+      )
     if (!shouldLaunch(state)) return LaunchOutcome.Skipped
     val activity = currentActivity()
     check(activity != null && !activity.isFinishing && !activity.isDestroyed) {

@@ -15,6 +15,7 @@ import net.openid.appauth.EndSessionRequest
  * state, so a recreated activity can still open nothing twice and parse the redirect against the
  * request that was sent. [request] is AppAuth's serialized request, which includes the service
  * configuration and the discovery document; [state] is its `state`, the flow's name in browser events.
+ * [authTab] is how the Auth Tab takes the redirect, resolved by the launcher; null on Custom Tabs.
  */
 class BrowserLaunch(
   val kind: FlowKind,
@@ -25,6 +26,7 @@ class BrowserLaunch(
   val customTab: Boolean,
   val ephemeral: Boolean,
   val trustedWebActivity: Boolean,
+  val authTab: AuthTabRedirect?,
 ) {
   private val parsed: AuthorizationManagementRequest by lazy {
     when (kind) {
@@ -36,12 +38,7 @@ class BrowserLaunch(
   /** The URL the browser opens. */
   fun browserUri(): Uri = parsed.toUri()
 
-  fun redirectUri(): Uri =
-    when (val request = parsed) {
-      is AuthorizationRequest -> request.redirectUri
-      is EndSessionRequest -> requireNotNull(request.postLogoutRedirectUri) { "The logout has no postLogoutRedirectUrl" }
-      else -> error("Unexpected request ${request.javaClass.name}")
-    }
+  fun redirectUri(): Uri = redirectUri(parsed)
 
   fun redirect(uri: Uri): RedirectOutcome =
     try {
@@ -64,6 +61,14 @@ class BrowserLaunch(
       putBoolean(CUSTOM_TAB, customTab)
       putBoolean(EPHEMERAL, ephemeral)
       putBoolean(TRUSTED_WEB_ACTIVITY, trustedWebActivity)
+      when (authTab) {
+        is AuthTabRedirect.Scheme -> putString(AUTH_TAB_SCHEME, authTab.scheme)
+        is AuthTabRedirect.Https -> {
+          putString(AUTH_TAB_HOST, authTab.host)
+          putString(AUTH_TAB_PATH, authTab.path)
+        }
+        null -> Unit
+      }
     }
 
   companion object {
@@ -75,6 +80,17 @@ class BrowserLaunch(
     private const val CUSTOM_TAB = "com.rnappauth.customTab"
     private const val EPHEMERAL = "com.rnappauth.ephemeral"
     private const val TRUSTED_WEB_ACTIVITY = "com.rnappauth.trustedWebActivity"
+    private const val AUTH_TAB_SCHEME = "com.rnappauth.authTabScheme"
+    private const val AUTH_TAB_HOST = "com.rnappauth.authTabHost"
+    private const val AUTH_TAB_PATH = "com.rnappauth.authTabPath"
+
+    /** Where [request]'s browser step returns: the redirect URL, or the post-logout one. */
+    fun redirectUri(request: AuthorizationManagementRequest): Uri =
+      when (request) {
+        is AuthorizationRequest -> request.redirectUri
+        is EndSessionRequest -> requireNotNull(request.postLogoutRedirectUri) { "The logout has no postLogoutRedirectUrl" }
+        else -> error("Unexpected request ${request.javaClass.name}")
+      }
 
     /** The launch in [bundle], or null when it carries none (a redirect or a cancel). */
     fun from(bundle: Bundle?): BrowserLaunch? {
@@ -88,6 +104,9 @@ class BrowserLaunch(
         customTab = bundle.getBoolean(CUSTOM_TAB),
         ephemeral = bundle.getBoolean(EPHEMERAL),
         trustedWebActivity = bundle.getBoolean(TRUSTED_WEB_ACTIVITY),
+        authTab =
+          bundle.getString(AUTH_TAB_SCHEME)?.let { AuthTabRedirect.Scheme(it) }
+            ?: bundle.getString(AUTH_TAB_HOST)?.let { AuthTabRedirect.Https(it, requireNotNull(bundle.getString(AUTH_TAB_PATH))) },
       )
     }
   }
