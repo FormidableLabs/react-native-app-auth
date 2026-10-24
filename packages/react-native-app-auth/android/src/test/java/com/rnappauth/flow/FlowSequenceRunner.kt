@@ -1,8 +1,10 @@
 package com.rnappauth.flow
 
+import androidx.browser.auth.AuthTabIntent
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.rnappauth.browser.AuthTabResults
 import java.io.File
 import kotlin.random.Random
 
@@ -156,7 +158,7 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
       "redirect" -> redirect(event.params)
       "lateEvent" -> redirect(mapOf("state" to "match"))
       "userCancel" -> deliver(RedirectOutcome.UserCancelled("User cancelled flow"))
-      "resultCode" -> deliver(RedirectOutcome.Failed(RedirectError(null, "Unexpected result: ${event.params["code"]}")))
+      "resultCode" -> resultCode(event.params.getValue("code"))
       "cancel" -> cancelReturned += harness.cancel()
       "exchange" -> {
         check(harness.state == FlowState.Exchanging && harness.hasPendingExchange) {
@@ -222,7 +224,23 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
     return probe
   }
 
+  // An Auth Tab result code goes through the activity's own mapping, with a result URI that
+  // would pass as this attempt's redirect, so a code mapped like RESULT_OK reaches the exchange.
+  private fun resultCode(code: String) {
+    val resultCode =
+      when (code) {
+        "verificationFailed" -> AuthTabIntent.RESULT_VERIFICATION_FAILED
+        "verificationTimedOut" -> AuthTabIntent.RESULT_VERIFICATION_TIMED_OUT
+        else -> AuthTabIntent.RESULT_UNKNOWN_CODE
+      }
+    deliver(AuthTabResults.outcome(resultCode, hasResultUri = true) { redirectOutcome(mapOf("state" to "match")) })
+  }
+
   private fun redirect(params: Map<String, String>) {
+    deliver(redirectOutcome(params))
+  }
+
+  private fun redirectOutcome(params: Map<String, String>): RedirectOutcome {
     val iss =
       when (params["iss"]) {
         "match" -> EXPECTED_ISSUER
@@ -236,16 +254,14 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
         "mismatch" -> "state-from-elsewhere"
         else -> null
       }
-    deliver(
-      RedirectOutcome.Redirect(
-        error = error,
-        state = state,
-        // Compared by the browser activity with the request it saved for this attempt.
-        stateMatches = state == attemptState,
-        iss = iss,
-        requestPolicy = attemptPolicy,
-        result = "result:code-$attempt",
-      ),
+    return RedirectOutcome.Redirect(
+      error = error,
+      state = state,
+      // Compared by the browser activity with the request it saved for this attempt.
+      stateMatches = state == attemptState,
+      iss = iss,
+      requestPolicy = attemptPolicy,
+      result = "result:code-$attempt",
     )
   }
 
