@@ -14,7 +14,8 @@ import com.rnappauth.requests.ServiceConfigurationRequest
 /**
  * A [Platform] that records every call and lets the test decide when (and how) each finishes.
  * Discovery answers at once unless [holdDiscovery] is set; launches, exchanges, refreshes and
- * registrations wait for the test.
+ * registrations wait for the test. Like the real connection builder, discovery of an `http://`
+ * issuer fails unless the call allows insecure requests.
  */
 class FakePlatform : Platform {
   /** One launch; [state] is the `state` of the request the platform would have built for it. */
@@ -61,7 +62,13 @@ class FakePlatform : Platform {
   }
 
   fun answer(fetch: Fetch) {
-    val failure = discoveryFailure
+    val failure =
+      discoveryFailure
+        ?: if (fetch.issuer.startsWith("http://") && !fetch.connection.allowInsecureHttp) {
+          Failure("service_configuration_fetch_error", "Only https connections are permitted")
+        } else {
+          null
+        }
     fetch.done(
       if (failure != null) {
         ConfigurationResult.Failed(failure)

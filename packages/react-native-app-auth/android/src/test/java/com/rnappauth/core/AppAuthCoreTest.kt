@@ -156,6 +156,43 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun aDocumentAnInsecureCallFetchedIsNeverServedToASecureCall() {
+    // The cache is keyed by issuer and insecure mode, so the secure call fetches over
+    // https itself and fails, whichever insecure call filled the cache first.
+    val issuer = "http://insecure.example"
+    val insecureFirst =
+      listOf<(AppAuthCore) -> Unit>(
+        { core -> core.prefetchConfiguration(prefetch(issuer = issuer, insecure = true), Probe("prefetch")::settle) },
+        { core ->
+          core.authorize(authorize(issuer = issuer, insecure = true), Probe("insecure authorize")::settle)
+          core.cancel {}
+        },
+      )
+    for (first in insecureFirst) {
+      val platform = FakePlatform()
+      val core = AppAuthCore(platform, RecoveryStash { it.token })
+      first(core)
+      val launchesBefore = platform.launches.size
+      val secure = Probe("secure authorize")
+      core.authorize(authorize(issuer = issuer, insecure = false), secure::settle)
+      assertEquals("error:service_configuration_fetch_error", secure.outcome)
+      assertEquals(launchesBefore, platform.launches.size)
+      assertEquals(listOf(true, false), platform.fetches.map { it.connection.allowInsecureHttp })
+    }
+  }
+
+  @Test
+  fun aSecureCallsDocumentIsServedToLaterSecureCalls() {
+    core.prefetchConfiguration(prefetch(), Probe("prefetch")::settle)
+    core.authorize(authorize(), Probe("authorize")::settle)
+    assertEquals(1, platform.fetches.size)
+    assertEquals("discovered:https://issuer.example", platform.launches.single().configuration.native)
+    // An insecure call does not share it: it fetches its own.
+    core.refresh(refresh(insecure = true), Probe("insecure refresh")::settle)
+    assertEquals(listOf(false, true), platform.fetches.map { it.connection.allowInsecureHttp })
+  }
+
+  @Test
   fun unusableEndpointsRejectWithConfigurationError() {
     val probes = List(3) { Probe("call-$it") }
     val incomplete = ServiceConfigurationRequest(null, "https://explicit.example/token", null, null)
@@ -608,14 +645,16 @@ class AppAuthCoreTest {
     serviceConfiguration: ServiceConfigurationRequest? = null,
     warm: Boolean = false,
     browsers: List<String>? = null,
+    issuer: String = "https://issuer.example",
+    insecure: Boolean = false,
   ) =
     PrefetchConfigurationRequest(
-      issuer = "https://issuer.example",
+      issuer = issuer,
       serviceConfiguration = serviceConfiguration,
       customHeaders = null,
       additionalHeaders = null,
       connectionTimeoutMillis = 15000.0,
-      dangerouslyAllowInsecureHttpRequests = false,
+      dangerouslyAllowInsecureHttpRequests = insecure,
       warmAndPrefetchChrome = warm,
       androidAllowCustomBrowsers = browsers,
     )

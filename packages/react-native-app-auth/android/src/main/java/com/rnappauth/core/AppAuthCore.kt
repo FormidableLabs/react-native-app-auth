@@ -34,7 +34,8 @@ fun interface Reply {
  * parsed request and a [Reply]. Interactive flows go through the [FlowCoordinator]; everything a call
  * needs (headers, timeout, insecure mode, client secret, exchange options) comes from its own
  * request and travels with it, so no call can change another (I6). The only shared state is the
- * discovery cache, keyed by issuer, which an explicit `serviceConfiguration` bypasses.
+ * discovery cache, keyed by issuer and insecure mode, which an explicit `serviceConfiguration`
+ * bypasses: a document fetched by an insecure call is never served to a secure one.
  *
  * Thread safety: methods may be called from any thread. Commands run on the thread of the event
  * that produced them, after the coordinator's lock is released.
@@ -48,7 +49,9 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
   )
 
   private val coordinator = FlowCoordinator<Call>(stash)
-  private val configurations = ConcurrentHashMap<String, ServiceConfig>()
+  private val configurations = ConcurrentHashMap<CacheKey, ServiceConfig>()
+
+  private data class CacheKey(val issuer: String, val insecure: Boolean)
 
   val flowState: FlowState get() = coordinator.state
   val ignoredEvents: Int get() = coordinator.ignoredEvents
@@ -80,7 +83,7 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
       // As in 9.x, endpoints given to prefetch are remembered for the issuer when it has none yet.
       val result = explicitConfiguration(explicit, issuer)
       if (result is ConfigurationResult.Found && issuer != null) {
-        configurations.putIfAbsent(issuer, result.configuration)
+        configurations.putIfAbsent(CacheKey(issuer, request.dangerouslyAllowInsecureHttpRequests), result.configuration)
       }
       done(result)
     } else {
@@ -266,7 +269,10 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
     }
   }
 
-  /** Explicit endpoints win, then the cache, then discovery, whose result is cached per issuer. */
+  /**
+   * Explicit endpoints win, then the cache, then discovery, whose result is cached per issuer and
+   * insecure mode, so a secure call always fetches over https itself.
+   */
   private fun configuration(
     issuer: String?,
     explicit: ServiceConfigurationRequest?,
@@ -281,14 +287,15 @@ class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>
       done(ConfigurationResult.Failed(Failure(CONFIGURATION_ERROR, "Pass an issuer or a serviceConfiguration")))
       return
     }
-    val cached = configurations[issuer]
+    val key = CacheKey(issuer, connection.allowInsecureHttp)
+    val cached = configurations[key]
     if (cached != null) {
       done(ConfigurationResult.Found(cached))
       return
     }
     platform.fetchConfiguration(issuer, connection) { result ->
       if (result is ConfigurationResult.Found) {
-        configurations[issuer] = result.configuration
+        configurations[key] = result.configuration
       }
       done(result)
     }
