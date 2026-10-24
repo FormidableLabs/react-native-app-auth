@@ -126,6 +126,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         // Before savedState(): its locale changes recreate the host, which the module flows open from.
         abandoned();
         relaunched();
+        datalessRedirect();
         savedState();
         authTabResults();
         recovery();
@@ -468,6 +469,24 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 "j a launch that reaches an instance already finishing opens in a fresh instance; the old one settles only its own launch");
         sink.stopListening(finishing);
         closeFakeBrowser();
+    }
+
+    // ---- (k): the exported redirect receiver forwards only a redirect ----
+
+    private void datalessRedirect() throws Exception {
+        clearStash();
+        Recorder recorder = new Recorder();
+        RNAppAuthActivity waiting = launch(request(fixtureConfiguration(9), "dataless-state", "stay", null), BrowserPath.CustomTabs, recorder);
+        int received = activities.receivers.get();
+        getTargetContext().startActivity(new Intent().setClassName(getTargetContext(), RECEIVER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        check(waitFor(() -> activities.receivers.get() > received) && awaitFakeBrowserInFront() &&
+                        waitForQuiet(recorder.deliveries::isEmpty) && !activities.destroyed.contains(waiting),
+                "k RNAppAuthRedirectActivity started without data forwards nothing: no delivery, and the launch still waits");
+        redirect("dataless-state", "dataless-code");
+        Delivery delivery = recorder.awaitDelivery();
+        check(redirectFor(delivery, "dataless-state") && activities.awaitDestroyed(waiting) && waitForQuiet(() -> recorder.deliveries.size() == 1),
+                "k the redirect with data then settles the launch once");
+        sink.stopListening(recorder);
     }
 
     /** cancel() and then authorize() at once: the second flow opens and resolves, on each path. */
@@ -816,6 +835,8 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         final List<Activity> stopped = Collections.synchronizedList(new ArrayList<>());
         final List<Activity> destroyed = Collections.synchronizedList(new ArrayList<>());
         final AtomicInteger hostResumes = new AtomicInteger();
+        /** RNAppAuthRedirectActivity instances that have finished their onCreate. */
+        final AtomicInteger receivers = new AtomicInteger();
         private final AtomicInteger clock = new AtomicInteger();
         private final Map<Activity, Integer> lastResumed = Collections.synchronizedMap(new HashMap<>());
         private final Map<Activity, Integer> lastStopped = Collections.synchronizedMap(new HashMap<>());
@@ -848,6 +869,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             }
         }
         @Override public void onActivityPostCreated(Activity activity, Bundle savedInstanceState) {
+            if (activity.getClass().getName().equals(RECEIVER)) receivers.incrementAndGet();
             if (activity instanceof RNAppAuthActivity && finishNextOnCreate) {
                 finishNextOnCreate = false;
                 activity.finish();
