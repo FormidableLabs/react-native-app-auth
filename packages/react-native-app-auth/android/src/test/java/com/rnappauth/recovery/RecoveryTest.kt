@@ -379,6 +379,18 @@ class RecoveryTest {
   }
 
   @Test
+  fun theOldModuleStoppingDoesNotClearTheNewModulesListener() {
+    // A reload: the new module listens, then the old one is invalidated. Only the old listener goes.
+    val old = core()
+    val reloaded = core()
+    invalidate(old)
+    val probe = live(reloaded)
+    deliver(response())
+    assertEquals("result", probe.outcome)
+    assertFalse(stash.hasPending)
+  }
+
+  @Test
   fun theSinkOffersToTheStashBeforeTheLiveModuleSeesTheResult() {
     // If the live module does not take a result (it is going away), the result must already be safe.
     var stashedFirst: Boolean? = null

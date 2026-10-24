@@ -38,6 +38,9 @@ class BrowserResultSink(
 
   @Volatile private var listener: Listener? = null
 
+  // Synchronized with stopListening, so the old module's stop cannot interleave with the new
+  // module's listen and clear the new listener.
+  @Synchronized
   fun listen(listener: Listener) {
     this.listener = listener
   }
