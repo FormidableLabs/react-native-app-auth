@@ -187,6 +187,34 @@ final class ErrorMappingTests: XCTestCase {
     }
   }
 
+  /// AppAuth wraps every ASWebAuthenticationSession error as −3. Only canceledLogin (1), or a −3
+  /// with no ASWeb error under it, is the person's cancel; a sheet that could not be shown is a
+  /// launch failure.
+  func testASWebErrorsUnderAUserCancel() {
+    func outcome(_ domain: String?, _ code: Int?, _ kind: FlowKind) -> RedirectOutcome {
+      ErrorMapping.sessionOutcome(
+        ErrorFields(
+          domain: ErrorMapping.generalDomain, code: ErrorMapping.userCanceledAuthorizationFlow, description: "AppAuth text",
+          underlying: domain.map { _ in "Session text" }, underlyingDomain: domain, underlyingCode: code),
+        kind: kind)
+    }
+    let asweb = ErrorMapping.webAuthenticationSessionDomain
+    for kind in [FlowKind.authorize, .logout] {
+      for code in [2, 3] {
+        guard case .failed(let error) = outcome(asweb, code, kind) else { return XCTFail("ASWeb \(code) is a launch failure") }
+        XCTAssertEqual(error.code, kind == .authorize ? "authentication_failed" : "end_session_failed")
+        XCTAssertEqual(error.message, "AppAuth text")
+        XCTAssertEqual(error.nativeError, "Session text")
+      }
+      for (domain, code) in [(asweb, 1), (nil, nil), ("NSURLErrorDomain", 2)] as [(String?, Int?)] {
+        guard case .userCancelled(let message) = outcome(domain, code, kind) else {
+          return XCTFail("\(domain ?? "no underlying error") \(code.map(String.init) ?? "") is a user cancel")
+        }
+        XCTAssertEqual(message, "AppAuth text")
+      }
+    }
+  }
+
   /// Every code the iOS core can reject with, besides a provider's OAuth error, is in the fixture's
   /// list for 10.0.
   func testEveryCodeIsAFixtureCode() throws {

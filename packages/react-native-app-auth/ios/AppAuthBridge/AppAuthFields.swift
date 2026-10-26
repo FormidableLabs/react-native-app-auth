@@ -1,4 +1,5 @@
 import AppAuth
+import AuthenticationServices
 import Foundation
 
 // Copies the fields the core needs out of AppAuth's objects, so the result maps and the error
@@ -6,6 +7,10 @@ import Foundation
 
 extension ErrorFields {
   init(_ error: Error?) {
+    assert(
+      ErrorMapping.webAuthenticationSessionDomain == ASWebAuthenticationSessionErrorDomain
+        && ErrorMapping.webAuthenticationSessionCanceledLogin == ASWebAuthenticationSessionError.Code.canceledLogin.rawValue,
+      "ErrorMapping's copy of the ASWebAuthenticationSession error domain is stale")
     guard let error = error as NSError? else {
       self.init(domain: ErrorMapping.generalDomain, code: 0, description: "Unknown error")
       return
@@ -20,7 +25,8 @@ extension ErrorFields {
       oauthErrorDescription: oauth?[OIDOAuthErrorFieldErrorDescription] as? String,
       underlying: underlying?.localizedDescription,
       redirectState: (oauth?["state"] ?? error.userInfo["state"]) as? String,
-      redirectIss: (oauth?["iss"] ?? error.userInfo["iss"]) as? String)
+      redirectIss: (oauth?["iss"] ?? error.userInfo["iss"]) as? String, underlyingDomain: underlying?.domain,
+      underlyingCode: underlying?.code)
   }
 }
 

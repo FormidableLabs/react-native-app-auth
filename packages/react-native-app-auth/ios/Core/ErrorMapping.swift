@@ -11,13 +11,18 @@ public struct ErrorFields: Equatable {
   public var oauthErrorDescription: String?
   /// `NSUnderlyingErrorKey`'s `localizedDescription`, which JS exposes as `error.nativeError`.
   public var underlying: String?
+  /// `NSUnderlyingErrorKey`'s domain and code: AppAuth wraps every `ASWebAuthenticationSession`
+  /// error as a user cancel, and only these tell them apart.
+  public var underlyingDomain: String?
+  public var underlyingCode: Int?
   /// For a state mismatch, the redirect's own parameters, which AppAuth puts in `userInfo`.
   public var redirectState: String?
   public var redirectIss: String?
 
   public init(
     domain: String, code: Int, description: String? = nil, oauthError: String? = nil, oauthErrorDescription: String? = nil,
-    underlying: String? = nil, redirectState: String? = nil, redirectIss: String? = nil
+    underlying: String? = nil, redirectState: String? = nil, redirectIss: String? = nil, underlyingDomain: String? = nil,
+    underlyingCode: Int? = nil
   ) {
     self.domain = domain
     self.code = code
@@ -27,6 +32,8 @@ public struct ErrorFields: Equatable {
     self.underlying = underlying
     self.redirectState = redirectState
     self.redirectIss = redirectIss
+    self.underlyingDomain = underlyingDomain
+    self.underlyingCode = underlyingCode
   }
 }
 
@@ -51,6 +58,13 @@ public enum ErrorMapping {
 
   /// OIDErrorCodeOAuthClientError: in the authorization domain, the state check failed.
   public static let oauthClientError = -0xEFFF
+
+  /// `ASWebAuthenticationSessionErrorDomain`, as a string because the core imports only Foundation.
+  /// The adapter asserts in debug builds that the two are equal.
+  public static let webAuthenticationSessionDomain = "com.apple.AuthenticationServices.WebAuthenticationSession"
+  /// `ASWebAuthenticationSessionError.Code.canceledLogin`: the person closed the sheet. The other
+  /// codes (2, 3) mean the sheet could not be shown.
+  public static let webAuthenticationSessionCanceledLogin = 1
 
   public static let serviceConfigurationFetchError = "service_configuration_fetch_error"
   public static let tokenExchangeFailed = "token_exchange_failed"
@@ -78,6 +92,11 @@ public enum ErrorMapping {
   /// settles `authentication_error` (logout: `end_session_failed`).
   public static func sessionOutcome(_ error: ErrorFields, kind: FlowKind) -> RedirectOutcome {
     if error.domain == generalDomain && error.code == userCanceledAuthorizationFlow {
+      if error.underlyingDomain == webAuthenticationSessionDomain && error.underlyingCode != webAuthenticationSessionCanceledLogin {
+        // AppAuth reports a sheet that could not be shown (no or an invalid presentation context)
+        // as a user cancel too.
+        return launchFailure(error, kind: kind)
+      }
       // The person closed the sheet or declined the system sign-in alert; also what a session
       // closed by cancel() reports, which arrives for a flow already settled.
       return .userCancelled(message: message(error))
@@ -96,6 +115,11 @@ public enum ErrorMapping {
       // AppAuth's state check failed: hand the coordinator the state the redirect carried.
       return .redirect(Redirect(error: nil, state: error.redirectState, iss: error.redirectIss, result: nil))
     }
+    return launchFailure(error, kind: kind)
+  }
+
+  /// The browser step failed: `authentication_failed`, or `end_session_failed` for logout.
+  static func launchFailure(_ error: ErrorFields, kind: FlowKind) -> RedirectOutcome {
     let code = kind == .authorize ? ErrorCode.authenticationFailed : ErrorCode.endSessionFailed
     return .failed(RedirectError(code: code, message: message(error), nativeError: error.underlying))
   }
