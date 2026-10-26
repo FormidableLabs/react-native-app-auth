@@ -405,12 +405,13 @@ final class AppAuthPlatform: Platform {
   }
 
   /// The authorization request, as 9.x built it: a `state` or `nonce` in additionalParameters is
-  /// used as the request's own and removed from the extra parameters.
+  /// used as the request's own and removed from the extra parameters. Like logout's, the request
+  /// always has a state, so a skipped launch only ever means the coordinator declined it.
   static func authorizationRequest(
     _ configuration: OIDServiceConfiguration, _ request: AuthorizeRequest, _ redirectURL: URL
   ) -> OIDAuthorizationRequest {
     var parameters = request.additionalParameters ?? [:]
-    let state = parameters.removeValue(forKey: "state") ?? OIDAuthorizationRequest.generateState()
+    let state = parameters.removeValue(forKey: "state") ?? OIDAuthorizationRequest.generateState() ?? UUID().uuidString
     let suppliedNonce = parameters.removeValue(forKey: "nonce")
     let nonce = request.useNonce ? (suppliedNonce ?? OIDAuthorizationRequest.generateState()) : nil
     let verifier = request.usePKCE ? OIDAuthorizationRequest.generateCodeVerifier() : nil
