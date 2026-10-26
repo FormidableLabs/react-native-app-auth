@@ -42,7 +42,8 @@
             "enableSceneSupport": true
           }
         }
-      ]
+      ],
+      "expo-status-bar"
     ]
   }
 }
