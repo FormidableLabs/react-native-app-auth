@@ -133,7 +133,7 @@ final class AppAuthCoreTests: XCTestCase {
     platform.launches[0].deliver(redirectDelivery(launchState: "state-old", state: "state-old", code: "c"))
     XCTAssertEqual(a.settlements, 0)
     XCTAssertEqual(core.ignoredEvents, 1)
-    XCTAssertEqual(core.redirectTarget, "state-A")
+    XCTAssertEqual(core.redirectTarget(for: callback("code=c&state=state-A")), "state-A")
   }
 
   // MARK: - Presentation
@@ -227,15 +227,55 @@ final class AppAuthCoreTests: XCTestCase {
   // MARK: - The redirect URL path
 
   func testRedirectTargetIsTheWaitingFlowsState() {
-    XCTAssertNil(core.redirectTarget)
+    let url = callback("code=c&state=s")
+    XCTAssertNil(core.redirectTarget(for: url))
     _ = authorize()
-    XCTAssertNil(core.redirectTarget)
+    XCTAssertNil(core.redirectTarget(for: url))
     present(0, state: "s")
-    XCTAssertEqual(core.redirectTarget, "s")
+    XCTAssertEqual(core.redirectTarget(for: url), "s")
     redirect(0, state: "s", code: "c")
-    XCTAssertNil(core.redirectTarget)
+    XCTAssertNil(core.redirectTarget(for: url))
     platform.exchanges[0].done(.success("tokens"))
-    XCTAssertNil(core.redirectTarget)
+    XCTAssertNil(core.redirectTarget(for: url))
+  }
+
+  /// The URL path takes only a URL whose single `state` is the live launch's, whatever the
+  /// agent and the flow kind; any other URL is the app's.
+  func testRedirectTargetTakesOnlyAURLAddressedToTheLiveLaunch() {
+    for (kind, browser) in [(FlowKind.authorize, nil), (.authorize, "safari"), (.logout, nil), (.logout, "safari")] as [(FlowKind, String?)] {
+      let platform = FakePlatform()
+      let core = AppAuthCore(platform: platform)
+      let probe = Probe("\(kind) \(browser ?? "default")")
+      if kind == .authorize {
+        var request = authorizeRequest()
+        request.iosCustomBrowser = browser
+        core.authorize(request, reply: probe.settle)
+      } else {
+        var request = logoutRequest()
+        request.iosCustomBrowser = browser
+        core.logout(request, reply: probe.settle)
+      }
+      XCTAssertTrue(platform.launches[0].shouldLaunch("live"))
+      platform.launches[0].done(.presented)
+
+      let target = { (query: String) in core.redirectTarget(for: self.callback(query)) }
+      XCTAssertEqual(target("code=c&state=live"), "live", probe.label)
+      // The provider's error, sent to the launch, still settles the flow through its session.
+      XCTAssertEqual(target("error=access_denied&state=live"), "live", probe.label)
+      XCTAssertNil(target("code=c&state=wrong"), probe.label)
+      XCTAssertNil(target("error=access_denied&state=wrong"), probe.label)
+      XCTAssertNil(target("code=c"), probe.label)
+      XCTAssertNil(target("error=access_denied"), probe.label)
+      XCTAssertNil(target("code=c&state="), probe.label)
+      XCTAssertNil(target("code=c&state=live&state=live"), probe.label)
+      XCTAssertNil(target("code=c&state=wrong&state=live"), probe.label)
+      XCTAssertEqual(probe.settlements, 0, probe.label)
+      XCTAssertEqual(core.flowState, .awaitingRedirect, probe.label)
+
+      platform.launches[0].deliver(Delivery(launchState: "live", kind: kind, outcome: .userCancelled(message: "cancelled")))
+      XCTAssertEqual(probe.settlements, 1, probe.label)
+      XCTAssertNil(target("code=c&state=live"), probe.label)
+    }
   }
 
   // MARK: - Resume
@@ -259,7 +299,7 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(platform.closedSessions, ["s"])
     XCTAssertEqual(platform.endedWork, [1])
     XCTAssertEqual(core.openBackgroundWork, 0)
-    XCTAssertNil(core.redirectTarget)
+    XCTAssertNil(core.redirectTarget(for: callback("code=c&state=s")))
 
     // The closed session and the refresh report late; nothing reaches the old promises.
     platform.launches[0].deliver(Delivery(launchState: "s", kind: .authorize, outcome: .userCancelled(message: "cancelled")))
@@ -409,6 +449,10 @@ final class AppAuthCoreTests: XCTestCase {
 
   private func redirect(_ launch: Int, state: String, code: String) {
     platform.launches[launch].deliver(redirectDelivery(launchState: state, state: state, code: code))
+  }
+
+  private func callback(_ query: String) -> URL {
+    URL(string: "com.example:/callback?\(query)")!
   }
 
   private func redirectDelivery(launchState: String, state: String, code: String) -> Delivery {

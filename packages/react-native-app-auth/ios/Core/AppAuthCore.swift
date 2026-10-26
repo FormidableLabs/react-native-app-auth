@@ -117,11 +117,17 @@ public final class AppAuthCore {
     reply(.success(result.cancelled))
   }
 
-  /// The `state` of the launch a redirect URL can belong to: that of the live flow while it waits
-  /// for its redirect, else nil, and the URL is not ours to handle (#1152).
-  public var redirectTarget: String? {
-    guard !invalidated, let flow = coordinator.liveFlow, flow.state == .awaitingRedirect else { return nil }
-    return flow.expectedState
+  /// The `state` of the live launch when `url` is addressed to it: a flow waits for its redirect and
+  /// the URL carries exactly one `state` query item, equal to that flow's. Otherwise nil, and
+  /// the URL is not ours to handle: no flow waits (#1152), or the URL has no `state`, another one or
+  /// more than one, like a link the app opens for itself or another app's hand-off.
+  public func redirectTarget(for url: URL) -> String? {
+    guard !invalidated, let flow = coordinator.liveFlow, flow.state == .awaitingRedirect,
+      let expected = flow.expectedState
+    else { return nil }
+    let states = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "state" } ?? []
+    guard states.count == 1, states[0].value == expected else { return nil }
+    return expected
   }
 
   /// The module is going away (a JS reload): closes the live session, ends the background work
