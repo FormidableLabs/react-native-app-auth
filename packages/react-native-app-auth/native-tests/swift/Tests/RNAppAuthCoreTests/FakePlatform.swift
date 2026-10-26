@@ -21,6 +21,7 @@ final class FakePlatform: Platform {
   struct Exchange {
     let delivery: Delivery
     let connection: ConnectionOptions
+    let client: ClientAuthentication
     let done: (Settlement) -> Void
   }
 
@@ -98,8 +99,11 @@ final class FakePlatform: Platform {
     closedSessions.append(state)
   }
 
-  func exchangeCode(_ delivery: Delivery, connection: ConnectionOptions, done: @escaping (Settlement) -> Void) {
-    let exchange = Exchange(delivery: delivery, connection: connection, done: done)
+  func exchangeCode(
+    _ delivery: Delivery, connection: ConnectionOptions, client: ClientAuthentication,
+    done: @escaping (Settlement) -> Void
+  ) {
+    let exchange = Exchange(delivery: delivery, connection: connection, client: client, done: done)
     exchanges.append(exchange)
     onExchange?(exchange)
   }

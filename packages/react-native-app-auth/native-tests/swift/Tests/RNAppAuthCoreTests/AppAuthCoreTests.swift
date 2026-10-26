@@ -65,6 +65,44 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(platform.exchanges.count, 0)
   }
 
+  // MARK: - Client authentication
+
+  func testTheExchangeUsesTheClientAuthenticationOfItsAuthorizeRequest() {
+    var request = authorizeRequest()
+    request.clientSecret = "secret"
+    request.clientAuthMethod = "post"
+    core.authorize(request, reply: { _ in })
+    present(0, state: "s")
+    redirect(0, state: "s", code: "c")
+    XCTAssertEqual(platform.exchanges[0].client, .post(secret: "secret"))
+    platform.exchanges[0].done(.success("tokens"))
+
+    _ = authorize()
+    present(1, state: "t")
+    redirect(1, state: "t", code: "c")
+    XCTAssertEqual(platform.exchanges[1].client, ClientAuthentication.none)
+  }
+
+  func testClientAuthenticationFollowsTheMethodLikeAndroid() {
+    XCTAssertEqual(ClientAuthentication(secret: nil, method: "post"), ClientAuthentication.none)
+    XCTAssertEqual(ClientAuthentication(secret: "s", method: "basic"), .basic(secret: "s"))
+    XCTAssertEqual(ClientAuthentication(secret: "s", method: "other"), .basic(secret: "s"))
+    XCTAssertEqual(ClientAuthentication(secret: "s", method: "post"), .post(secret: "s"))
+
+    // basic: the secret goes to AppAuth's Basic header and the body keeps the caller's fields.
+    XCTAssertEqual(ClientAuthentication.basic(secret: "s").headerSecret, "s")
+    XCTAssertNil(ClientAuthentication.basic(secret: "s").bodyParameters(nil))
+    XCTAssertEqual(ClientAuthentication.basic(secret: "s").bodyParameters(["a": "1"]), ["a": "1"])
+    // post: no header secret, so AppAuth sends client_id in the body, next to client_secret.
+    XCTAssertNil(ClientAuthentication.post(secret: "s").headerSecret)
+    XCTAssertEqual(ClientAuthentication.post(secret: "s").bodyParameters(nil), ["client_secret": "s"])
+    XCTAssertEqual(
+      ClientAuthentication.post(secret: "s").bodyParameters(["a": "1", "client_secret": "caller"]),
+      ["a": "1", "client_secret": "s"])
+    XCTAssertNil(ClientAuthentication.none.headerSecret)
+    XCTAssertNil(ClientAuthentication.none.bodyParameters(nil))
+  }
+
   // MARK: - Launch identity
 
   func testLateProgramCancelOfANeverSettlesB() {

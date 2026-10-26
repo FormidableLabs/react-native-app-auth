@@ -61,8 +61,11 @@ public protocol Platform: AnyObject {
   func closeSession(state: String)
 
   /// Exchanges the code of `delivery` (a successful authorization response) with the authorization
-  /// response itself, so AppAuth checks the ID token against the request.
-  func exchangeCode(_ delivery: Delivery, connection: ConnectionOptions, done: @escaping (Settlement) -> Void)
+  /// response itself, so AppAuth checks the ID token against the request. `client` is the
+  /// authorize request's client authentication.
+  func exchangeCode(
+    _ delivery: Delivery, connection: ConnectionOptions, client: ClientAuthentication,
+    done: @escaping (Settlement) -> Void)
 
   func refresh(
     _ configuration: ServiceConfig, request: RefreshRequest, connection: ConnectionOptions,

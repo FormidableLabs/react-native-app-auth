@@ -64,8 +64,7 @@ public struct AuthorizeRequest {
   public var additionalParameters: [String: String]?
   public var useNonce: Bool
   public var usePKCE: Bool
-  /// Read and checked, but AppAuth-iOS chooses the client authentication itself: HTTP Basic whenever
-  /// there is a client secret, as in 9.x.
+  /// How the code exchange sends `clientSecret`; see `ClientAuthentication`.
   public var clientAuthMethod: String
   public var skipCodeExchange: Bool
   public var iosCustomBrowser: String?
@@ -122,6 +121,37 @@ public struct RefreshRequest {
     self.scopes = scopes
     self.additionalParameters = additionalParameters
     self.clientAuthMethod = clientAuthMethod
+  }
+}
+
+/// How a token request authenticates the client, as on Android: none without a client secret;
+/// `post` sends the secret in the form body (`client_secret_post`); any other method, `basic` by
+/// default, sends it in an HTTP Basic header (`client_secret_basic`). Without a header secret,
+/// AppAuth puts `client_id` in the body.
+public enum ClientAuthentication: Equatable {
+  case none
+  case basic(secret: String)
+  case post(secret: String)
+
+  public init(secret: String?, method: String) {
+    guard let secret else {
+      self = .none
+      return
+    }
+    self = method == "post" ? .post(secret: secret) : .basic(secret: secret)
+  }
+
+  /// The secret for AppAuth's HTTP Basic header.
+  public var headerSecret: String? {
+    if case .basic(let secret) = self { return secret }
+    return nil
+  }
+
+  /// The token request's extra form fields with the client secret added for `post`, where it wins
+  /// over a `client_secret` among them, as on Android. Nil when there are none.
+  public func bodyParameters(_ parameters: [String: String]?) -> [String: String]? {
+    guard case .post(let secret) = self else { return parameters }
+    return (parameters ?? [:]).merging(["client_secret": secret]) { _, secret in secret }
   }
 }
 

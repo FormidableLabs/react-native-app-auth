@@ -15,15 +15,21 @@ import Foundation
 public final class AppAuthCore {
   public typealias Reply = (Settlement) -> Void
 
-  /// A flow's per-call data: where it settles, its exchange options, and how it opens its session.
+  /// A flow's per-call data: where it settles, its exchange options and client authentication, and
+  /// how it opens its session.
   public final class Call {
     let reply: Reply
     let exchange: ConnectionOptions?
+    let client: ClientAuthentication
     let launch: (Flow<Call>) -> Void
 
-    init(reply: @escaping Reply, exchange: ConnectionOptions?, launch: @escaping (Flow<Call>) -> Void) {
+    init(
+      reply: @escaping Reply, exchange: ConnectionOptions?, client: ClientAuthentication,
+      launch: @escaping (Flow<Call>) -> Void
+    ) {
       self.reply = reply
       self.exchange = exchange
+      self.client = client
       self.launch = launch
     }
   }
@@ -74,7 +80,8 @@ public final class AppAuthCore {
   public func authorize(_ request: AuthorizeRequest, reply: @escaping Reply) {
     let exchange = ConnectionOptions.of(.token, request.connection)
     let discovery = ConnectionOptions.of(.authorize, request.connection)
-    start(.authorize, request.skipCodeExchange, reply, exchange) { [weak self] flow in
+    let client = ClientAuthentication(secret: request.clientSecret, method: request.clientAuthMethod)
+    start(.authorize, request.skipCodeExchange, reply, exchange, client) { [weak self] flow in
       self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
         self?.launch(flow, result) { platform, configuration, shouldLaunch, done, deliver in
           platform.launchAuthorization(
@@ -86,7 +93,7 @@ public final class AppAuthCore {
 
   public func logout(_ request: LogoutRequest, reply: @escaping Reply) {
     // 9.x sent no headers for logout and used the default timeout; the request carries neither.
-    start(.logout, false, reply, nil) { [weak self] flow in
+    start(.logout, false, reply, nil, .none) { [weak self] flow in
       self?.configuration(request.issuer, request.serviceConfiguration, .none) { result in
         self?.launch(flow, result) { platform, configuration, shouldLaunch, done, deliver in
           platform.launchEndSession(configuration, request: request, shouldLaunch: shouldLaunch, done: done, deliver: deliver)
@@ -130,10 +137,11 @@ public final class AppAuthCore {
 
   private func start(
     _ kind: FlowKind, _ skipCodeExchange: Bool, _ reply: @escaping Reply, _ exchange: ConnectionOptions?,
-    launch: @escaping (Flow<Call>) -> Void
+    _ client: ClientAuthentication, launch: @escaping (Flow<Call>) -> Void
   ) {
     guard !invalidated else { return }
-    switch coordinator.start(kind: kind, skipCodeExchange: skipCodeExchange, context: Call(reply: reply, exchange: exchange, launch: launch)) {
+    let call = Call(reply: reply, exchange: exchange, client: client, launch: launch)
+    switch coordinator.start(kind: kind, skipCodeExchange: skipCodeExchange, context: call) {
     case .rejected(let failure):
       reply(.rejected(failure))
     case .started(_, let commands):
@@ -234,7 +242,7 @@ public final class AppAuthCore {
     guard let connection = flow.context.exchange else { preconditionFailure("An authorize flow always has exchange options") }
     let work = platform.beginBackgroundWork("exchange")
     backgroundWork.insert(work)
-    platform.exchangeCode(delivery, connection: connection) { [weak self] settlement in
+    platform.exchangeCode(delivery, connection: connection, client: flow.context.client) { [weak self] settlement in
       guard let self, !self.invalidated else { return }
       self.endWork(work)
       self.run(self.coordinator.exchangeFinished(flow, settlement: settlement))

@@ -175,13 +175,24 @@ final class AppAuthPlatform: Platform {
 
   // MARK: Network calls
 
-  func exchangeCode(_ delivery: Delivery, connection: ConnectionOptions, done: @escaping (Settlement) -> Void) {
+  func exchangeCode(
+    _ delivery: Delivery, connection: ConnectionOptions, client: ClientAuthentication,
+    done: @escaping (Settlement) -> Void
+  ) {
     guard case .redirect(let redirect) = delivery.outcome, let authorization = redirect.response as? OIDAuthorizationResponse,
-      let tokenRequest = authorization.tokenExchangeRequest()
+      let code = authorization.authorizationCode
     else {
       done(.rejected(Failure(code: ErrorMapping.tokenExchangeFailed, message: "The authorization response has no code to exchange")))
       return
     }
+    // AppAuth's tokenExchangeRequest(), with the client authentication of `client` (no extra
+    // parameters, as in 9.x).
+    let request = authorization.request
+    let tokenRequest = OIDTokenRequest(
+      configuration: request.configuration, grantType: OIDGrantTypeAuthorizationCode, authorizationCode: code,
+      redirectURL: request.redirectURL, clientID: request.clientID, clientSecret: client.headerSecret, scope: nil,
+      refreshToken: nil, codeVerifier: request.codeVerifier, additionalParameters: client.bodyParameters(nil),
+      additionalHeaders: nil)
     // With the original response, AppAuth checks the ID token's nonce, issuer, audience, expiry and
     // iat against the request; without it, the nonce check is skipped.
     withSession(connection) {
@@ -201,11 +212,12 @@ final class AppAuthPlatform: Platform {
     _ configuration: ServiceConfig, request: RefreshRequest, connection: ConnectionOptions,
     done: @escaping (Settlement) -> Void
   ) {
+    let client = ClientAuthentication(secret: request.clientSecret, method: request.clientAuthMethod)
     let tokenRequest = OIDTokenRequest(
       configuration: configuration.native as! OIDServiceConfiguration, grantType: OIDGrantTypeRefreshToken,
       authorizationCode: nil, redirectURL: URL(string: request.redirectUrl), clientID: request.clientId,
-      clientSecret: request.clientSecret, scope: Self.scope(request.scopes), refreshToken: request.refreshToken,
-      codeVerifier: nil, additionalParameters: request.additionalParameters, additionalHeaders: nil)
+      clientSecret: client.headerSecret, scope: Self.scope(request.scopes), refreshToken: request.refreshToken,
+      codeVerifier: nil, additionalParameters: client.bodyParameters(request.additionalParameters), additionalHeaders: nil)
     withSession(connection) {
       OIDAuthorizationService.perform(tokenRequest) { response, error in
         onMain {
