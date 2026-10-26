@@ -55,6 +55,7 @@ struct FlowFixture {
 
   /// Parameters per event; an empty set means any string (OAuth error codes).
   static let params: [String: [String: Set<String>]] = {
+    let launch: Set<String> = ["current", "previous"]
     let start: [String: Set<String>] = [
       "flow": ["authorize", "logout"],
       "skipCodeExchange": ["true", "false"],
@@ -65,10 +66,10 @@ struct FlowFixture {
       "startAgain": start,
       "presented": [:],
       "presentFailed": ["reason": ["browserNotFound", "sessionStartFailed"]],
-      "redirect": ["state": ["match", "mismatch", "absent"], "error": [], "iss": ["match", "mismatch", "absent"]],
-      "userCancel": [:],
+      "redirect": ["state": ["match", "mismatch", "absent"], "error": [], "iss": ["match", "mismatch", "absent"], "launch": launch],
+      "userCancel": ["launch": launch],
       "cancel": [:],
-      "resultCode": ["code": ["verificationFailed", "verificationTimedOut", "unknown"]],
+      "resultCode": ["code": ["verificationFailed", "verificationTimedOut", "unknown"], "launch": launch],
       "exchange": ["result": ["ok", "error"], "code": []],
       "processDeath": [:],
       "resume": [:],
@@ -78,7 +79,7 @@ struct FlowFixture {
   }()
 
   static let knownExpectations: Set<String> = [
-    "settled", "secondStart", "exchanges", "ignored", "resume", "cancelReturned", "exchangeOptionsUnchanged", "finalState",
+    "settled", "earlierSettled", "secondStart", "exchanges", "ignored", "resume", "cancelReturned", "exchangeOptionsUnchanged", "finalState",
   ]
 
   let states: [String]

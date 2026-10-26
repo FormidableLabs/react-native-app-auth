@@ -12,6 +12,8 @@ final class CoreHarness: FlowHarness {
   private var ignoredBefore = 0
   private var finished = 0
   private var calls: [String: CallOptions] = [:]
+  // The launch each request `state` was presented for, so a result goes to the session of its launch.
+  private var launchByState: [String: Int] = [:]
   private(set) var exchanges: [ExchangeRecord] = []
 
   init() {
@@ -39,6 +41,7 @@ final class CoreHarness: FlowHarness {
   // that it is showing. `presented` after a cancel models the race where the cancel landed first.
   func presented(state: String) -> Bool {
     guard let launch = platform.launches.last else { return false }
+    launchByState[state] = platform.launches.count - 1
     guard launch.shouldLaunch(state) else {
       launch.done(.skipped)
       return false
@@ -53,9 +56,11 @@ final class CoreHarness: FlowHarness {
     return true
   }
 
-  // A session result goes to the core that launched it, through the launch's own closure.
+  // A session result goes to the core that launched it, through the closure of the launch it was
+  // produced for (the last one when the runner never presented that state).
   func deliver(_ delivery: Delivery) -> Bool {
-    guard let launch = platform.launches.last else { return false }
+    guard let latest = platform.launches.last else { return false }
+    let launch = delivery.launchState.flatMap { launchByState[$0] }.map { platform.launches[$0] } ?? latest
     launch.deliver(delivery)
     return true
   }
@@ -94,6 +99,7 @@ final class CoreHarness: FlowHarness {
     watch(platform)
     core = AppAuthCore(platform: platform)
     finished = 0
+    launchByState.removeAll()
   }
 
   private func watch(_ platform: FakePlatform) {

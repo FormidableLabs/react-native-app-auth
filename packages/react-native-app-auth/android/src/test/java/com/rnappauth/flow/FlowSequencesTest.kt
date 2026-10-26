@@ -13,14 +13,28 @@ import kotlin.random.Random
 class FlowSequencesTest(private val id: String, private val sequence: JsonObject) {
   @Test
   fun runsTheSequence() {
-    assertTrue("$id does not run on Android", "android" in fixture.platforms(sequence))
-    val result = FlowSequenceRunner(CoordinatorHarness()).run(fixture.events(sequence))
-    val problems = FlowSequenceRunner.check(fixture, sequence, result)
-    assertTrue("$id:\n${problems.joinToString("\n")}", problems.isEmpty())
+    runSequence(fixture, id, sequence) { CoordinatorHarness() }
   }
 
   companion object {
     val fixture = FlowFixture.load()
+
+    /**
+     * Runs one sequence and checks it. A runner error (a thrown error, a missing key, a harness
+     * failure) fails this sequence with its id as the prefix; each sequence is its own test, so
+     * the others still run.
+     */
+    fun runSequence(fixture: FlowFixture, id: String, sequence: JsonObject, newHarness: () -> FlowHarness) {
+      val problems =
+        try {
+          assertTrue("does not run on Android", "android" in fixture.platforms(sequence))
+          val result = FlowSequenceRunner(newHarness()).run(fixture.events(sequence))
+          FlowSequenceRunner.check(fixture, sequence, result)
+        } catch (error: Throwable) {
+          throw AssertionError("$id: runner error: ${error.message}", error)
+        }
+      assertTrue("$id:\n${problems.joinToString("\n")}", problems.isEmpty())
+    }
 
     @JvmStatic
     @Parameterized.Parameters(name = "{0}")
@@ -44,8 +58,9 @@ class FlowFixtureTest {
     val unknownEvent = sequence("""{"id":"x","events":["teleport"],"expect":{}}""")
     val unknownParam = sequence("""{"id":"x","events":[{"redirect":{"colour":"blue"}}],"expect":{}}""")
     val unknownValue = sequence("""{"id":"x","events":[{"redirect":{"state":"maybe"}}],"expect":{}}""")
+    val unknownLaunch = sequence("""{"id":"x","events":[{"userCancel":{"launch":"next"}}],"expect":{}}""")
     val unknownExpectation = sequence("""{"id":"x","events":[],"expect":{"vibes":1}}""")
-    for (bad in listOf(unknownEvent, unknownParam, unknownValue)) {
+    for (bad in listOf(unknownEvent, unknownParam, unknownValue, unknownLaunch)) {
       assertTrue(runCatching { fixture.events(bad) }.isFailure)
     }
     assertTrue(runCatching { fixture.expectations(unknownExpectation) }.isFailure)
@@ -108,11 +123,7 @@ class FlowRandomSequencesTest {
 class FlowSequencesThroughCoreTest(private val id: String, private val sequence: JsonObject) {
   @Test
   fun runsTheSequence() {
-    val fixture = FlowSequencesTest.fixture
-    assertTrue("$id does not run on Android", "android" in fixture.platforms(sequence))
-    val result = FlowSequenceRunner(com.rnappauth.core.CoreHarness()).run(fixture.events(sequence))
-    val problems = FlowSequenceRunner.check(fixture, sequence, result)
-    assertTrue("$id:\n${problems.joinToString("\n")}", problems.isEmpty())
+    FlowSequencesTest.runSequence(FlowSequencesTest.fixture, id, sequence) { com.rnappauth.core.CoreHarness() }
   }
 
   companion object {

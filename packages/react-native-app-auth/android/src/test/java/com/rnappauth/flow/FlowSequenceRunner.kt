@@ -55,6 +55,9 @@ class FlowFixture(val root: JsonObject) {
   }
 
   companion object {
+    // Which launch a browser result was produced for; declared before PARAMS, which uses it.
+    private val LAUNCHES = setOf("current", "previous")
+
     // Parameters per event; an empty set means any string (OAuth error codes).
     val PARAMS: Map<String, Map<String, Set<String>>> =
       mapOf(
@@ -67,10 +70,11 @@ class FlowFixture(val root: JsonObject) {
             "state" to setOf("match", "mismatch", "absent"),
             "error" to emptySet(),
             "iss" to setOf("match", "mismatch", "absent"),
+            "launch" to LAUNCHES,
           ),
-        "userCancel" to emptyMap(),
+        "userCancel" to mapOf("launch" to LAUNCHES),
         "cancel" to emptyMap(),
-        "resultCode" to mapOf("code" to setOf("verificationFailed", "verificationTimedOut", "unknown")),
+        "resultCode" to mapOf("code" to setOf("verificationFailed", "verificationTimedOut", "unknown"), "launch" to LAUNCHES),
         "exchange" to mapOf("result" to setOf("ok", "error"), "code" to emptySet()),
         "processDeath" to emptyMap(),
         "resume" to emptyMap(),
@@ -81,7 +85,7 @@ class FlowFixture(val root: JsonObject) {
     val PLATFORMS = setOf("android", "ios")
 
     val KNOWN_EXPECTATIONS =
-      setOf("settled", "secondStart", "exchanges", "ignored", "resume", "cancelReturned", "exchangeOptionsUnchanged", "finalState")
+      setOf("settled", "earlierSettled", "secondStart", "exchanges", "ignored", "resume", "cancelReturned", "exchangeOptionsUnchanged", "finalState")
 
     private fun startParams() =
       mapOf(
@@ -102,6 +106,7 @@ val JsonObject.id: String get() = get("id").asString
 /** What a run produced, in the fixture's terms. */
 class RunResult(
   val settled: Probe?,
+  val earlierSettled: List<Probe>,
   val secondStart: Probe?,
   val exchanges: List<ExchangeRecord>,
   val ignored: Int,
@@ -123,11 +128,16 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
   private var attemptKind = FlowKind.Authorize
   private var attemptPolicy = IssuerPolicy.NONE
   private val attemptState get() = "state-$attempt"
+
+  // The accepted launch before the current one, for results addressed to it (`launch: previous`).
+  private var previousKind: FlowKind? = null
+  private var previousPolicy = IssuerPolicy.NONE
   private var lastSkip = false
   private var processDeaths = 0
   private var runnerIgnored = 0
 
   private var settledProbe: Probe? = null
+  private val startProbes = mutableListOf<Probe>()
   private var secondStart: Probe? = null
   private val resumes = mutableListOf<Probe>()
   private val cancelReturned = mutableListOf<Boolean>()
@@ -140,6 +150,7 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
     if (invariants) checkEnd()
     return RunResult(
       settledProbe,
+      startProbes.dropLast(1),
       secondStart,
       harness.exchanges,
       harness.ignored + runnerIgnored,
@@ -155,7 +166,7 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
     val settlementsBefore = liveProbes.map { it.settlements }
     val exchangesBefore = harness.exchanges.size
     when (event.name) {
-      "start" -> settledProbe = start(event, "start@$index")
+      "start" -> settledProbe = start(event, "start@$index").also { startProbes += it }
       "startAgain" -> secondStart = start(event, "startAgain@$index")
       "presented" -> if (!harness.presented(attemptState)) runnerIgnored++
       "presentFailed" -> {
@@ -166,10 +177,10 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
           }
         if (!harness.presentFailed(failure)) runnerIgnored++
       }
-      "redirect" -> redirect(event.params)
-      "lateEvent" -> redirect(mapOf("state" to "match"))
-      "userCancel" -> deliver(RedirectOutcome.UserCancelled("User cancelled flow"))
-      "resultCode" -> resultCode(event.params.getValue("code"))
+      "redirect" -> redirect(event.params, launch(event, index))
+      "lateEvent" -> redirect(mapOf("state" to "match"), current())
+      "userCancel" -> deliver(RedirectOutcome.UserCancelled("User cancelled flow"), launch(event, index))
+      "resultCode" -> resultCode(event.params.getValue("code"), launch(event, index))
       "cancel" -> cancelReturned += harness.cancel()
       "exchange" -> {
         check(harness.state == FlowState.Exchanging && harness.hasPendingExchange) {
@@ -187,6 +198,7 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
         processDeaths++
         harness.processDeath()
         liveProbes.clear()
+        startProbes.clear()
         settledProbe = null
       }
       "resume" -> {
@@ -228,6 +240,10 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
     harness.start(kind, skip, policy, CallOptions.forCall(++calls), probe)
     if (probe.settlements == 0) {
       // Accepted: the browser this flow opens belongs to a new attempt with its own code.
+      if (attempt > 0) {
+        previousKind = attemptKind
+        previousPolicy = attemptPolicy
+      }
       attempt++
       attemptKind = kind
       attemptPolicy = policy
@@ -235,23 +251,38 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
     return probe
   }
 
+  /** The launch a browser result was produced for: its attempt number, flow kind and issuer policy. */
+  private class Launch(val attempt: Int, val kind: FlowKind, val policy: IssuerPolicy) {
+    val state get() = "state-$attempt"
+  }
+
+  private fun current() = Launch(attempt, attemptKind, attemptPolicy)
+
+  private fun launch(event: FlowEvent, index: Int): Launch =
+    if (event.params["launch"] == "previous") {
+      val kind = checkNotNull(previousKind) { "${event.name}@$index names a previous launch, but fewer than two were accepted" }
+      Launch(attempt - 1, kind, previousPolicy)
+    } else {
+      current()
+    }
+
   // An Auth Tab result code goes through the activity's own mapping, with a result URI that
-  // would pass as this attempt's redirect, so a code mapped like RESULT_OK reaches the exchange.
-  private fun resultCode(code: String) {
+  // would pass as that launch's redirect, so a code mapped like RESULT_OK reaches the exchange.
+  private fun resultCode(code: String, launch: Launch) {
     val resultCode =
       when (code) {
         "verificationFailed" -> AuthTabIntent.RESULT_VERIFICATION_FAILED
         "verificationTimedOut" -> AuthTabIntent.RESULT_VERIFICATION_TIMED_OUT
         else -> AuthTabIntent.RESULT_UNKNOWN_CODE
       }
-    deliver(AuthTabResults.outcome(resultCode, hasResultUri = true) { redirectOutcome(mapOf("state" to "match")) })
+    deliver(AuthTabResults.outcome(resultCode, hasResultUri = true) { redirectOutcome(mapOf("state" to "match"), launch) }, launch)
   }
 
-  private fun redirect(params: Map<String, String>) {
-    deliver(redirectOutcome(params))
+  private fun redirect(params: Map<String, String>, launch: Launch) {
+    deliver(redirectOutcome(params, launch), launch)
   }
 
-  private fun redirectOutcome(params: Map<String, String>): RedirectOutcome {
+  private fun redirectOutcome(params: Map<String, String>, launch: Launch): RedirectOutcome {
     val iss =
       when (params["iss"]) {
         "match" -> EXPECTED_ISSUER
@@ -261,26 +292,26 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
     val error = params["error"]?.let { RedirectError(it, "The provider returned $it") }
     val state =
       when (params["state"] ?: "match") {
-        "match" -> attemptState
+        "match" -> launch.state
         "mismatch" -> "state-from-elsewhere"
         else -> null
       }
     return RedirectOutcome.Redirect(
       error = error,
       state = state,
-      // Compared by the browser activity with the request it saved for this attempt.
-      stateMatches = state == attemptState,
+      // Compared by the browser activity with the request it saved for that launch.
+      stateMatches = state == launch.state,
       iss = iss,
-      requestPolicy = attemptPolicy,
-      result = "result:code-$attempt",
+      requestPolicy = launch.policy,
+      result = "result:code-${launch.attempt}",
     )
   }
 
-  private fun deliver(outcome: RedirectOutcome) {
+  private fun deliver(outcome: RedirectOutcome, launch: Launch) {
     // As RNAppAuthActivity settles: a cancel and any logout result are never kept for recovery.
-    val recoverable = attemptKind == FlowKind.Authorize && outcome !is RedirectOutcome.UserCancelled
-    // Produced by this attempt's browser, so addressed to its launch.
-    val delivery = Delivery(FakeIntent("code-$attempt", ++intents), attemptState, attemptKind, outcome, recoverable)
+    val recoverable = launch.kind == FlowKind.Authorize && outcome !is RedirectOutcome.UserCancelled
+    // Produced by that launch's browser, so addressed to it.
+    val delivery = Delivery(FakeIntent("code-${launch.attempt}", ++intents), launch.state, launch.kind, outcome, recoverable)
     // The sink offers to the stash first, then hands the result to the live module.
     if (delivery.recoverable) harness.stash.offer(delivery)
     harness.deliver(delivery)
@@ -322,6 +353,15 @@ class FlowSequenceRunner(private val harness: FlowHarness, private val invariant
           mismatch("settled.count", settled.get("count").asInt, probe.settlements)
           mismatch("settled.kind", settled.get("kind").asString, if (probe.code == null) "ok" else "error")
           settled.get("code")?.let { mismatch("settled.code", it.asString, probe.code) }
+        }
+      }
+      expect.get("earlierSettled")?.asJsonArray?.let { earlier ->
+        mismatch("earlierSettled.size", earlier.size(), result.earlierSettled.size)
+        earlier.zip(result.earlierSettled).forEachIndexed { i, (expected, probe) ->
+          val settled = expected.asJsonObject
+          mismatch("earlierSettled[$i].count", settled.get("count").asInt, probe.settlements)
+          mismatch("earlierSettled[$i].kind", settled.get("kind").asString, if (probe.code == null) "ok" else "error")
+          settled.get("code")?.let { mismatch("earlierSettled[$i].code", it.asString, probe.code) }
         }
       }
       expect.get("secondStart")?.asJsonObject?.let {

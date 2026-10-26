@@ -40,14 +40,22 @@ final class FlowSequencesTests: XCTestCase {
     try runRandom { CoreHarness() }
   }
 
+  /// Runs every iOS sequence. A runner error inside a sequence (a thrown error, a missing key, a
+  /// harness failure) fails that sequence with its id as the prefix, and the loop goes on, so one
+  /// failing sequence never hides the others.
   private func runSequences(_ newHarness: () -> FlowHarness) throws {
     let fixture = try FlowFixture.load()
     var ran = 0
-    for sequence in fixture.sequences where try fixture.platforms(sequence).contains("ios") {
-      let result = try FlowSequenceRunner(newHarness()).run(fixture.events(sequence))
-      let problems = try FlowSequenceRunner.check(fixture, sequence, result)
-      XCTAssert(problems.isEmpty, "\(sequence.id):\n\(problems.joined(separator: "\n"))")
-      ran += 1
+    for sequence in fixture.sequences {
+      do {
+        guard try fixture.platforms(sequence).contains("ios") else { continue }
+        ran += 1
+        let result = try FlowSequenceRunner(newHarness()).run(fixture.events(sequence))
+        let problems = try FlowSequenceRunner.check(fixture, sequence, result)
+        XCTAssert(problems.isEmpty, "\(sequence.id):\n\(problems.joined(separator: "\n"))")
+      } catch {
+        XCTFail("\(sequence.id): runner error: \(error)")
+      }
     }
     XCTAssertEqual(ran, fixture.sequences.count - Self.androidOnly.count)
   }
@@ -91,6 +99,7 @@ final class FlowFixtureTests: XCTestCase {
     XCTAssertThrowsError(try fixture.events(sequence(#"{"id":"x","events":["teleport"],"expect":{}}"#)))
     XCTAssertThrowsError(try fixture.events(sequence(#"{"id":"x","events":[{"redirect":{"colour":"blue"}}],"expect":{}}"#)))
     XCTAssertThrowsError(try fixture.events(sequence(#"{"id":"x","events":[{"redirect":{"state":"maybe"}}],"expect":{}}"#)))
+    XCTAssertThrowsError(try fixture.events(sequence(#"{"id":"x","events":[{"userCancel":{"launch":"next"}}],"expect":{}}"#)))
     XCTAssertThrowsError(try fixture.expectations(sequence(#"{"id":"x","events":[],"expect":{"vibes":1}}"#)))
     XCTAssertThrowsError(try fixture.platforms(sequence(#"{"id":"x","platforms":["web"],"events":[],"expect":{}}"#)))
     XCTAssertThrowsError(try fixture.platforms(sequence(#"{"id":"x","platforms":[],"events":[],"expect":{}}"#)))

@@ -4,6 +4,7 @@ import Foundation
 /// What a run produced, in the fixture's terms.
 struct RunResult {
   let settled: Probe?
+  let earlierSettled: [Probe]
   let secondStart: Probe?
   let exchanges: [ExchangeRecord]
   let ignored: Int
@@ -29,8 +30,18 @@ final class FlowSequenceRunner {
   private var processDeaths = 0
   private var runnerIgnored = 0
   private var attemptState: String { "state-\(attempt)" }
+  // The kind of the accepted launch before the current one, for results addressed to it.
+  private var previousKind: FlowKind?
+
+  /// The launch a session result was produced for: its attempt number and flow kind.
+  private struct Launch {
+    let attempt: Int
+    let kind: FlowKind
+    var state: String { "state-\(attempt)" }
+  }
 
   private var settledProbe: Probe?
+  private var startProbes: [Probe] = []
   private var secondStart: Probe?
   private var resumes: [Probe] = []
   private var cancelReturned: [Bool] = []
@@ -50,6 +61,7 @@ final class FlowSequenceRunner {
     if invariants { try checkEnd() }
     return RunResult(
       settled: settledProbe,
+      earlierSettled: Array(startProbes.dropLast()),
       secondStart: secondStart,
       exchanges: harness.exchanges,
       ignored: harness.ignored + runnerIgnored,
@@ -65,7 +77,9 @@ final class FlowSequenceRunner {
     let exchangesBefore = harness.exchanges.count
     switch event.name {
     case "start":
-      settledProbe = start(event, "start@\(index)")
+      let probe = start(event, "start@\(index)")
+      settledProbe = probe
+      startProbes.append(probe)
     case "startAgain":
       secondStart = start(event, "startAgain@\(index)")
     case "presented":
@@ -76,11 +90,12 @@ final class FlowSequenceRunner {
         ? .startFailed(message: "The session could not start") : .browserNotFound(message: "No browser")
       if !harness.presentFailed(failure) { runnerIgnored += 1 }
     case "redirect":
-      deliver(redirectOutcome(event.params))
+      let launch = try launch(event, index)
+      deliver(redirectOutcome(event.params, launch), launch)
     case "lateEvent":
-      deliver(redirectOutcome(["state": "match"]))
+      deliver(redirectOutcome(["state": "match"], current), current)
     case "userCancel":
-      deliver(.userCancelled(message: "User cancelled flow"))
+      deliver(.userCancelled(message: "User cancelled flow"), try launch(event, index))
     case "resultCode":
       // An Auth Tab result code is Android's; a sequence that has one must not run on iOS.
       throw FixtureError("resultCode@\(index) in a sequence that runs on iOS")
@@ -97,6 +112,7 @@ final class FlowSequenceRunner {
       processDeaths += 1
       harness.processDeath()
       liveProbes.removeAll()
+      startProbes.removeAll()
       settledProbe = nil
     case "resume":
       let probe = Probe("resume@\(index)")
@@ -138,13 +154,24 @@ final class FlowSequenceRunner {
     harness.start(kind: kind, skipCodeExchange: skip, policy: policy, options: .forCall(calls), probe: probe)
     if probe.settlements == 0 {
       // Accepted: the session this flow opens belongs to a new attempt with its own code.
+      if attempt > 0 { previousKind = attemptKind }
       attempt += 1
       attemptKind = kind
     }
     return probe
   }
 
-  private func redirectOutcome(_ params: [String: String]) -> RedirectOutcome {
+  private var current: Launch { Launch(attempt: attempt, kind: attemptKind) }
+
+  private func launch(_ event: FlowEvent, _ index: Int) throws -> Launch {
+    guard event.params["launch"] == "previous" else { return current }
+    guard let kind = previousKind else {
+      throw FixtureError("\(event.name)@\(index) names a previous launch, but fewer than two were accepted")
+    }
+    return Launch(attempt: attempt - 1, kind: kind)
+  }
+
+  private func redirectOutcome(_ params: [String: String], _ launch: Launch) -> RedirectOutcome {
     let iss: String?
     switch params["iss"] {
     case "match": iss = Self.expectedIssuer
@@ -154,16 +181,17 @@ final class FlowSequenceRunner {
     let error = params["error"].map { RedirectError(code: $0, message: "The provider returned \($0)") }
     let state: String?
     switch params["state"] ?? "match" {
-    case "match": state = attemptState
+    case "match": state = launch.state
     case "mismatch": state = "state-from-elsewhere"
     default: state = nil
     }
-    return .redirect(Redirect(error: error, state: state, iss: iss, result: "result:code-\(attempt)", response: "code-\(attempt)"))
+    return .redirect(
+      Redirect(error: error, state: state, iss: iss, result: "result:code-\(launch.attempt)", response: "code-\(launch.attempt)"))
   }
 
-  private func deliver(_ outcome: RedirectOutcome) {
-    // Produced by this attempt's session, so addressed to its launch.
-    if !harness.deliver(Delivery(launchState: attemptState, kind: attemptKind, outcome: outcome)) { runnerIgnored += 1 }
+  private func deliver(_ outcome: RedirectOutcome, _ launch: Launch) {
+    // Produced by that launch's session, so addressed to it.
+    if !harness.deliver(Delivery(launchState: launch.state, kind: launch.kind, outcome: outcome)) { runnerIgnored += 1 }
   }
 
   func checkEnd() throws {
@@ -190,6 +218,15 @@ final class FlowSequenceRunner {
         if let code = settled["code"] { mismatch("settled.code", code as? String, probe.code) }
       } else {
         problems.append("settled: no start after the last process death")
+      }
+    }
+    if let earlier = expect["earlierSettled"] {
+      guard let earlier = earlier as? [[String: Any]] else { throw FixtureError("earlierSettled is not a list in \(sequence.id)") }
+      mismatch("earlierSettled.size", earlier.count, result.earlierSettled.count)
+      for (i, (settled, probe)) in zip(earlier, result.earlierSettled).enumerated() {
+        mismatch("earlierSettled[\(i)].count", settled["count"] as? Int, probe.settlements)
+        mismatch("earlierSettled[\(i)].kind", settled["kind"] as? String, probe.code == nil ? "ok" : "error")
+        if let code = settled["code"] { mismatch("earlierSettled[\(i)].code", code as? String, probe.code) }
       }
     }
     if let second = expect["secondStart"] as? [String: Any] {
