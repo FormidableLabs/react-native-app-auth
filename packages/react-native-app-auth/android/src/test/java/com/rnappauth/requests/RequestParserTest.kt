@@ -69,7 +69,8 @@ class RequestParserTest {
       "androidAllowCustomBrowsers", browsers,
       "androidTrustedWebActivity", true,
       "androidPrefersEphemeralSession", true,
-      "androidUseAuthTab", true,
+      // The default is on, so "everything set" turns it off.
+      "androidUseAuthTab", false,
     )
 
   @Test
@@ -94,7 +95,7 @@ class RequestParserTest {
     assertEquals(parsedBrowsers, parsed.androidAllowCustomBrowsers)
     assertTrue(parsed.androidTrustedWebActivity)
     assertTrue(parsed.androidPrefersEphemeralSession)
-    assertTrue(parsed.androidUseAuthTab)
+    assertFalse(parsed.androidUseAuthTab)
   }
 
   @Test
@@ -117,7 +118,7 @@ class RequestParserTest {
     assertFalse(parsed.skipCodeExchange)
     assertFalse(parsed.androidTrustedWebActivity)
     assertFalse(parsed.androidPrefersEphemeralSession)
-    assertFalse(parsed.androidUseAuthTab)
+    assertTrue(parsed.androidUseAuthTab)
     assertNull(parsed.serviceConfiguration)
     assertNull(parsed.customHeaders)
     assertNull(parsed.additionalHeaders)
@@ -440,7 +441,7 @@ class RequestParserTest {
           "iosPrefersEphemeralSession", true,
           "androidAllowCustomBrowsers", browsers,
           "androidPrefersEphemeralSession", true,
-          "androidUseAuthTab", true,
+          "androidUseAuthTab", false,
         ),
       )
 
@@ -454,7 +455,7 @@ class RequestParserTest {
         dangerouslyAllowInsecureHttpRequests = true,
         androidAllowCustomBrowsers = parsedBrowsers,
         androidPrefersEphemeralSession = true,
-        androidUseAuthTab = true,
+        androidUseAuthTab = false,
       ),
       parsed,
     )

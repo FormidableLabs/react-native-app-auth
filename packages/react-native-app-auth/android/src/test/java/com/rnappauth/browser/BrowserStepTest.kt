@@ -1,6 +1,7 @@
 package com.rnappauth.browser
 
 import androidx.browser.auth.AuthTabIntent
+import com.rnappauth.flow.Failure
 import com.rnappauth.flow.RedirectOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,26 +11,66 @@ import org.junit.Test
 
 /** The decisions of the browser step that need no device: path, result codes, receivers, redirect split. */
 class BrowserStepTest {
+  /** Failure has identity equality; its code and message are what reaches JS. */
+  private fun text(failure: Failure?) = failure?.let { it.code to it.message }
+
+  private fun select(useAuthTab: Boolean = true, trustedWebActivity: Boolean = false, forceCustomTabs: Boolean = false, supported: () -> Boolean) =
+    BrowserPath.select(useAuthTab, trustedWebActivity, forceCustomTabs, supported)
+
   @Test
-  fun customTabsUnlessTheAppOptsIntoAuthTab() {
+  fun customTabsWhenTheAppTurnsTheAuthTabOff() {
     var asked = false
-    assertEquals(BrowserPath.CustomTabs, BrowserPath.select(useAuthTab = false, forceCustomTabs = false) { asked = true; true })
+    assertEquals(BrowserPath.CustomTabs, select(useAuthTab = false) { asked = true; true })
     assertFalse("support is not checked when it does not matter", asked)
   }
 
   @Test
-  fun authTabWhenOptedInAndSupported() {
-    assertEquals(BrowserPath.AuthTab, BrowserPath.select(useAuthTab = true, forceCustomTabs = false) { true })
+  fun authTabWhenOnAndSupported() {
+    assertEquals(BrowserPath.AuthTab, select { true })
   }
 
   @Test
   fun customTabsWhenTheBrowserHasNoAuthTab() {
-    assertEquals(BrowserPath.CustomTabs, BrowserPath.select(useAuthTab = true, forceCustomTabs = false) { false })
+    assertEquals(BrowserPath.CustomTabs, select { false })
   }
 
   @Test
   fun theDebugSwitchForcesCustomTabs() {
-    assertEquals(BrowserPath.CustomTabs, BrowserPath.select(useAuthTab = true, forceCustomTabs = true) { true })
+    assertEquals(BrowserPath.CustomTabs, select(forceCustomTabs = true) { true })
+  }
+
+  @Test
+  fun aTrustedWebActivityKeepsCustomTabs() {
+    var asked = false
+    assertEquals(BrowserPath.CustomTabs, select(trustedWebActivity = true) { asked = true; true })
+    assertFalse("support is not checked when it does not matter", asked)
+  }
+
+  @Test
+  fun theReceiverCheckRunsOnBothPaths() {
+    val legacy = listOf(RedirectReceivers.LEGACY_RECEIVER, RedirectReceivers.RECEIVER)
+    for (path in BrowserPath.values()) {
+      for (receivers in listOf(legacy, emptyList(), listOf("com.example.MainActivity"))) {
+        val checked = BrowserPath.check(path, "com.example:/cb", receivers)
+        assertTrue("$path with $receivers", checked is LaunchCheck.Rejected)
+        assertEquals(text(RedirectReceivers.check("com.example:/cb", receivers)), text((checked as LaunchCheck.Rejected).failure))
+      }
+    }
+  }
+
+  @Test
+  fun aGoodReceiverGoesAheadWithTheRedirectForThePath() {
+    val ours = listOf(RedirectReceivers.RECEIVER)
+    assertEquals(LaunchCheck.Ready(authTab = null), BrowserPath.check(BrowserPath.CustomTabs, "com.example:/cb", ours))
+    assertEquals(LaunchCheck.Ready(AuthTabRedirect.Scheme("com.example")), BrowserPath.check(BrowserPath.AuthTab, "com.example:/cb", ours))
+  }
+
+  @Test
+  fun theReceiverCheckComesBeforeTheAuthTabRedirectCheck() {
+    val checked = BrowserPath.check(BrowserPath.AuthTab, "no-scheme", emptyList()) as LaunchCheck.Rejected
+    assertEquals(text(RedirectReceivers.check("no-scheme", emptyList())), text(checked.failure))
+    val unsupported = BrowserPath.check(BrowserPath.AuthTab, "no-scheme", listOf(RedirectReceivers.RECEIVER)) as LaunchCheck.Rejected
+    assertEquals(text(AuthTabRedirect.unsupported("no-scheme")), text(unsupported.failure))
   }
 
   private val parsed = RedirectOutcome.Redirect(null, "s", true, null, null, result = "code")

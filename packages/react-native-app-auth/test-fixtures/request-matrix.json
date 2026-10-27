@@ -275,7 +275,7 @@
         "iosPrefersEphemeralSession": false,
         "androidTrustedWebActivity": false,
         "androidPrefersEphemeralSession": false,
-        "androidUseAuthTab": false
+        "androidUseAuthTab": true
       }
     },
     {
@@ -337,7 +337,7 @@
           ],
           "androidTrustedWebActivity": true,
           "androidPrefersEphemeralSession": true,
-          "androidUseAuthTab": true
+          "androidUseAuthTab": false
         }
       ],
       "request": {
@@ -389,7 +389,7 @@
         ],
         "androidTrustedWebActivity": true,
         "androidPrefersEphemeralSession": true,
-        "androidUseAuthTab": true
+        "androidUseAuthTab": false
       }
     },
     {
@@ -430,7 +430,7 @@
         "iosPrefersEphemeralSession": false,
         "androidTrustedWebActivity": false,
         "androidPrefersEphemeralSession": false,
-        "androidUseAuthTab": false
+        "androidUseAuthTab": true
       }
     },
     {
@@ -481,7 +481,7 @@
         "androidAllowCustomBrowsers": null,
         "androidTrustedWebActivity": false,
         "androidPrefersEphemeralSession": false,
-        "androidUseAuthTab": false
+        "androidUseAuthTab": true
       }
     },
     {
@@ -522,7 +522,7 @@
         "iosPrefersEphemeralSession": false,
         "androidTrustedWebActivity": false,
         "androidPrefersEphemeralSession": false,
-        "androidUseAuthTab": false
+        "androidUseAuthTab": true
       }
     },
     {
@@ -563,7 +563,7 @@
         "iosPrefersEphemeralSession": false,
         "androidTrustedWebActivity": false,
         "androidPrefersEphemeralSession": false,
-        "androidUseAuthTab": false
+        "androidUseAuthTab": true
       }
     },
     {
@@ -805,7 +805,7 @@
         "dangerouslyAllowInsecureHttpRequests": false,
         "iosPrefersEphemeralSession": false,
         "androidPrefersEphemeralSession": false,
-        "androidUseAuthTab": false
+        "androidUseAuthTab": true
       }
     },
     {
@@ -835,7 +835,7 @@
             "firefox"
           ],
           "androidPrefersEphemeralSession": true,
-          "androidUseAuthTab": true
+          "androidUseAuthTab": false
         },
         {
           "idToken": "id-token",
@@ -862,7 +862,7 @@
           "firefox"
         ],
         "androidPrefersEphemeralSession": true,
-        "androidUseAuthTab": true
+        "androidUseAuthTab": false
       }
     },
     {

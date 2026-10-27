@@ -107,22 +107,15 @@ class BrowserLauncher(
       BrowserSelector.select(context, BrowserAllowList.matcher(options.browsers))
         ?: return LaunchOutcome.Failed(LaunchFailure.BrowserNotFound("No browser that the app allows is installed"))
     val path =
-      BrowserPath.select(options.useAuthTab, forceCustomTabs()) {
+      BrowserPath.select(options.useAuthTab, options.trustedWebActivity, forceCustomTabs()) {
         browser.useCustomTab && CustomTabsClient.isAuthTabSupported(context, browser.packageName)
       }
     val state = checkNotNull(request.state) { "The request has no state" }
     val redirect = BrowserLaunch.redirectUri(request)
     val authTab =
-      when (path) {
-        BrowserPath.CustomTabs -> {
-          RedirectReceivers.check(redirect.toString(), receivers(redirect))?.let { failure ->
-            return LaunchOutcome.Failed(LaunchFailure.Rejected(failure))
-          }
-          null
-        }
-        BrowserPath.AuthTab ->
-          AuthTabRedirect.of(redirect.toString())
-            ?: return LaunchOutcome.Failed(LaunchFailure.Rejected(AuthTabRedirect.unsupported(redirect.toString())))
+      when (val checked = BrowserPath.check(path, redirect.toString(), receivers(redirect))) {
+        is LaunchCheck.Rejected -> return LaunchOutcome.Failed(LaunchFailure.Rejected(checked.failure))
+        is LaunchCheck.Ready -> checked.authTab
       }
     val launch =
       BrowserLaunch(

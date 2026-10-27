@@ -127,7 +127,7 @@ describe('AppAuth', () => {
     androidAllowCustomBrowsers: config.androidAllowCustomBrowsers,
     androidTrustedWebActivity: config.androidTrustedWebActivity,
     androidPrefersEphemeralSession: config.androidPrefersEphemeralSession,
-    androidUseAuthTab: false,
+    androidUseAuthTab: true,
     ...overrides,
   });
 
@@ -163,7 +163,7 @@ describe('AppAuth', () => {
     iosPrefersEphemeralSession: config.iosPrefersEphemeralSession,
     androidAllowCustomBrowsers: config.androidAllowCustomBrowsers,
     androidPrefersEphemeralSession: config.androidPrefersEphemeralSession,
-    androidUseAuthTab: false,
+    androidUseAuthTab: true,
     ...overrides,
   });
 
@@ -533,7 +533,7 @@ describe('AppAuth', () => {
         iosPrefersEphemeralSession: false,
         androidTrustedWebActivity: false,
         androidPrefersEphemeralSession: false,
-        androidUseAuthTab: false,
+        androidUseAuthTab: true,
       });
       expect(mockAuthorize.mock.calls[0][0]).not.toHaveProperty('connectionTimeoutSeconds');
     });

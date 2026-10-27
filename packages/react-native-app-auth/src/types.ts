@@ -94,12 +94,13 @@ export type AuthOptions = BaseAuthConfiguration & {
   warmAndPrefetchChrome?: boolean;
   iosCustomBrowser?: IOSCustomBrowser;
   androidAllowCustomBrowsers?: AndroidBrowser[];
-  /** Opens the login as a Trusted Web Activity. Custom Tabs only: ignored when the Auth Tab opens. */
+  /** Opens the login as a Trusted Web Activity. Only a Custom Tab can be one, so `true` keeps the
+   *  login on Custom Tabs even where the Auth Tab is supported. */
   androidTrustedWebActivity?: boolean;
   androidPrefersEphemeralSession?: boolean;
   iosPrefersEphemeralSession?: boolean;
-  /** 10.0: open the login in Chrome's Auth Tab when the browser supports it, Custom Tabs otherwise.
-   *  Opt-in during the betas. */
+  /** 10.0: opens the login in Chrome's Auth Tab when the browser supports it, Custom Tabs otherwise.
+   *  Default `true`; `false` keeps Custom Tabs. */
   androidUseAuthTab?: boolean;
 };
 
@@ -128,6 +129,7 @@ export type EndSessionConfiguration = BaseConfiguration & {
   androidAllowCustomBrowsers?: AndroidBrowser[];
   /** 10.0: new. The library owns the Android browser step, so logout gets the same options as authorize. */
   androidPrefersEphemeralSession?: boolean;
+  /** 10.0: new, as for authorize. Default `true`. */
   androidUseAuthTab?: boolean;
 };
 

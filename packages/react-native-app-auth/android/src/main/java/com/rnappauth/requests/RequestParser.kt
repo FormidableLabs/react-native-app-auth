@@ -71,7 +71,7 @@ object RequestParser {
       androidAllowCustomBrowsers = request.optStringList("androidAllowCustomBrowsers"),
       androidTrustedWebActivity = request.flag("androidTrustedWebActivity", false),
       androidPrefersEphemeralSession = request.flag("androidPrefersEphemeralSession", false),
-      androidUseAuthTab = request.flag("androidUseAuthTab", false),
+      androidUseAuthTab = request.flag("androidUseAuthTab", true),
     )
 
   @JvmStatic
@@ -117,7 +117,7 @@ object RequestParser {
       dangerouslyAllowInsecureHttpRequests = request.flag("dangerouslyAllowInsecureHttpRequests", false),
       androidAllowCustomBrowsers = request.optStringList("androidAllowCustomBrowsers"),
       androidPrefersEphemeralSession = request.flag("androidPrefersEphemeralSession", false),
-      androidUseAuthTab = request.flag("androidUseAuthTab", false),
+      androidUseAuthTab = request.flag("androidUseAuthTab", true),
     )
 
   private fun ReadableMap.isSet(key: String): Boolean = hasKey(key) && !isNull(key)

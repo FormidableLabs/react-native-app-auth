@@ -94,7 +94,7 @@ export const buildAuthorizeRequest = (config: AnyAuthConfiguration): AuthorizeRe
     androidAllowCustomBrowsers: config.androidAllowCustomBrowsers,
     androidTrustedWebActivity: withDefault(config.androidTrustedWebActivity, false),
     androidPrefersEphemeralSession: withDefault(config.androidPrefersEphemeralSession, false),
-    androidUseAuthTab: withDefault(config.androidUseAuthTab, false),
+    androidUseAuthTab: withDefault(config.androidUseAuthTab, true),
   });
 
 export const buildResumePendingAuthorizeRequest = (
@@ -156,5 +156,5 @@ export const buildLogoutRequest = (
     iosPrefersEphemeralSession: withDefault(config.iosPrefersEphemeralSession, false),
     androidAllowCustomBrowsers: config.androidAllowCustomBrowsers,
     androidPrefersEphemeralSession: withDefault(config.androidPrefersEphemeralSession, false),
-    androidUseAuthTab: withDefault(config.androidUseAuthTab, false),
+    androidUseAuthTab: withDefault(config.androidUseAuthTab, true),
   });
