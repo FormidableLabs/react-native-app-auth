@@ -62,7 +62,8 @@ import java.util.function.BooleanSupplier;
  * Flows the module starts open Chrome from a host activity of the app; checks that start
  * RNAppAuthActivity directly open {@link FakeBrowserActivity} from the test APK instead. The
  * live-flow races of 9.x run as JVM tests (RecoveryTest in the library) against the same core.
- * Letters (a)–(h) group the checks.
+ * Each check message starts with its case label, a letter (a)–(l) or a number, which the
+ * section headers below name.
  */
 public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     private static final String VERIFIER = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
@@ -346,7 +347,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         rejected.waitForSettlement();
         check("configuration_error".equals(rejected.error) && rejected.message.contains("https:/cb") &&
                 activities.created.size() == created,
-                "S8a an Auth Tab redirect without a host rejects configuration_error naming it, and no activity starts");
+                "l an Auth Tab redirect without a host rejects configuration_error naming it, and no activity starts");
         module.invalidate();
     }
 

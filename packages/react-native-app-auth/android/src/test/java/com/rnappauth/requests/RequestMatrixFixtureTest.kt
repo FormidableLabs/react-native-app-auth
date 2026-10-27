@@ -19,7 +19,7 @@ import org.junit.runners.Parameterized
  * Parses every request in test-fixtures/request-matrix.json, the requests the JS adapter is pinned
  * to send, and checks each parsed value against the fixture: sent values arrive unchanged (maps and
  * arrays as plain Kotlin maps and lists), absent or null values take the contract default (the
- * the timeout included). Every key the fixture sends must be read on Android unless only iOS uses it.
+ * timeout included). Every key the fixture sends must be read on Android unless only iOS uses it.
  */
 @RunWith(Parameterized::class)
 class RequestMatrixFixtureTest(

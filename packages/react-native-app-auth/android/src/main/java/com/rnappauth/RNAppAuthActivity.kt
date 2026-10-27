@@ -23,9 +23,9 @@ import java.lang.ref.WeakReference
 /**
  * Owns one flow's browser step, as AppAuth's AuthorizationManagementActivity did: translucent, not
  * exported, `singleTask`. It opens the browser once, receives the redirect, and settles exactly once
- * through [BrowserResultSink], then finishes; finished before it settled, it settles on the way out
+ * through [BrowserResultSink], then finishes; finished before it settled, it settles on the way out.
  * Its launch, whether it opened the browser and whether it settled are saved with its state, so
- * so after process death the recreated activity parses the redirect against the request that was
+ * after process death the recreated activity parses the redirect against the request that was
  * sent and delivers into the sink, whose stash keeps it for `resumePendingAuthorize()`.
  *
  * Two paths:

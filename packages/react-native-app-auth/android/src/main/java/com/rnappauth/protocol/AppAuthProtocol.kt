@@ -23,7 +23,7 @@ import net.openid.appauth.TokenResponse
 /**
  * The HTTP side of AppAuth: discovery, the code exchange, refresh and registration. Every call
  * builds its own AuthorizationService with its own connection options and disposes of it on every
- * path. AppAuth runs the requests on its own executor and calls back on the main thread.
+ * path. AppAuth runs the requests on its own background thread and calls back on the main thread.
  */
 class AppAuthProtocol(private val context: Context) {
   fun fetchConfiguration(issuer: String, connection: ConnectionOptions, done: (ConfigurationResult) -> Unit) {
