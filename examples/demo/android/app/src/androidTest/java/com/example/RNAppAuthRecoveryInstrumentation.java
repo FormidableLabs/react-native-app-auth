@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 
 import androidx.browser.auth.AuthTabIntent;
@@ -107,8 +108,15 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     }
 
     private void runTests() throws Exception {
-        // The Auth Tab scenarios need a Chrome with Auth Tab (137 or later) on the emulator.
-        check(CustomTabsClient.isAuthTabSupported(getTargetContext(), "com.android.chrome"), "f Chrome supports Auth Tab");
+        // The flows the module starts expect a Chrome with Auth Tab (137 or later) on the emulator. API 24-28
+        // images ship without Chrome: those flows open the system's Custom Tabs fallback, and the Auth Tab
+        // cases run against the fake browser only.
+        boolean authTabChrome = CustomTabsClient.isAuthTabSupported(getTargetContext(), "com.android.chrome");
+        if (Build.VERSION.SDK_INT >= 29) {
+            check(authTabChrome, "f Chrome supports Auth Tab");
+        } else {
+            skip("f Chrome supports Auth Tab (API " + Build.VERSION.SDK_INT + ", supported=" + authTabChrome + ")");
+        }
 
         boolean legacy = receivers().contains(LEGACY_RECEIVER);
         // CLEAR_TASK: a task an interrupted run left behind would take the intent without a new host.
@@ -128,7 +136,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         abandoned();
         relaunched();
         datalessRedirect();
-        savedState();
+        // The recreation is modelled with a per-app locale change, which needs API 33.
+        if (Build.VERSION.SDK_INT >= 33) {
+            savedState();
+        } else {
+            skip("b, c saved state across a recreation (per-app locales need API 33)");
+        }
         authTabResults();
         recovery();
     }
@@ -317,13 +330,15 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
      * RNAppAuthActivity would resume and read the empty screen as a closed browser.
      */
     private boolean awaitFakeBrowserInFront() throws Exception {
-        return waitFor(() -> shell("dumpsys activity activities").contains("topResumedActivity=ActivityRecord{") &&
+        return waitFor(() -> topResumed().contains("ActivityRecord{") &&
                 topResumed().contains(FAKE_BROWSER + "/com.example.FakeBrowserActivity"));
     }
 
     private String topResumed() {
         for (String line : shell("dumpsys activity activities").split("\n")) {
             if (line.contains("topResumedActivity=")) return line;
+            // Before API 29 there is no topResumedActivity; the resumed activity is the top one.
+            if (Build.VERSION.SDK_INT < 29 && line.trim().startsWith("ResumedActivity:")) return line;
         }
         return "";
     }
@@ -331,7 +346,11 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     private String shell(String command) {
         try (java.io.InputStream input = new android.os.ParcelFileDescriptor.AutoCloseInputStream(
                 getUiAutomation().executeShellCommand(command))) {
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            // InputStream.readAllBytes() needs API 33.
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            for (int read; (read = input.read(buffer)) != -1; ) bytes.write(buffer, 0, read);
+            return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
         } catch (java.io.IOException error) {
             throw new AssertionError(error);
         }
@@ -868,6 +887,8 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 created.add((RNAppAuthActivity) activity);
                 if (savedInstanceState != null) restored.add((RNAppAuthActivity) activity);
             }
+            // onActivityPostCreated is called from API 29 on.
+            if (Build.VERSION.SDK_INT < 29) onActivityPostCreated(activity, savedInstanceState);
         }
         @Override public void onActivityPostCreated(Activity activity, Bundle savedInstanceState) {
             if (activity.getClass().getName().equals(RECEIVER)) receivers.incrementAndGet();
