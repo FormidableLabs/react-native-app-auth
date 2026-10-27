@@ -37,17 +37,24 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     )
   }
 
-  // The AppDelegate offers each URL to react-native-app-auth first, then to Linking.
+  // Each URL goes to react-native-app-auth first. Linking gets the rest through its scene methods:
+  // in a scene app, RCTLinkingManager's AppDelegate methods ignore the URL.
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-    guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
-    for context in URLContexts {
-      _ = appDelegate.application(UIApplication.shared, open: context.url, options: [:])
+    let appAuth = (UIApplication.shared.delegate as? AppDelegate)?.authorizationFlowManagerDelegate
+    let remaining = URLContexts.filter { appAuth?.resumeExternalUserAgentFlow(with: $0.url) != true }
+    if !remaining.isEmpty {
+      RCTLinkingManager.scene(scene, openURLContexts: remaining)
     }
   }
 
   func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
-    guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
-    _ = appDelegate.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+    let appAuth = (UIApplication.shared.delegate as? AppDelegate)?.authorizationFlowManagerDelegate
+    if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+      appAuth?.resumeExternalUserAgentFlow(with: userActivity.webpageURL) == true
+    {
+      return
+    }
+    RCTLinkingManager.scene(scene, continue: userActivity)
   }
 
   override func bundleURL() -> URL? {
