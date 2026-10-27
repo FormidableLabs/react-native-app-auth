@@ -58,8 +58,8 @@ type AuthState = {
   hasLoggedInOnce: boolean;
   provider: keyof typeof configs;
   accessToken: string;
-  accessTokenExpirationDate: string;
-  refreshToken: string;
+  accessTokenExpirationDate?: string;
+  refreshToken?: string;
   scopes?: string[];
 };
 const defaultAuthState: AuthState = {
@@ -149,11 +149,13 @@ function App(): React.JSX.Element {
   );
 
   const handleRefresh = useCallback(async () => {
+    const { refreshToken } = authState;
+    if (!refreshToken) {
+      return;
+    }
     try {
       const config = configs[authState.provider];
-      const newAuthState = await refresh(config, {
-        refreshToken: authState.refreshToken,
-      });
+      const newAuthState = await refresh(config, { refreshToken });
 
       setAuthState(current => ({
         ...current,

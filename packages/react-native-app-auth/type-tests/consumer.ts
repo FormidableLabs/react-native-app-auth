@@ -122,6 +122,8 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
   // refresh and prefetchConfiguration take either flow's config.
   const refreshed = await refresh(config, { refreshToken: 'refresh-token' });
   await refresh(codeConfig, { refreshToken: 'refresh-token' });
+  // Without a new refresh token the key is absent: keep the one you sent.
+  const nextRefreshToken: string = refreshed.refreshToken ?? 'refresh-token';
   await refresh(anyConfig, { refreshToken: 'refresh-token' });
   await prefetchConfiguration(codeConfig);
 
@@ -164,11 +166,20 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     Expect<Equal<typeof resumedCode, AuthorizeCodeResult | null>>,
     Expect<Equal<typeof resumedEither, AuthorizeResult | null>>,
     Expect<Equal<typeof refreshed, RefreshResult>>,
+    // A value the provider did not return is left out, never null.
+    Expect<Equal<typeof tokens.refreshToken, string | undefined>>,
+    Expect<Equal<typeof tokens.idToken, string | undefined>>,
+    Expect<Equal<typeof tokens.accessTokenExpirationDate, string | undefined>>,
+    Expect<Equal<typeof tokens.accessToken, string>>,
+    Expect<Equal<typeof tokens.tokenType, string>>,
+    Expect<Equal<typeof refreshed.refreshToken, string | undefined>>,
+    Expect<Equal<typeof refreshed.idToken, string | undefined>>,
+    Expect<Equal<typeof refreshed.accessTokenExpirationDate, string | undefined>>,
     Expect<Equal<typeof response, Response>>,
     Expect<Equal<typeof ended, EndSessionResult>>,
     Expect<Equal<typeof cancelled, boolean>>,
   ];
-  return [verifier, status];
+  return [verifier, status, nextRefreshToken];
 }
 
 export function invalidCalls() {

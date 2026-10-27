@@ -84,13 +84,12 @@ export default function App() {
   }
 
   async function handleRefresh(): Promise<void> {
-    if (!authState?.refreshToken) {
+    const refreshToken = authState?.refreshToken;
+    if (!refreshToken) {
       return;
     }
 
-    const result = await runAction('Refresh', () =>
-      refresh(duendeConfig, { refreshToken: authState.refreshToken })
-    );
+    const result = await runAction('Refresh', () => refresh(duendeConfig, { refreshToken }));
 
     if (result) {
       setAuthState(current =>
@@ -124,13 +123,14 @@ export default function App() {
   }
 
   async function handleLogout(): Promise<void> {
-    if (!authState?.idToken) {
+    const idToken = authState?.idToken;
+    if (!idToken) {
       return;
     }
 
     const result = await runAction('Logout', () =>
       logout(duendeConfig, {
-        idToken: authState.idToken,
+        idToken,
         postLogoutRedirectUrl,
       })
     );

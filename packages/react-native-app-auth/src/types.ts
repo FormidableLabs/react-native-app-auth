@@ -136,14 +136,19 @@ export type EndSessionConfiguration = BaseConfiguration & {
 /**
  * Result of a full authorization (code exchanged for tokens).
  * 10.0: `authorizationCode` is no longer typed as present here. It never was on either platform.
+ * 10.0: `accessTokenExpirationDate`, `idToken` and `refreshToken` are optional. A value the provider
+ * did not return is left out on both platforms (9.x returned `""` on iOS and `null` on Android).
  */
 export interface AuthorizeTokenResult {
   accessToken: string;
-  accessTokenExpirationDate: string;
+  /** Absent when the token response has no `expires_in`. */
+  accessTokenExpirationDate?: string;
   authorizeAdditionalParameters?: { [name: string]: string };
   tokenAdditionalParameters?: { [name: string]: string };
-  idToken: string;
-  refreshToken: string;
+  /** Absent when the provider returned no ID token, for example without the `openid` scope. */
+  idToken?: string;
+  /** Absent when the provider issued no refresh token, for example without `offline_access`. */
+  refreshToken?: string;
   tokenType: string;
   scopes: string[];
 }
@@ -171,12 +176,15 @@ export interface AuthorizeCodeResult {
  *  `CodeAuthConfiguration` → code, `AnyAuthConfiguration` → this union). */
 export type AuthorizeResult = AuthorizeTokenResult | AuthorizeCodeResult;
 
+/** 10.0: as for `AuthorizeTokenResult`, a value the provider did not return is left out. */
 export interface RefreshResult {
   accessToken: string;
-  accessTokenExpirationDate: string;
+  accessTokenExpirationDate?: string;
   additionalParameters?: { [name: string]: string };
-  idToken: string;
-  refreshToken: string | null;
+  idToken?: string;
+  /** 10.0: absent, never `null`, when the provider did not issue a new refresh token. Keep the one
+   *  you sent. */
+  refreshToken?: string;
   tokenType: string;
 }
 
