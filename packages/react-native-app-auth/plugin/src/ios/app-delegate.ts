@@ -27,6 +27,11 @@ const OPEN_URL_PATTERN =
 const USER_ACTIVITY_PATTERN =
   /((?:public\s+)?(?:override\s+)?func\s+application\s*\(\s*_\s+\w+\s*:\s*UIApplication\s*,\s*continue\s+userActivity\s*:\s*NSUserActivity[^{]*\{)/m;
 
+const OPEN_URL_METHOD = 'application(_:open:options:)';
+const USER_ACTIVITY_METHOD = 'application(_:continue:restorationHandler:)';
+const MANUAL_SETUP =
+  'https://commerce.nearform.com/open-source/react-native-app-auth/docs/usage/manual-setup#define-openurl-callback-in-appdelegate';
+
 // Expo SDK 58 templates no longer override these; ExpoAppSceneDelegate still routes
 // scene URLs and user activities through them, so the plugin adds them when missing.
 const OPEN_URL_OVERRIDE = `  public override func application(
@@ -48,12 +53,30 @@ const USER_ACTIVITY_OVERRIDE = `  public override func application(
     return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
   }`;
 
-// Index of the brace that closes the AppDelegate class, skipping comments and string literals.
+export class AppDelegatePatchError extends Error {
+  constructor(problem: string, methods: string[]) {
+    super(
+      `react-native-app-auth ${problem}. Add the redirect handling to ${methods.join(' and ')} in AppDelegate.swift by hand, as shown in ${MANUAL_SETUP}`
+    );
+    this.name = 'AppDelegatePatchError';
+  }
+}
+
+// Index of the brace that closes the AppDelegate class, skipping comments and single-line string
+// literals, or -1 when there is no Expo AppDelegate class. Anything the scan cannot read for certain
+// (a multi-line or raw string, a string inside an interpolation, no balanced end) throws, so the
+// plugin never adds methods in the wrong place.
 const findAppDelegateClassEnd = (contents: string): number => {
   const declaration = APP_DELEGATE_CLASS_PATTERN.exec(contents);
   if (!declaration) {
     return -1;
   }
+
+  const unreadable = (what: string) =>
+    new AppDelegatePatchError(
+      `could not find the end of the AppDelegate class (it holds ${what})`,
+      [OPEN_URL_METHOD, USER_ACTIVITY_METHOD]
+    );
 
   let depth = 0;
   for (let i = declaration.index + declaration[0].length - 1; i < contents.length; i++) {
@@ -64,10 +87,37 @@ const findAppDelegateClassEnd = (contents: string): number => {
     } else if (char === '/' && contents[i + 1] === '*') {
       const commentEnd = contents.indexOf('*/', i + 2);
       i = commentEnd === -1 ? contents.length : commentEnd + 1;
+    } else if (char === '#' && /^#+"/.test(contents.slice(i))) {
+      throw unreadable('a raw string literal');
     } else if (char === '"') {
+      if (contents.startsWith('"""', i)) {
+        throw unreadable('a multi-line string literal');
+      }
       i++;
-      while (i < contents.length && contents[i] !== '"' && contents[i] !== '\n') {
-        i += contents[i] === '\\' ? 2 : 1;
+      while (contents[i] !== '"') {
+        if (i >= contents.length || contents[i] === '\n') {
+          throw unreadable('an unterminated string literal');
+        }
+        if (contents[i] === '\\' && contents[i + 1] === '(') {
+          // Interpolation: skip to its closing parenthesis; a string inside it is not read.
+          let parens = 0;
+          for (i++; i < contents.length; i++) {
+            if (contents[i] === '"') {
+              throw unreadable('a string inside an interpolation');
+            }
+            if (contents[i] === '\n') {
+              throw unreadable('an unterminated string literal');
+            }
+            if (contents[i] === '(') {
+              parens++;
+            } else if (contents[i] === ')' && --parens === 0) {
+              break;
+            }
+          }
+          i++;
+        } else {
+          i += contents[i] === '\\' ? 2 : 1;
+        }
       }
     } else if (char === '{') {
       depth++;
@@ -79,7 +129,7 @@ const findAppDelegateClassEnd = (contents: string): number => {
     }
   }
 
-  return -1;
+  throw unreadable('braces that do not balance');
 };
 
 const appendToAppDelegateClass = (contents: string, member: string, description: string): string => {

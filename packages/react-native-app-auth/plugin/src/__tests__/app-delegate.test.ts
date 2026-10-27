@@ -1,4 +1,4 @@
-import { applyExpoAppDelegatePatch } from '../ios/app-delegate';
+import { AppDelegatePatchError, applyExpoAppDelegatePatch } from '../ios/app-delegate';
 
 const expo56AppDelegate = `internal import Expo
 import React
@@ -282,5 +282,63 @@ describe('applyExpoAppDelegatePatch', () => {
     expect(() =>
       applyExpoAppDelegatePatch(expo58AppDelegate.replace('class AppDelegate: ExpoAppDelegate', 'class AppDelegate: UIResponder'))
     ).toThrow('could not find the Expo AppDelegate class');
+  });
+});
+
+const withAppDelegateBody = (body: string): string =>
+  expo58AppDelegate.replace('  var reactNativeFactory: RCTReactNativeFactory?\n', `  var reactNativeFactory: RCTReactNativeFactory?\n${body}\n`);
+
+
+const expectManualSetupError = (contents: string, problem: string, methods: string[]) => {
+  let error: unknown;
+  try {
+    applyExpoAppDelegatePatch(contents);
+  } catch (caught) {
+    error = caught;
+  }
+  expect(error).toBeInstanceOf(AppDelegatePatchError);
+  expect((error as Error).name).toBe('AppDelegatePatchError');
+  expect((error as Error).message).toContain(problem);
+  for (const method of methods) {
+    expect((error as Error).message).toContain(method);
+  }
+  expect((error as Error).message).toContain('docs/usage/manual-setup');
+};
+
+const BOTH_METHODS = ['application(_:open:options:)', 'application(_:continue:restorationHandler:)'];
+
+describe('finding the end of the AppDelegate class', () => {
+  it('throws instead of guessing when a multi-line string literal holds a brace', () => {
+    expectManualSetupError(withAppDelegateBody('  let banner = """\n  }\n  """'), 'a multi-line string literal', BOTH_METHODS);
+  });
+
+  it('throws instead of guessing when a string inside an interpolation holds a brace', () => {
+    expectManualSetupError(
+      withAppDelegateBody('  func label(_ open: Bool) -> String {\n    return "\\(open ? "{" : "")"\n  }'),
+      'a string inside an interpolation',
+      BOTH_METHODS
+    );
+  });
+
+  it('throws instead of guessing when a raw string literal holds a brace', () => {
+    expectManualSetupError(withAppDelegateBody('  let raw = #"}"#'), 'a raw string literal', BOTH_METHODS);
+  });
+
+  it('throws when the class braces do not balance', () => {
+    expectManualSetupError(
+      expo58AppDelegate.replace(/\n}\n\nclass ReactNativeDelegate[\s\S]*$/, '\n'),
+      'braces that do not balance',
+      BOTH_METHODS
+    );
+  });
+
+  it('reads past an interpolation without a nested string', () => {
+    const result = applyExpoAppDelegatePatch(
+      withAppDelegateBody('  func label(_ count: Int) -> String {\n    return "\\(count) of \\(max(count, 1))}"\n  }')
+    );
+
+    expect(appDelegateClass(result)).toContain('open url: URL');
+    expect(appDelegateClass(result)).toContain('continue userActivity: NSUserActivity');
+    expect(result.indexOf('open url: URL')).toBeGreaterThan(result.indexOf('func label'));
   });
 });
