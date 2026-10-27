@@ -28,7 +28,7 @@ jest.mock('react-native', () => {
   };
 });
 
-type Method = keyof typeof builders;
+type Method = keyof typeof builders | 'cancel';
 type NativeMethod = Exclude<keyof Spec, keyof object | 'getConstants'>;
 type Platforms = 'ios' | 'android';
 type MatrixCase = {
@@ -37,7 +37,8 @@ type MatrixCase = {
   nativeMethod: NativeMethod;
   platforms: Platforms[];
   args: unknown[];
-  request: object;
+  // null for a spec method that takes no request.
+  request: object | null;
 };
 
 const cases = matrix.cases as unknown as MatrixCase[];
@@ -61,16 +62,23 @@ const nativeModule = TurboModuleRegistry.get('RNAppAuth') as unknown as Record<
 
 describe('request matrix fixture', () => {
   it('covers every public call that reaches native code', () => {
-    expect(new Set(cases.map(entry => entry.method))).toStrictEqual(new Set(Object.keys(builders)));
+    expect(new Set(cases.map(entry => entry.method))).toStrictEqual(
+      new Set([...Object.keys(builders), 'cancel'])
+    );
   });
 
-  it('names only spec methods, and every spec method except cancel', () => {
-    const specMethods = Object.keys(nativeModule).filter(name => name !== 'cancel');
-    expect(new Set(cases.map(entry => entry.nativeMethod))).toStrictEqual(new Set(specMethods));
+  it('names only spec methods, and every spec method', () => {
+    expect(new Set(cases.map(entry => entry.nativeMethod))).toStrictEqual(
+      new Set(Object.keys(nativeModule))
+    );
   });
 
   describe.each(cases)('$id', entry => {
     it('builds the request object', () => {
+      if (entry.method === 'cancel') {
+        expect(entry.request).toBeNull();
+        return;
+      }
       expect(builders[entry.method](...entry.args)).toStrictEqual(entry.request);
     });
 
@@ -84,9 +92,8 @@ describe('request matrix fixture', () => {
       await publicApi[entry.method](...entry.args);
 
       const native = nativeModule[entry.nativeMethod];
-      expect(native.mock.calls).toStrictEqual(
-        entry.platforms.includes(platform) ? [[entry.request]] : []
-      );
+      const sent = entry.request === null ? [] : [entry.request];
+      expect(native.mock.calls).toStrictEqual(entry.platforms.includes(platform) ? [sent] : []);
       // No other spec method is called on the way.
       const others = Object.entries(nativeModule).filter(([name]) => name !== entry.nativeMethod);
       expect(others.filter(([, mock]) => mock.mock.calls.length > 0)).toStrictEqual([]);

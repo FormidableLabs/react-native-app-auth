@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "description": "Pins the request object each public call sends to the TurboModule: the input arguments, the request build<Method>Request returns (shape from src/requests.ts), the spec method that receives it and the platforms where the call reaches native code (prefetchConfiguration and resumePendingAuthorize resolve in JS on iOS). The JS specs check the request strictly; the Android parser tests parse every request. Version 1 also pinned the 9.x positional arguments per platform, recorded from 9.0.0; that column was retired when the native boundary moved to the TurboModule and is in git history (commit cb0d3b7).",
+  "description": "Pins the request object each public call sends to the TurboModule: the input arguments, the request build<Method>Request returns (shape from src/requests.ts), the spec method that receives it and the platforms where the call reaches native code (prefetchConfiguration and resumePendingAuthorize resolve in JS on iOS). cancel takes no request: its case pins a call with no argument (request null), which the native parser tests skip. The JS specs check the request strictly; the Android parser tests parse every request. Version 1 also pinned the 9.x positional arguments per platform, recorded from 9.0.0; that column was retired when the native boundary moved to the TurboModule and is in git history (commit cb0d3b7).",
   "cases": [
     {
       "id": "prefetchConfiguration/minimal",
@@ -864,6 +864,17 @@
         "androidPrefersEphemeralSession": true,
         "androidUseAuthTab": true
       }
+    },
+    {
+      "id": "cancel/no-argument",
+      "method": "cancel",
+      "nativeMethod": "cancel",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "args": [],
+      "request": null
     }
   ]
 }

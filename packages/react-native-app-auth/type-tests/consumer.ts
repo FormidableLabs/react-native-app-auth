@@ -8,6 +8,7 @@ import {
   DEFAULT_TIMEOUT_IOS,
   SECOND_IN_MS,
   authorize,
+  cancel,
   logout,
   prefetchConfiguration,
   refresh,
@@ -142,6 +143,11 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     { idToken: 'id-token', postLogoutRedirectUrl: 'com.example.app:/logout' }
   );
 
+  // cancel() takes nothing and says whether a flow was cancelled.
+  const cancelled = await cancel();
+  // @ts-expect-error cancel takes no arguments
+  cancel(config);
+
   type _results = [
     Expect<Equal<typeof prefetched, boolean>>,
     Expect<Equal<typeof registration, RegistrationResponse>>,
@@ -159,6 +165,7 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     Expect<Equal<typeof refreshed, RefreshResult>>,
     Expect<Equal<typeof response, Response>>,
     Expect<Equal<typeof ended, EndSessionResult>>,
+    Expect<Equal<typeof cancelled, boolean>>,
   ];
   return [verifier, status];
 }

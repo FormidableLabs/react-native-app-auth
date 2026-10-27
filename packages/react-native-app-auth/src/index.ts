@@ -219,3 +219,10 @@ export const logout = (
 
   return callNative(module => module.logout(request));
 };
+
+/**
+ * Cancels the authorize or logout in flight and closes its browser. Resolves `true` when a flow
+ * was waiting for the browser and now rejects with `flow_cancelled`; `false` when nothing was in
+ * flight or the flow was already exchanging the code, which then completes as usual.
+ */
+export const cancel = (): Promise<boolean> => callNative(module => module.cancel());

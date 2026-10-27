@@ -77,10 +77,9 @@ export interface Spec extends TurboModule {
   refresh(request: Object): Promise<NativeRefreshResult>;
   logout(request: Object): Promise<NativeEndSessionResult>;
   /**
-   * Programmatic cancel of the interactive flow in flight. Resolves true when a flow was in
+   * Cancels the interactive flow in flight, authorize or logout. Resolves true when a flow was in
    * flight and is now cancelled; false when nothing was in flight or the flow was already exchanging.
-   * Present in the spec so the coordinators and the device scenarios can drive it; whether the
-   * public API exports `cancelAuthorize()` is decided later.
+   * The public `cancel()` calls it.
    */
   cancel(): Promise<boolean>;
 }

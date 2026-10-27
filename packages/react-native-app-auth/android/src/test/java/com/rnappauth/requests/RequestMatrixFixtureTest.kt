@@ -38,10 +38,13 @@ class RequestMatrixFixtureTest(
         System.getProperty("rnappauth.requestMatrix")
           ?: error("rnappauth.requestMatrix is not set; run the tests through Gradle")
       val fixture = JsonParser.parseString(File(path).readText()).asJsonObject
-      return fixture.getAsJsonArray("cases").map { element ->
-        val case = element.asJsonObject
-        arrayOf(case["id"].asString, case["nativeMethod"].asString, case.getAsJsonObject("request"))
-      }
+      // A spec method without a request (cancel) has nothing to parse.
+      return fixture.getAsJsonArray("cases")
+        .map { it.asJsonObject }
+        .filterNot { it["request"].isJsonNull }
+        .map { case ->
+          arrayOf(case["id"].asString, case["nativeMethod"].asString, case.getAsJsonObject("request"))
+        }
     }
 
     private fun toMap(json: JsonObject): JavaOnlyMap =

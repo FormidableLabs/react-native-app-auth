@@ -2,6 +2,7 @@ import { TurboModuleRegistry } from 'react-native';
 import type { PlatformOSType } from 'react-native';
 import {
   authorize,
+  cancel,
   logout,
   prefetchConfiguration,
   refresh,
@@ -78,6 +79,11 @@ describe('without the native module', () => {
       expect(message).toContain('- You rebuilt the app after installing the package');
       expect(message).toContain('- You are not using Expo Go');
     });
+  });
+
+  it.each<PlatformOSType>(['ios', 'android'])('cancel throws the linking error on %s', platform => {
+    setPlatform(platform);
+    expect(thrownBy(() => cancel())).toMatchObject(linkingError);
   });
 
   it('prefetchConfiguration rejects with the linking error on Android', async () => {

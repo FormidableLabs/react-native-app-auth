@@ -245,7 +245,7 @@ export type AppAuthErrorCode =
   /** 10.0: the person dismissed the login or logout sheet. Replaces `authentication_failed` (iOS) and
    *  `authentication_error` (Android) for that case. */
   | 'user_cancelled'
-  /** 10.0: the app cancelled the flow with `cancel`. Only reachable if the public API exposes it. */
+  /** 10.0: the app cancelled the authorize or logout in flight with `cancel()`. */
   | 'flow_cancelled';
 
 export type ErrorCode =
@@ -274,7 +274,7 @@ export interface AppAuthError extends Error {
  *   revoke(config: BaseAuthConfiguration & { clientSecret?: string }, revokeConfig: RevokeConfiguration): Promise<Response>;
  *                                                                                  // 10.0: typed as it behaves (was Promise<void>)
  *   logout(config: EndSessionConfiguration, logoutConfig: LogoutConfiguration): Promise<EndSessionResult>;
- *   cancelAuthorize(): Promise<boolean>;                                           // only if exposed
+ *   cancel(): Promise<boolean>;                                                    // 10.0: new
  *
  *   export const SECOND_IN_MS = 1000, DEFAULT_TIMEOUT_IOS = 60, DEFAULT_TIMEOUT_ANDROID = 15;  // 10.0: typed
  */

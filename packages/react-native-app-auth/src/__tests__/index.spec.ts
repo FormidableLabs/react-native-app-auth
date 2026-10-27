@@ -1,5 +1,6 @@
 import {
   authorize,
+  cancel,
   refresh,
   register,
   logout,
@@ -16,6 +17,7 @@ jest.mock('react-native', () => {
     authorize: jest.fn(),
     refresh: jest.fn(),
     logout: jest.fn(),
+    cancel: jest.fn(),
   };
   return {
     TurboModuleRegistry: {
@@ -853,6 +855,41 @@ describe('AppAuth', () => {
           { idToken: '_token_', postLogoutRedirectUrl: '_redirect_' }
         );
         expect(mockLogout).toHaveBeenCalledWith(logoutRequest({ dangerouslyAllowInsecureHttpRequests: false }));
+      });
+    });
+  });
+
+  describe('cancel', () => {
+    let mockCancel: jest.Mock;
+
+    beforeEach(() => {
+      mockCancel = require('react-native').TurboModuleRegistry.get('RNAppAuth').cancel;
+      mockCancel.mockReset();
+    });
+
+    it.each(['ios', 'android'])('calls the native cancel without arguments on %s', async platform => {
+      require('react-native').Platform.OS = platform;
+      mockCancel.mockResolvedValue(true);
+
+      await expect(cancel()).resolves.toBe(true);
+      expect(mockCancel.mock.calls).toStrictEqual([[]]);
+    });
+
+    it('resolves false when the native module had nothing to cancel', async () => {
+      mockCancel.mockResolvedValue(false);
+      await expect(cancel()).resolves.toBe(false);
+    });
+
+    it('lifts the native error of a rejection, as the other calls do', async () => {
+      const failure = Object.assign(new Error('Fixture failure'), {
+        code: 'run_time_exception',
+        userInfo: { nativeError: 'fixture native error' },
+      });
+      mockCancel.mockRejectedValue(failure);
+
+      await expect(cancel()).rejects.toMatchObject({
+        code: 'run_time_exception',
+        nativeError: 'fixture native error',
       });
     });
   });

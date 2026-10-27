@@ -16,6 +16,8 @@ final class RequestParserTests: XCTestCase {
     let cases = try XCTUnwrap(matrix["cases"] as? [[String: Any]])
     var parsed = 0
     for testCase in cases where (testCase["platforms"] as? [String])?.contains("ios") == true {
+      // A spec method without a request (cancel) has nothing to parse.
+      if testCase["request"] is NSNull { continue }
       let id = try XCTUnwrap(testCase["id"] as? String)
       let request = try XCTUnwrap(testCase["request"] as? [String: Any])
       let method = try XCTUnwrap(testCase["nativeMethod"] as? String)
