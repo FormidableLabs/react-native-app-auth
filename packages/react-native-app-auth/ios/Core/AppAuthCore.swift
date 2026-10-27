@@ -120,12 +120,18 @@ public final class AppAuthCore {
   /// The `state` of the live launch when `url` is addressed to it: a flow waits for its redirect and
   /// the URL carries exactly one `state` query item, equal to that flow's. Otherwise nil, and
   /// the URL is not ours to handle: no flow waits (#1152), or the URL has no `state`, another one or
-  /// more than one, like a link the app opens for itself or another app's hand-off.
+  /// more than one, like a link the app opens for itself or another app's hand-off. The query is read
+  /// as form-urlencoded, as AppAuth's OIDURLQueryComponent reads it ('+' is a space, then
+  /// percent-decoding), so this is an exact pre-check of AppAuth's own state check.
   public func redirectTarget(for url: URL) -> String? {
     guard !invalidated, let flow = coordinator.liveFlow, flow.state == .awaitingRedirect,
       let expected = flow.expectedState
     else { return nil }
-    let states = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "state" } ?? []
+    // '+' becomes "%20", so the query stays validly percent-encoded and the setter cannot trap.
+    var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    let query = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%20")
+    components?.percentEncodedQuery = query
+    let states = components?.queryItems?.filter { $0.name == "state" } ?? []
     guard states.count == 1, states[0].value == expected else { return nil }
     return expected
   }

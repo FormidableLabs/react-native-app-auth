@@ -278,6 +278,42 @@ final class AppAuthCoreTests: XCTestCase {
     }
   }
 
+  /// The URL path reads the query as AppAuth does (OIDURLQueryComponent, form-urlencoded):
+  /// '+' is a space, then percent-decoding. So it takes exactly the redirects AppAuth's own state
+  /// check accepts.
+  func testRedirectTargetReadsTheStateAsAppAuthDoes() {
+    let rows: [(launchState: String, query: String, expected: String?)] = [
+      ("a b", "code=c&state=a+b", "a b"),
+      ("a b", "code=c&state=a%20b", "a b"),
+      ("a+b", "code=c&state=a%2Bb", "a+b"),
+      // AppAuth reads "a b", which is not the launch's state.
+      ("a+b", "code=c&state=a+b", nil),
+      ("a b", "error=access_denied&state=a+b", "a b"),
+      ("a b", "code=c&state=a+b&state=a+b", nil),
+    ]
+    for (kind, browser) in [(FlowKind.authorize, nil), (.authorize, "safari"), (.logout, nil), (.logout, "safari")] as [(FlowKind, String?)] {
+      for row in rows {
+        let platform = FakePlatform()
+        let core = AppAuthCore(platform: platform)
+        let probe = Probe("\(kind) \(browser ?? "default") \(row.query)")
+        if kind == .authorize {
+          var request = authorizeRequest()
+          request.iosCustomBrowser = browser
+          core.authorize(request, reply: probe.settle)
+        } else {
+          var request = logoutRequest()
+          request.iosCustomBrowser = browser
+          core.logout(request, reply: probe.settle)
+        }
+        XCTAssertTrue(platform.launches[0].shouldLaunch(row.launchState), probe.label)
+        platform.launches[0].done(.presented)
+
+        XCTAssertEqual(core.redirectTarget(for: callback(row.query)), row.expected, probe.label)
+        XCTAssertEqual(probe.settlements, 0, probe.label)
+      }
+    }
+  }
+
   // MARK: - Resume
 
   func testResumeResolvesNull() {
