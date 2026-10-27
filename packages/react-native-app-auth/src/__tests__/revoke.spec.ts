@@ -1,4 +1,3 @@
-import { encodeBase64 } from '../base64';
 import { revoke } from '../index';
 import type { BaseAuthConfiguration } from '../types';
 import { unchecked } from './helpers';
@@ -8,7 +7,6 @@ jest.mock('react-native', () => ({
   TurboModuleRegistry: { get: () => ({}) },
   Platform: { OS: 'ios' },
 }));
-jest.mock('../base64', () => ({ encodeBase64: jest.fn() }));
 
 describe('revoke', () => {
   const endpoint = 'https://fixture.example/revoke';
@@ -24,7 +22,6 @@ describe('revoke', () => {
   beforeEach(() => {
     fetchMock = jest.fn().mockResolvedValue(response);
     global.fetch = fetchMock;
-    jest.mocked(encodeBase64).mockReset();
   });
 
   afterAll(() => {
@@ -111,29 +108,78 @@ describe('revoke', () => {
   });
 
   it('adds Basic authentication only when requested', async () => {
-    jest.mocked(encodeBase64).mockReturnValue('fixture-encoded-credentials');
     await revoke(
       { ...config, clientSecret: 'fixture-secret' },
       { tokenToRevoke: 'fixture-token', includeBasicAuth: true }
     );
-    expect(encodeBase64).toHaveBeenCalledWith('fixture-client:fixture-secret');
     expect(fetch).toHaveBeenCalledWith(
       endpoint,
       expect.objectContaining({
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
-          Authorization: 'Basic fixture-encoded-credentials',
+          Authorization: 'Basic Zml4dHVyZS1jbGllbnQ6Zml4dHVyZS1zZWNyZXQ=',
         },
         body: 'token=fixture-token',
       })
     );
+
+    await revoke({ ...config, clientSecret: 'fixture-secret' }, { tokenToRevoke: 'fixture-token' });
+    expect(fetchMock.mock.calls[1][1].headers).toStrictEqual({
+      'Content-Type': 'application/x-www-form-urlencoded',
+    });
   });
 
-  it('preserves the existing rejection message for revocation network failures', async () => {
-    fetchMock.mockRejectedValueOnce(new Error('Fixture network failure'));
-    await expect(revoke(config, { tokenToRevoke: 'fixture-token' })).rejects.toThrow(
-      'Failed to revoke token'
+  // As AppAuth builds the token endpoint's header: base64 of the UTF-8 of the form-encoded id and
+  // secret joined by a colon (RFC 6749 section 2.3.1).
+  it.each([
+    [
+      'fixture-client',
+      'a+b/c=d%e&f g~é',
+      'fixture-client:a%2Bb%2Fc%3Dd%25e%26f+g%7E%C3%A9',
+      'Zml4dHVyZS1jbGllbnQ6YSUyQmIlMkZjJTNEZCUyNWUlMjZmK2clN0UlQzMlQTk=',
+    ],
+    [
+      'client id*-._',
+      'sécret:€😀',
+      'client+id*-._:s%C3%A9cret%3A%E2%82%AC%F0%9F%98%80',
+      'Y2xpZW50K2lkKi0uXzpzJUMzJUE5Y3JldCUzQSVFMiU4MiVBQyVGMCU5RiU5OCU4MA==',
+    ],
+  ])(
+    'form-encodes the id %j and secret %j before base64, as the token endpoint does',
+    async (clientId, clientSecret, credentials, encoded) => {
+      await revoke(
+        { ...config, clientId, clientSecret },
+        { tokenToRevoke: 'fixture-token', includeBasicAuth: true }
+      );
+      const { Authorization } = fetchMock.mock.calls[0][1].headers;
+      expect(Authorization).toBe(`Basic ${encoded}`);
+      expect(Buffer.from(encoded, 'base64').toString('utf8')).toBe(credentials);
+      const [id, secret] = credentials.split(':') as [string, string];
+      expect(new URLSearchParams(`id=${id}&secret=${secret}`).get('secret')).toBe(clientSecret);
+      expect(new URLSearchParams(`id=${id}`).get('id')).toBe(clientId);
+    }
+  );
+
+  it.each([
+    ['no clientSecret', undefined],
+    ['a clientSecret that is not a string', 7],
+  ])('rejects includeBasicAuth with %s before making a request', async (_, clientSecret) => {
+    const call = revoke(unchecked({ ...config, clientSecret }), {
+      tokenToRevoke: 'fixture-token',
+      includeBasicAuth: true,
+    });
+    await expect(call).rejects.toThrow('Config error: includeBasicAuth needs a clientSecret string');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the network error of a failed revocation as the cause', async () => {
+    const failure = new TypeError('Fixture network failure');
+    fetchMock.mockRejectedValueOnce(failure);
+    const rejection = await revoke(config, { tokenToRevoke: 'fixture-token' }).catch(
+      (error: unknown) => error
     );
+    expect(rejection).toBeInstanceOf(Error);
+    expect(rejection).toMatchObject({ message: 'Failed to revoke token', cause: failure });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 

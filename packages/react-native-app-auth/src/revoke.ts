@@ -7,6 +7,8 @@ import {
   validateTokenToRevoke,
 } from './validate';
 
+// application/x-www-form-urlencoded, as AppAuth encodes on both platforms: everything except
+// A-Z a-z 0-9 * - . _ is percent-encoded from UTF-8, and a space becomes +.
 const encodeFormComponent = (value: string): string =>
   encodeURIComponent(value)
     .replace(
@@ -31,6 +33,11 @@ export const revoke = async (
   validateTokenToRevoke(tokenToRevoke);
   validateClientId(clientId);
   validateIssuerOrServiceConfigurationRevocationEndpoint(issuer, serviceConfiguration);
+  // Checked before any request; inside the async function, so it rejects rather than throws.
+  invariant(
+    !includeBasicAuth || typeof clientSecret === 'string',
+    'Config error: includeBasicAuth needs a clientSecret string'
+  );
 
   let revocationEndpoint: string;
   if (serviceConfiguration && serviceConfiguration.revocationEndpoint) {
@@ -51,7 +58,11 @@ export const revoke = async (
     'Content-Type': 'application/x-www-form-urlencoded',
   };
   if (includeBasicAuth) {
-    headers.Authorization = `Basic ${encodeBase64(`${clientId}:${clientSecret}`)}`;
+    // RFC 6749 section 2.3.1, built as AppAuth builds the token endpoint's header, so one client
+    // presents the same credentials to both endpoints.
+    headers.Authorization = `Basic ${encodeBase64(
+      `${encodeFormComponent(clientId)}:${encodeFormComponent(clientSecret as string)}`
+    )}`;
   }
   /**
     Identity Server insists on client_id being passed in the body,
@@ -65,8 +76,7 @@ export const revoke = async (
     body: `token=${encodeFormComponent(tokenToRevoke)}${
       sendClientId ? `&client_id=${encodeFormComponent(clientId)}` : ''
     }`,
-  }).catch(error => {
-    // 9.x passes the caught error as the options argument; kept as is for now.
-    throw new Error('Failed to revoke token', error);
+  }).catch((error: unknown) => {
+    throw new Error('Failed to revoke token', { cause: error });
   });
 };

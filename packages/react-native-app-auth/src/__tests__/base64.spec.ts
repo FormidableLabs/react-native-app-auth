@@ -1,22 +1,20 @@
-import base64 from 'react-native-base64';
 import { encodeBase64 } from '../base64';
 
-// Recorded from react-native-base64 0.0.2, quirks included: '' becomes 'AA==', and characters
-// above U+00FF are encoded lossily because the algorithm works on UTF-16 code units.
+// Standard base64 of the UTF-8 bytes; a lone surrogate is encoded as U+FFFD.
 const vectors: Array<[string, string]> = [
-  ['', 'AA=='],
+  ['', ''],
   ['f', 'Zg=='],
   ['fo', 'Zm8='],
   ['foo', 'Zm9v'],
   ['foob', 'Zm9vYg=='],
   ['fixture-client:fixture-secret', 'Zml4dHVyZS1jbGllbnQ6Zml4dHVyZS1zZWNyZXQ='],
-  ['café', 'Y2Fm6Q=='],
-  ['ÿ\u0000', '/wA='],
-  ['ł', 'g=='],
-  ['Ā', '=A=='],
-  ['日本', 'w='],
-  ['😀', 'A='],
-  ['client:sécret€', 'Y2xpZW50OnPpY3Jldw='],
+  ['café', 'Y2Fmw6k='],
+  ['ÿ\u0000', 'w78A'],
+  ['ł', 'xYI='],
+  ['日本', '5pel5pys'],
+  ['😀', '8J+YgA=='],
+  ['\ud800x', '77+9eA=='],
+  ['x\udc00', 'eO+/vQ=='],
 ];
 
 // Seeded so a failure reproduces; mulberry32.
@@ -57,26 +55,18 @@ const randomString = (random: Random, kind: string) => {
 };
 
 describe('encodeBase64', () => {
-  it.each(vectors)('encodes %j as %j, as react-native-base64 0.0.2 does', (input, expected) => {
+  it.each(vectors)('encodes %j as %j', (input, expected) => {
     expect(encodeBase64(input)).toBe(expected);
-    expect(base64.encode(input)).toBe(expected);
   });
 
-  it.each(['fixture-client:fixture-secret', 'café', 'client:sécret', 'ÿ\u0000'])(
-    'matches standard base64 for the Latin-1 string %j',
-    input => {
-      expect(encodeBase64(input)).toBe(Buffer.from(input, 'latin1').toString('base64'));
-    }
-  );
-
-  it('matches react-native-base64 0.0.2 for 600 random strings', () => {
+  it('matches the UTF-8 base64 of Node for 600 random strings', () => {
     const seed = 0x0c1b64;
     const random = createRandom(seed);
     const mismatches: Array<{ seed: number; index: number; input: string }> = [];
 
     for (let index = 0; index < 600; index++) {
       const input = randomString(random, kinds[index % kinds.length]!);
-      if (encodeBase64(input) !== base64.encode(input)) {
+      if (encodeBase64(input) !== Buffer.from(input, 'utf8').toString('base64')) {
         mismatches.push({ seed, index, input });
       }
     }
