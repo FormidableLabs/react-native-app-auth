@@ -6,10 +6,12 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.browser.customtabs.TrustedWebUtils
 import com.rnappauth.browser.AuthTabRedirect
+import com.rnappauth.browser.AuthTabResultKeys
 import com.rnappauth.browser.AuthTabResults
 import com.rnappauth.browser.BrowserLaunch
 import com.rnappauth.browser.BrowserPath
@@ -31,28 +33,30 @@ import java.lang.ref.WeakReference
  * Two paths:
  * - Custom Tabs: the redirect comes back as a new intent from [RNAppAuthRedirectActivity]. Resuming
  *   after the browser opened without one means the person closed the tab.
- * - Auth Tab: the browser returns the redirect as an activity result to the launcher registered
- *   below. It is registered on every creation, before the activity starts, so a recreated activity
- *   receives the result too. The result is applied in onResume, once every intent of the same return
- *   has arrived: a redirect that came as a new intent wins over the result of the tab it cleared.
+ * - Auth Tab: the browser returns the redirect as an activity result. Each launch registers its own
+ *   launcher, under a key of its own ([AuthTabResultKeys]), and unregisters it once it settles or is
+ *   replaced. The key is saved with the activity and registered again on creation, before the
+ *   activity starts, so a recreated activity receives the result too. The result is applied in
+ *   onResume, once every intent of the same return has arrived: a redirect that came as a new intent
+ *   wins over the result of the tab it cleared.
  *
  * Runs on the main thread. A new launch delivered to a lingering instance (it is `singleTask`)
  * replaces the old one, whose flow has settled already, since a new flow can only start then; one
  * that reaches an instance already finishing is sent on to a fresh instance. Everything that arrives
- * later for the old launch is addressed by its `state` and ignored: `cancel()`'s close, and the Auth
- * Tab result, which carries no identity of its own, so the instance records the launch it opened the
- * Auth Tab for.
+ * later for the old launch is ignored: `cancel()`'s close, addressed by its `state`, and the result of
+ * its Auth Tab, which arrives under the old launch's key, before or after the new launch's intent.
  */
 class RNAppAuthActivity : ComponentActivity() {
   private val sink = BrowserResultSink.process
-  private val authTab = AuthTabIntent.registerActivityResultLauncher(this, ::onAuthTabResult)
 
   private var launch: BrowserLaunch? = null
   private var started = false
   private var settled = false
 
-  // The state of the launch whose Auth Tab is outstanding, and that tab's result until onResume.
-  private var authTabState: String? = null
+  // The result key of the launch whose Auth Tab is outstanding, its launcher, and that tab's result
+  // until onResume.
+  private var authTabKeys = AuthTabResultKeys()
+  private var authTabLauncher: ActivityResultLauncher<Intent>? = null
   private var authTabOutcome: RedirectOutcome? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,7 +65,9 @@ class RNAppAuthActivity : ComponentActivity() {
       launch = BrowserLaunch.from(savedInstanceState.getBundle(KEY_LAUNCH))
       started = savedInstanceState.getBoolean(KEY_STARTED)
       settled = savedInstanceState.getBoolean(KEY_SETTLED)
-      authTabState = savedInstanceState.getString(KEY_AUTH_TAB)
+      authTabKeys = AuthTabResultKeys(savedInstanceState.getInt(KEY_AUTH_TAB_SEQUENCE), savedInstanceState.getString(KEY_AUTH_TAB))
+      // The registry restored its launched keys in super.onCreate: a result for this key waits there.
+      authTabKeys.current?.let(::registerAuthTab)
     } else {
       launch = BrowserLaunch.from(intent.extras)
     }
@@ -79,6 +85,7 @@ class RNAppAuthActivity : ComponentActivity() {
         launch = next
         started = false
         settled = false
+        releaseAuthTab()
         authTabOutcome = null
       }
       // cancel(): the module settled the flow already. A close for an older launch is ignored.
@@ -108,7 +115,8 @@ class RNAppAuthActivity : ComponentActivity() {
     launch?.let { outState.putBundle(KEY_LAUNCH, it.toBundle()) }
     outState.putBoolean(KEY_STARTED, started)
     outState.putBoolean(KEY_SETTLED, settled)
-    outState.putString(KEY_AUTH_TAB, authTabState)
+    outState.putInt(KEY_AUTH_TAB_SEQUENCE, authTabKeys.sequence)
+    outState.putString(KEY_AUTH_TAB, authTabKeys.current)
   }
 
   override fun onDestroy() {
@@ -173,24 +181,39 @@ class RNAppAuthActivity : ComponentActivity() {
   private fun openAuthTab(launch: BrowserLaunch) {
     val authTabIntent = AuthTabIntent.Builder().setEphemeralBrowsingEnabled(launch.ephemeral).build()
     authTabIntent.intent.setPackage(launch.browserPackage)
-    authTabState = launch.state
-    when (val redirect = checkNotNull(launch.authTab) { "The Auth Tab launch has no redirect" }) {
-      is AuthTabRedirect.Scheme -> authTabIntent.launch(authTab, launch.browserUri(), redirect.scheme)
-      is AuthTabRedirect.Https -> authTabIntent.launch(authTab, launch.browserUri(), redirect.host, redirect.path)
+    val redirect = checkNotNull(launch.authTab) { "The Auth Tab launch has no redirect" }
+    releaseAuthTab()
+    val launcher = registerAuthTab(authTabKeys.next(launch.state))
+    when (redirect) {
+      is AuthTabRedirect.Scheme -> authTabIntent.launch(launcher, launch.browserUri(), redirect.scheme)
+      is AuthTabRedirect.Https -> authTabIntent.launch(launcher, launch.browserUri(), redirect.host, redirect.path)
     }
   }
 
-  private fun onAuthTabResult(result: AuthTabIntent.AuthResult) {
+  private fun registerAuthTab(key: String): ActivityResultLauncher<Intent> =
+    activityResultRegistry
+      .register(key, AuthTabIntent.AuthenticateUserResultContract()) { onAuthTabResult(key, it) }
+      .also { authTabLauncher = it }
+
+  // A result still in flight for a released key stays in the registry and is never delivered.
+  private fun releaseAuthTab() {
+    authTabKeys.release()
+    authTabLauncher?.unregister()
+    authTabLauncher = null
+  }
+
+  private fun onAuthTabResult(key: String, result: AuthTabIntent.AuthResult) {
     val launch = launch ?: return
-    // A result for an older launch (a newer one cleared its Auth Tab) neither settles nor finishes
-    // the newer one.
-    if (settled || authTabState != launch.state) return
+    // The result of an older launch's tab (a newer launch cleared it) neither settles nor finishes the
+    // newer one. A cancel under the current key is a real one.
+    if (settled || !authTabKeys.accepts(key)) return
     val uri = result.resultUri
     authTabOutcome = AuthTabResults.outcome(result.resultCode, uri != null) { launch.redirect(requireNotNull(uri)) }
   }
 
   private fun launchFailed(launch: BrowserLaunch, failure: LaunchFailure) {
     settled = true
+    releaseAuthTab()
     sink.presentFailed(launch.state, failure)
     finish()
   }
@@ -203,6 +226,7 @@ class RNAppAuthActivity : ComponentActivity() {
 
   private fun deliver(launch: BrowserLaunch, outcome: RedirectOutcome) {
     settled = true
+    releaseAuthTab()
     // One delivery object per settlement: its identity is what the stash and coordinator track.
     val recoverable = launch.kind == FlowKind.Authorize && outcome !is RedirectOutcome.UserCancelled
     sink.deliver(Delivery(Any(), launch.state, launch.kind, outcome, recoverable))
@@ -210,6 +234,7 @@ class RNAppAuthActivity : ComponentActivity() {
 
   private fun finishSettled() {
     settled = true
+    releaseAuthTab()
     finish()
   }
 
@@ -220,6 +245,7 @@ class RNAppAuthActivity : ComponentActivity() {
     private const val KEY_STARTED = "com.rnappauth.started"
     private const val KEY_SETTLED = "com.rnappauth.settled"
     private const val KEY_AUTH_TAB = "com.rnappauth.authTab"
+    private const val KEY_AUTH_TAB_SEQUENCE = "com.rnappauth.authTabSequence"
 
     // The instance of this process, for cancel(); main thread only.
     private var current: WeakReference<RNAppAuthActivity>? = null
