@@ -288,6 +288,9 @@ describe('applyExpoAppDelegatePatch', () => {
 const withAppDelegateBody = (body: string): string =>
   expo58AppDelegate.replace('  var reactNativeFactory: RCTReactNativeFactory?\n', `  var reactNativeFactory: RCTReactNativeFactory?\n${body}\n`);
 
+const OPEN_URL_METHODS = /func\s+application\s*\(\s*_\s+\w+\s*:\s*UIApplication\s*,\s*open\s+\w+\s*:\s*URL/g;
+const CONTINUE_METHODS = /func\s+application\s*\(\s*_\s+\w+\s*:\s*UIApplication\s*,\s*continue\s+\w+\s*:\s*NSUserActivity/g;
+const matches = (contents: string, pattern: RegExp): number => (contents.match(pattern) ?? []).length;
 
 const expectManualSetupError = (contents: string, problem: string, methods: string[]) => {
   let error: unknown;
@@ -340,5 +343,73 @@ describe('finding the end of the AppDelegate class', () => {
     expect(appDelegateClass(result)).toContain('open url: URL');
     expect(appDelegateClass(result)).toContain('continue userActivity: NSUserActivity');
     expect(result.indexOf('open url: URL')).toBeGreaterThan(result.indexOf('func label'));
+  });
+});
+
+describe('finding an existing URL or user-activity override', () => {
+  it('patches an `override public func` open-url method with its own parameter name', () => {
+    const result = applyExpoAppDelegatePatch(
+      withAppDelegateBody(`
+  override public func application(
+    _ app: UIApplication,
+    open link: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    return super.application(app, open: link, options: options)
+  }`)
+    );
+
+    expect(matches(result, OPEN_URL_METHODS)).toBe(1);
+    expect(result).toContain('resumeExternalUserAgentFlow(with: link)');
+    expect(applyExpoAppDelegatePatch(result)).toBe(result);
+  });
+
+  it('patches a continue-userActivity method whose parameter is named differently', () => {
+    const result = applyExpoAppDelegatePatch(
+      withAppDelegateBody(`
+  public override func application(
+    _ application: UIApplication,
+    continue activity: NSUserActivity,
+    restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
+  ) -> Bool {
+    return super.application(application, continue: activity, restorationHandler: restorationHandler)
+  }`)
+    );
+
+    expect(matches(result, CONTINUE_METHODS)).toBe(1);
+    expect(result).toContain('if activity.activityType == NSUserActivityTypeBrowsingWeb');
+    expect(result).toContain('let webpageURL = activity.webpageURL');
+    expect(applyExpoAppDelegatePatch(result)).toBe(result);
+  });
+
+  it('patches an `@objc open override func` open-url method', () => {
+    const result = applyExpoAppDelegatePatch(
+      withAppDelegateBody(`
+  @objc open override func application(
+    _ app: UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    return super.application(app, open: url, options: options)
+  }`)
+    );
+
+    expect(matches(result, OPEN_URL_METHODS)).toBe(1);
+    expect(result).toMatch(/@objc open override func application\(\n    _ app: UIApplication,\n    open url: URL,\n    options: \[UIApplication.OpenURLOptionsKey: Any\] = \[:\]\n  \) -> Bool \{\n    if let authorizationFlowManagerDelegate/);
+  });
+
+  it('throws rather than adding a second method when an override has an unexpected shape', () => {
+    expectManualSetupError(
+      withAppDelegateBody(`
+  override func application(
+    _ app: UIKit.UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    return super.application(app, open: url, options: options)
+  }`),
+      'could not patch the existing application(_:open:options:)',
+      ['application(_:open:options:)']
+    );
   });
 });

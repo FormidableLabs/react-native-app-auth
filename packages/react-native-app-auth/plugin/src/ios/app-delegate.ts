@@ -9,23 +9,28 @@ const APP_AUTH_DELEGATE_PROPERTY =
   'public weak var authorizationFlowManagerDelegate: RNAppAuthAuthorizationFlowManagerDelegate?';
 const APP_AUTH_DELEGATE_PROPERTY_PATTERN =
   /\bvar\s+authorizationFlowManagerDelegate\s*:\s*RNAppAuthAuthorizationFlowManagerDelegate\??/;
-const APP_AUTH_USER_ACTIVITY_BLOCK = `if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
-      let webpageURL = userActivity.webpageURL,
+const appAuthUserActivityBlock = (userActivity: string) => `if ${userActivity}.activityType == NSUserActivityTypeBrowsingWeb,
+      let webpageURL = ${userActivity}.webpageURL,
       let authorizationFlowManagerDelegate = self.authorizationFlowManagerDelegate,
       authorizationFlowManagerDelegate.resumeExternalUserAgentFlow(with: webpageURL) {
       return true
     }`;
-const APP_AUTH_RESUME_BLOCK = `if let authorizationFlowManagerDelegate = self.authorizationFlowManagerDelegate {
-      if authorizationFlowManagerDelegate.resumeExternalUserAgentFlow(with: url) {
+const appAuthResumeBlock = (url: string) => `if let authorizationFlowManagerDelegate = self.authorizationFlowManagerDelegate {
+      if authorizationFlowManagerDelegate.resumeExternalUserAgentFlow(with: ${url}) {
         return true
       }
     }`;
 
 const APP_DELEGATE_CLASS_PATTERN = /^(\s*(?:public\s+)?class\s+AppDelegate\s*:\s*ExpoAppDelegate)([^{]*)(\{)/m;
+// Any modifiers (@objc, public, open, override) may come before `func`; the patch goes after `{`.
+// Group 1 is the internal parameter name.
 const OPEN_URL_PATTERN =
-  /((?:public\s+)?override\s+func\s+application\s*\(\s*_\s+\w+\s*:\s*UIApplication\s*,\s*open\s+url\s*:\s*URL[^{]*\{)/m;
+  /func\s+application\s*\(\s*_\s+\w+\s*:\s*UIApplication\s*,\s*open\s+(\w+)\s*:\s*URL\b[^{]*\{/m;
 const USER_ACTIVITY_PATTERN =
-  /((?:public\s+)?(?:override\s+)?func\s+application\s*\(\s*_\s+\w+\s*:\s*UIApplication\s*,\s*continue\s+userActivity\s*:\s*NSUserActivity[^{]*\{)/m;
+  /func\s+application\s*\(\s*_\s+\w+\s*:\s*UIApplication\s*,\s*continue\s+(\w+)\s*:\s*NSUserActivity\b[^{]*\{/m;
+// Looser shapes of the same methods. One that matches only these is never duplicated.
+const OPEN_URL_LOOSE_PATTERN = /func\s+application\s*\([^)]*\bopen\s+\w+\s*:\s*(?:\w+\.)?URL\b/m;
+const USER_ACTIVITY_LOOSE_PATTERN = /func\s+application\s*\([^)]*\bcontinue\s+\w+\s*:\s*(?:\w+\.)?NSUserActivity\b/m;
 
 const OPEN_URL_METHOD = 'application(_:open:options:)';
 const USER_ACTIVITY_METHOD = 'application(_:continue:restorationHandler:)';
@@ -39,7 +44,7 @@ const OPEN_URL_OVERRIDE = `  public override func application(
     open url: URL,
     options: [UIApplication.OpenURLOptionsKey: Any] = [:]
   ) -> Bool {
-    ${APP_AUTH_RESUME_BLOCK}
+    ${appAuthResumeBlock('url')}
 
     return super.application(app, open: url, options: options)
   }`;
@@ -48,7 +53,7 @@ const USER_ACTIVITY_OVERRIDE = `  public override func application(
     continue userActivity: NSUserActivity,
     restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
   ) -> Bool {
-    ${APP_AUTH_USER_ACTIVITY_BLOCK}
+    ${appAuthUserActivityBlock('userActivity')}
 
     return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
   }`;
@@ -143,6 +148,29 @@ const appendToAppDelegateClass = (contents: string, member: string, description:
   return `${contents.slice(0, classEnd).replace(/\s*$/, '')}\n\n${member}\n${contents.slice(classEnd)}`;
 };
 
+// Patches an existing override in place with its own parameter name, or adds the override when the
+// class has none. A method that only the loose pattern finds is left to the developer.
+const patchOrAddMethod = (
+  contents: string,
+  method: { name: string; pattern: RegExp; loosePattern: RegExp; override: string; parameter: string },
+  block: (parameter: string) => string,
+  isPatched: (contents: string, parameter: string) => boolean
+): string => {
+  const existing = method.pattern.exec(contents);
+  const parameter = existing?.[1] ?? method.parameter;
+  if (isPatched(contents, parameter)) {
+    return contents;
+  }
+  if (existing) {
+    const end = existing.index + existing[0].length;
+    return `${contents.slice(0, end)}\n    ${block(parameter)}\n${contents.slice(end)}`;
+  }
+  if (method.loosePattern.test(contents)) {
+    throw new AppDelegatePatchError(`could not patch the existing ${method.name}`, [method.name]);
+  }
+  return appendToAppDelegateClass(contents, method.override, method.name);
+};
+
 export const applyExpoAppDelegatePatch = (contents: string): string => {
   contents = contents.replace(
     APP_DELEGATE_CLASS_PATTERN,
@@ -174,21 +202,31 @@ export const applyExpoAppDelegatePatch = (contents: string): string => {
     }
   }
 
-  if (!contents.includes('resumeExternalUserAgentFlow(with: url)')) {
-    contents = OPEN_URL_PATTERN.test(contents)
-      ? contents.replace(OPEN_URL_PATTERN, match => `${match}\n    ${APP_AUTH_RESUME_BLOCK}\n`)
-      : appendToAppDelegateClass(contents, OPEN_URL_OVERRIDE, 'application(_:open:options:)');
-  }
+  contents = patchOrAddMethod(
+    contents,
+    {
+      name: OPEN_URL_METHOD,
+      pattern: OPEN_URL_PATTERN,
+      loosePattern: OPEN_URL_LOOSE_PATTERN,
+      override: OPEN_URL_OVERRIDE,
+      parameter: 'url',
+    },
+    appAuthResumeBlock,
+    (current, url) => current.includes(`resumeExternalUserAgentFlow(with: ${url})`)
+  );
 
-  if (!contents.includes('resumeExternalUserAgentFlow(with: webpageURL)')) {
-    contents = USER_ACTIVITY_PATTERN.test(contents)
-      ? contents.replace(USER_ACTIVITY_PATTERN, match => `${match}\n    ${APP_AUTH_USER_ACTIVITY_BLOCK}\n`)
-      : appendToAppDelegateClass(
-          contents,
-          USER_ACTIVITY_OVERRIDE,
-          'application(_:continue:restorationHandler:)'
-        );
-  }
+  contents = patchOrAddMethod(
+    contents,
+    {
+      name: USER_ACTIVITY_METHOD,
+      pattern: USER_ACTIVITY_PATTERN,
+      loosePattern: USER_ACTIVITY_LOOSE_PATTERN,
+      override: USER_ACTIVITY_OVERRIDE,
+      parameter: 'userActivity',
+    },
+    appAuthUserActivityBlock,
+    current => current.includes('resumeExternalUserAgentFlow(with: webpageURL)')
+  );
 
   return contents;
 };
