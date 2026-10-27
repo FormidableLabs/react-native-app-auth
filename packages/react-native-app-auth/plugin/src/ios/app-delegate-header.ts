@@ -1,9 +1,10 @@
 import * as fs from 'fs';
-import { IOSConfig, withDangerousMod, ConfigPlugin } from '@expo/config-plugins';
+import type { ConfigPlugin } from '@expo/config-plugins';
+import { configPlugins, iosCodeMod } from '../config-plugins';
 import { isSupportedExpoSdk } from '../expo-version';
 import { insertProtocolDeclaration } from './utils/insert-protocol-declaration';
 
-const codeModIOs = require('@expo/config-plugins/build/ios/codeMod');
+const { IOSConfig, withDangerousMod } = configPlugins;
 
 export const withAppAuthAppDelegateHeader: ConfigPlugin = rootConfig => {
   if (isSupportedExpoSdk(rootConfig)) {
@@ -38,7 +39,7 @@ export const withAppAuthAppDelegateHeader: ConfigPlugin = rootConfig => {
         baseClassName: 'EXAppDelegateWrapper',
       });
 
-      contents = codeModIOs.insertContentsInsideObjcInterfaceBlock(
+      contents = iosCodeMod.insertContentsInsideObjcInterfaceBlock(
         contents,
         '@interface AppDelegate',
         `\n

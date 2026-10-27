@@ -1,7 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { IOSConfig, withXcodeProject, ConfigPlugin } from '@expo/config-plugins';
+import type { ConfigPlugin } from '@expo/config-plugins';
+import { configPlugins } from '../config-plugins';
 import { assertSupportedExpoSdk } from '../expo-version';
+
+const { IOSConfig, withXcodeProject } = configPlugins;
 
 type XcodeProject = Parameters<typeof IOSConfig.XcodeUtils.getBuildConfigurationsForListId>[0];
 

@@ -1,4 +1,4 @@
-import { withPlugins, createRunOncePlugin } from '@expo/config-plugins';
+import { configPlugins } from './config-plugins';
 import { AppAuthConfigPlugin, AppAuthProps } from './types';
 import { assertSupportedExpoSdk } from './expo-version';
 import {
@@ -9,6 +9,7 @@ import {
 } from './ios';
 import { withAppAuthAppBuildGradle } from './android';
 
+const { withPlugins, createRunOncePlugin } = configPlugins;
 const packageJson = require('../../package.json');
 
 export const getRedirectUrlScheme = (redirectUrl?: string): string | undefined => {

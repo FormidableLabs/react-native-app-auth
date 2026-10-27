@@ -1,7 +1,8 @@
-import { withAppDelegate, ConfigPlugin } from '@expo/config-plugins';
+import type { ConfigPlugin } from '@expo/config-plugins';
+import { configPlugins, iosCodeMod } from '../config-plugins';
 import { assertSupportedExpoSdk, isSupportedExpoSdk } from '../expo-version';
 
-const codeModIOs = require('@expo/config-plugins/build/ios/codeMod');
+const { withAppDelegate } = configPlugins;
 
 const APP_AUTH_PROTOCOL = 'RNAppAuthAuthorizationFlowManager';
 const APP_AUTH_DELEGATE_PROPERTY =
@@ -155,7 +156,7 @@ export const withLegacyAppAuthAppDelegate: ConfigPlugin = rootConfig => {
     let { contents } = config.modResults;
 
     // insert the code that handles the custom scheme redirections
-    contents = codeModIOs.insertContentsInsideObjcFunctionBlock(
+    contents = iosCodeMod.insertContentsInsideObjcFunctionBlock(
       contents,
       'application:openURL:options:',
       `// react-native-app-auth

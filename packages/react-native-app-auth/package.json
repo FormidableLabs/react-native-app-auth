@@ -70,7 +70,13 @@
   "license": "MIT",
   "author": "Nearform Commerce (https://commerce.nearform.com)",
   "peerDependencies": {
+    "expo": ">=57",
     "react-native": ">=0.86.0"
+  },
+  "peerDependenciesMeta": {
+    "expo": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@expo/config-plugins": "~57.0.9",
@@ -95,6 +101,9 @@
     "transformIgnorePatterns": [
       "node_modules/(?!((@)?react-native)/)"
     ],
+    "moduleNameMapper": {
+      "^\\.{1,2}/(\\.\\./)*config-plugins$": "<rootDir>/plugin/jest/config-plugins.ts"
+    },
     "modulePathIgnorePatterns": [
       "<rootDir>/lib/"
     ],
