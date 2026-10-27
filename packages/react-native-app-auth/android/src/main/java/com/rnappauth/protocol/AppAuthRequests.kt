@@ -94,7 +94,7 @@ object AppAuthRequests {
         .setRefreshToken(request.refreshToken)
         .setRedirectUri(Uri.parse(request.redirectUrl))
     Parameters.scopeString(request.scopes)?.let(builder::setScope)
-    val parameters = Parameters.forRefresh(request.additionalParameters, request.clientSecret)
+    val parameters = Parameters.forRefresh(request.additionalParameters)
     if (parameters.isNotEmpty()) {
       builder.setAdditionalParameters(parameters)
     }

@@ -135,10 +135,27 @@ class ParametersTest {
     assertEquals(emptyMap<String, String>(), Parameters.forCodeExchange(null))
   }
 
+  /** The refresh body AppAuth posts: the request's parameters plus the client authentication's, as performTokenRequest adds them. */
+  private fun refreshBody(clientSecret: String?, clientAuthMethod: String): Map<String, String> =
+    Parameters.forRefresh(mapOf("a" to "1")) +
+      AppAuthRequests.clientAuthentication(clientSecret, clientAuthMethod)?.getRequestParameters("client-id").orEmpty()
+
   @Test
-  fun refreshAddsTheClientSecretLike9x() {
-    assertEquals(mapOf("a" to "1", "client_secret" to "s"), Parameters.forRefresh(mapOf("a" to "1"), "s"))
-    assertEquals(mapOf("a" to "1"), Parameters.forRefresh(mapOf("a" to "1"), null))
+  fun aBasicRefreshSendsTheSecretOnlyInTheHeader() {
+    assertEquals(mapOf("a" to "1"), refreshBody("s", "basic"))
+    assertTrue(AppAuthRequests.clientAuthentication("s", "basic") is ClientSecretBasic)
+  }
+
+  @Test
+  fun aPostRefreshSendsTheSecretOnceInTheBody() {
+    assertEquals(mapOf("a" to "1", "client_id" to "client-id", "client_secret" to "s"), refreshBody("s", "post"))
+  }
+
+  @Test
+  fun aRefreshWithoutASecretSendsNone() {
+    assertEquals(mapOf("a" to "1"), refreshBody(null, "basic"))
+    assertEquals(mapOf("a" to "1"), refreshBody(null, "post"))
+    assertEquals(emptyMap<String, String>(), Parameters.forRefresh(null))
   }
 
   @Test

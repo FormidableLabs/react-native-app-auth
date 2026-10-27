@@ -374,6 +374,14 @@ class RequestParserTest {
   }
 
   @Test
+  fun refreshKeepsTheSecretAndDefaultsTheMethodToBasic() {
+    val parsed = RequestParser.parseRefresh(JavaOnlyMap.of("clientSecret", "client-secret"))
+    assertEquals("client-secret", parsed.clientSecret)
+    assertEquals("basic", parsed.clientAuthMethod)
+    assertEquals("basic", RequestParser.parseRefresh(JavaOnlyMap()).clientAuthMethod)
+  }
+
+  @Test
   fun refreshReadsEveryAndroidKey() {
     val parsed =
       RequestParser.parseRefresh(

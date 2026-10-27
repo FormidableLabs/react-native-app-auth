@@ -36,8 +36,8 @@ sealed interface Settlement {
 
 /**
  * What the RFC 9207 issuer check expects. [required] is true when discovery advertised
- * `authorization_response_iss_parameter_supported`; [expectedIssuer] is the discovered issuer, or
- * the configured one when the app passed endpoints instead.
+ * `authorization_response_iss_parameter_supported`; [expectedIssuer] is the discovered issuer. With
+ * explicit endpoints there is no discovery and the policy is [NONE], so nothing is checked.
  */
 data class IssuerPolicy(val expectedIssuer: String?, val required: Boolean) {
   companion object {

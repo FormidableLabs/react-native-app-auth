@@ -21,9 +21,12 @@ object Parameters {
   /** The code exchange sends the authorize call's other additional parameters, as 9.x did. */
   fun forCodeExchange(parameters: Map<String, String>?): Map<String, String> = splitAuthorization(parameters).additional
 
-  /** A refresh sends `client_secret` in the body when there is one, besides client authentication (9.x). */
-  fun forRefresh(parameters: Map<String, String>?, clientSecret: String?): Map<String, String> =
-    if (clientSecret != null) parameters.orEmpty() + ("client_secret" to clientSecret) else parameters.orEmpty()
+  /**
+   * A refresh sends the app's additional parameters as they are. The secret travels only through
+   * client authentication: in the body for `post`, in the header for `basic` (one method per request,
+   * RFC 6749 section 2.3, as on iOS). 9.x also put it in the body under `basic`.
+   */
+  fun forRefresh(parameters: Map<String, String>?): Map<String, String> = parameters.orEmpty()
 
   class EndSessionSplit(val state: String?, val additional: Map<String, String>)
 
