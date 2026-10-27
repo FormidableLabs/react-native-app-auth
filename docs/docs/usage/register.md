@@ -31,7 +31,8 @@ const registerResult = await register(registerConfig);
   Must be string values! E.g. setting `additionalParameters: { hello: 'world', foo: 'bar' }` would add
   `hello=world&foo=bar` to the authorization request.
 - **dangerouslyAllowInsecureHttpRequests** - (`boolean`) _ANDROID_ same as in authorization config
-- **customHeaders** - (`object`) _ANDROID_ same as in authorization config
+- **customHeaders** - (`object`) same as in authorization config; `register` holds the registration request's headers
+- **additionalHeaders** - (`object`) same as in authorization config
 - **connectionTimeoutSeconds** - (`number`) configure the request timeout interval in seconds. This must be a positive number. The default values are 60 seconds on iOS and 15 seconds on Android.
 
 #### registerResult
@@ -39,8 +40,10 @@ const registerResult = await register(registerConfig);
 This is the result from the auth server
 
 - **clientId** - (`string`) the assigned client id
-- **clientIdIssuedAt** - (`string`) _OPTIONAL_ date string of when the client id was issued
+- **clientIdIssuedAt** - (`string`) _OPTIONAL_ ISO 8601 date string of when the client id was issued
 - **clientSecret** - (`string`) _OPTIONAL_ the assigned client secret
-- **clientSecretExpiresAt** - (`string`) date string of when the client secret expires, which will be provided if `clientSecret` is provided. If `new Date(clientSecretExpiresAt).getTime() === 0`, then the secret never expires
+- **clientSecretExpiresAt** - (`string`) _OPTIONAL_ ISO 8601 date string of when the client secret expires. Absent when the secret never expires (the provider sent `0`) or there is no `clientSecret`
 - **registrationClientUri** - (`string`) _OPTIONAL_ uri that can be used to perform subsequent operations on the registration
 - **registrationAccessToken** - (`string`) token that can be used at the endpoint given by `registrationClientUri` to perform subsequent operations on the registration. Will be provided if `registrationClientUri` is provided
+- **tokenEndpointAuthMethod** - (`string`) _OPTIONAL_ the client authentication method the provider assigned
+- **additionalParameters** - (`{ [name: string]: string }`) _OPTIONAL_ other parameters from the registration response

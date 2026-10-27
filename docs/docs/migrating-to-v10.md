@@ -1,0 +1,380 @@
+---
+sidebar_position: 1.5
+---
+
+# Migrating from 9.x to 10.0
+
+10.0 rewrites the native modules: Android in Kotlin, iOS in Swift, both as a TurboModule, and both following the same rules for each flow. Most apps need a few setup changes and a look at how they read results and error codes. This page lists every change an app can notice: what changed, who is affected, and what to do.
+
+The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (development builds).
+
+## Quick checklist
+
+- **Android:** delete the `MainActivity` patch; make sure `appAuthRedirectScheme` is set, or rename a re-declared AppAuth redirect activity to `com.rnappauth.RNAppAuthRedirectActivity`.
+- **iOS:** run `pod update AppAuth` if another pod held AppAuth below 3.0; in a scene app, move URL forwarding to the `SceneDelegate`.
+- **Expo:** run `npx expo prebuild --clean`.
+- **Results:** `idToken`, `refreshToken` and `accessTokenExpirationDate` can be absent. After `refresh`, keep the old refresh token when the result has none.
+- **Errors:** a closed browser is now `user_cancelled` on both platforms.
+- **Android:** sign-in opens in an Auth Tab on recent Chrome; set `androidUseAuthTab: false` to keep Custom Tabs.
+
+## Dependencies
+
+### AppAuth-iOS 3.0
+
+- **What changed:** the pod depends on AppAuth-iOS `~> 3.0` (9.x: `>= 1.7.6`). The iOS module is now Swift.
+- **Who is affected:** apps where another pod pins AppAuth below 3.0.
+- **What to do:** update that pod, or run `pod update AppAuth`. Carthage and hand-linked AppAuth are no longer documented.
+
+### Android build
+
+- **What changed:** the Android module is Kotlin, compiled for Java 17, and uses `androidx.browser` 1.10.0 for the Auth Tab. AppAuth-Android stays at 0.11.1.
+- **Who is affected:** apps that force an older `androidx.browser`.
+- **What to do:** allow `androidx.browser` 1.10.0.
+
+### Package entry points
+
+- **What changed:** the package publishes CommonJS and ES module builds behind an `exports` map. Only `react-native-app-auth`, `react-native-app-auth/app.plugin.js` and `react-native-app-auth/package.json` resolve; deep imports of other files do not.
+- **Who is affected:** code that imports files inside the package.
+- **What to do:** import from `react-native-app-auth`.
+
+### Expo: `expo` is an optional peer
+
+- **What changed:** the config plugin loads `@expo/config-plugins` through your app's `expo` package. `expo >=57` is an optional peer dependency. Isolated installs such as pnpm now work.
+- **Who is affected:** nobody who uses Expo SDK 57+. Without `expo`, the plugin fails with an error naming SDK 57.
+- **What to do:** nothing.
+
+## Android setup
+
+### The `MainActivity` patch is gone
+
+- **What changed:** the library opens the browser from its own activity and keeps results itself, so the 9.x `onActivityResult` override that called `RNAppAuthModule.stashAuthorizationResult` is not needed. `stashAuthorizationResult` is a deprecated no-op; `AUTHORIZATION_REQUEST_CODE` and `CUSTOM_TAB_PACKAGE_NAME` are deprecated. The Expo plugin no longer adds the patch.
+- **Who is affected:** bare Android apps that added it; Expo apps until their next clean prebuild.
+- **What to do:** delete the override (or run `npx expo prebuild --clean`). Left in place, it compiles with a deprecation warning and does nothing.
+
+### `appAuthRedirectScheme` has no default
+
+- **What changed:** the library no longer supplies a default `appAuthRedirectScheme`. Its redirect activity's intent filter uses the placeholder, so the manifest merge fails when the app neither sets it nor re-declares the activity.
+- **Who is affected:** apps that never set the placeholder, for example apps with only https redirects that re-declared AppAuth's receiver.
+- **What to do:** set `manifestPlaceholders = [appAuthRedirectScheme: '<scheme>']`, or re-declare the redirect activity (next entry). See [Android setup](./usage/manual-setup#android-setup).
+
+### Re-declare `RNAppAuthRedirectActivity`, not AppAuth's receiver
+
+- **What changed:** the redirect is received by `com.rnappauth.RNAppAuthRedirectActivity`. AppAuth's `RedirectUriReceiverActivity` and `AuthorizationManagementActivity` are removed from the merged manifest. If an app still declares AppAuth's receiver for the redirect (the 9.x pattern for several schemes or https), authorize and logout reject with `configuration_error` before opening a browser.
+- **Who is affected:** apps with `net.openid.appauth.RedirectUriReceiverActivity` in their `AndroidManifest.xml`.
+- **What to do:** rename it to `com.rnappauth.RNAppAuthRedirectActivity`, keep `tools:node="replace"` and the intent filters.
+
+### The redirect receiver is checked before the browser opens
+
+- **What changed:** authorize and logout first check that an activity in the app receives the redirect URI, on the Custom Tabs and the Auth Tab path alike. If none does, they reject with `configuration_error`, naming the placeholder and the activity. An https redirect used with the Auth Tab also needs the activity declared with an https filter. An Auth Tab redirect the tab cannot take rejects with `configuration_error` instead of crashing.
+- **Who is affected:** apps with a missing or mismatched redirect filter, which used to fail later or hang.
+- **What to do:** make the redirect URI's scheme (and host, for https) match a filter on `RNAppAuthRedirectActivity`.
+
+## iOS setup
+
+### Scene apps forward URLs from the `SceneDelegate`
+
+- **What changed:** nothing in the library; the React Native 0.88 template uses scenes, and in a scene app UIKit never calls the AppDelegate's URL methods. The 9.x AppDelegate snippet then does nothing.
+- **Who is affected:** apps on the scene template that use `iosCustomBrowser`, universal-link redirects, or `Linking`.
+- **What to do:** add the `SceneDelegate` forwarding from [Manual setup](./usage/manual-setup#scene-apps). The AppDelegate keeps the protocol and its property. Note that `RCTLinkingManager.scene(_:openURLContexts:)` passes only the first URL to `Linking`.
+
+### The AppDelegate protocol is only needed for custom browsers
+
+- **What changed:** `RNAppAuthAuthorizationFlowManager` on the AppDelegate is needed only when you use `iosCustomBrowser` (and for redirects that come back as links). Without it, such a call rejects with `configuration_error`; 9.x crashed.
+- **Who is affected:** nobody negatively.
+- **What to do:** nothing. Keep the protocol if you use custom browsers.
+
+### `resumeExternalUserAgentFlow(with:)` takes only its own redirect
+
+- **What changed:** it returns `true` only for a URL with exactly one `state` query parameter equal to the waiting flow's state, read as form-urlencoded (`+` is a space). Otherwise it returns `false` and settles nothing: a wrong-state redirect on the custom-browser path no longer rejects the flow, which keeps waiting. With no flow waiting it returns `false`.
+- **Who is affected:** apps whose URL handler relies on the return value.
+- **What to do:** pass every URL it declines to your own handling, as the snippets do.
+
+### Custom browsers need `LSApplicationQueriesSchemes`
+
+- **What changed:** `iosCustomBrowser: 'chrome'`, `'opera'` or `'firefox'` checks the browser's scheme itself. When the browser is missing, or its scheme is not in `LSApplicationQueriesSchemes`, the call rejects with `browser_not_found`. There is no App Store fallback.
+- **Who is affected:** apps that use those browsers.
+- **What to do:** add `googlechromes`, `opera-https` or `firefox` to `LSApplicationQueriesSchemes`, and handle `browser_not_found`.
+
+### No signal when the user leaves a custom browser
+
+- **What changed:** documented, not new. With `iosCustomBrowser`, iOS does not tell the library that the user returned without finishing, so the flow waits for a redirect.
+- **Who is affected:** apps that use `iosCustomBrowser`.
+- **What to do:** offer a way to call `cancel()`.
+
+### Multi-window and several hosts
+
+- **What changed:** documented limits. One authorize or logout per app at a time. Several React Native hosts cannot each use custom browsers. On iPad with several foreground windows and no foreground AppDelegate window, authorize rejects with `authentication_failed`.
+- **Who is affected:** iPad multi-window apps and apps with several React Native hosts.
+- **What to do:** start sign-in from the active window.
+
+### A JS reload closes the sheet
+
+- **What changed:** a JS reload closes an open sign-in or logout sheet and settles nothing. iOS has no process-death recovery; `resumePendingAuthorize()` resolves `null`.
+- **Who is affected:** development builds.
+- **What to do:** nothing.
+
+### Mac Catalyst
+
+- **What changed:** Catalyst builds need a deployment target of 15.2. Logout uses the Catalyst browser agent (9.x had none).
+- **Who is affected:** Catalyst apps.
+- **What to do:** set the deployment target to 15.2. Catalyst is compile-checked only.
+
+## Expo
+
+### SDK 58 support
+
+- **What changed:** on the SDK 58 template the plugin adds the AppDelegate's `open url` and `continue` methods, which offer the URL to the library and then call `super`. 9.x failed to prebuild on that template. `enableSceneSupport` is not needed on SDK 58; keep it on SDK 57 scene apps.
+- **Who is affected:** Expo apps.
+- **What to do:** run `npx expo prebuild --clean`.
+
+### `Linking` also receives the redirect on SDK 58
+
+- **What changed:** on SDK 58 with `iosCustomBrowser`, JavaScript's `Linking` also receives the redirect URL the library handled, because Expo's scene forwarding ignores the AppDelegate's answer. The default browser and Android are not affected.
+- **Who is affected:** SDK 58 apps that use `iosCustomBrowser` and route deep links in JavaScript.
+- **What to do:** ignore the OAuth redirect URI in your deep-link handling.
+
+### The plugin stops instead of guessing
+
+- **What changed:** when the plugin cannot safely place its code in `AppDelegate.swift` (multi-line or raw strings, an unbalanced class, an unusual method shape), prebuild fails with `AppDelegatePatchError`, naming the methods to change. An existing `open url` or `continue` method is patched in place; the plugin never adds a duplicate.
+- **Who is affected:** apps with a customized AppDelegate.
+- **What to do:** if prebuild fails, add the code from [Manual setup](./usage/manual-setup#define-openurl-callback-in-appdelegate) by hand.
+
+## Authorize and the browser
+
+### Auth Tab by default on Android
+
+- **What changed:** `androidUseAuthTab` defaults to `true`, for authorize and logout. Where the browser supports it (Chrome 137+), the flow opens in an Auth Tab; otherwise in a Custom Tab. `androidTrustedWebActivity: true` keeps Custom Tabs. An Auth Tab verification failure or timeout rejects with `authentication_error`.
+- **Who is affected:** Android apps on recent Chrome.
+- **What to do:** nothing for most apps. Set `androidUseAuthTab: false` to keep Custom Tabs. See [Android browser options](./usage/config#android-browser-options).
+
+### `iss` is checked
+
+- **What changed:** with discovery, the authorization response's `iss` parameter is checked: it must be present when discovery advertises `authorization_response_iss_parameter_supported`, and must equal the discovered issuer when present. Otherwise the call rejects with `authentication_error` and no code exchange happens. There is no switch. Explicit `serviceConfiguration` endpoints are not checked.
+- **Who is affected:** apps whose provider sends a wrong `iss`.
+- **What to do:** nothing for compliant providers. A provider whose discovery publishes a template issuer, such as Microsoft Entra ID's `common` and `organizations` endpoints (`https://login.microsoftonline.com/{tenantid}/v2.0`), does not send `iss` today, so the check does not apply. If it starts sending the tenant's issuer, a discovery config would reject; use explicit `serviceConfiguration` endpoints for such providers, as the [Microsoft page](./providers/microsoft) already recommends.
+
+### One flow at a time
+
+- **What changed:** a second `authorize` or `logout` while either is in flight rejects with `authentication_in_progress`. iOS 9.x silently replaced the first flow; Android 9.x checked authorize only.
+- **Who is affected:** apps that can start sign-in twice, or log out during sign-in.
+- **What to do:** guard the UI, or call `cancel()` first.
+
+### New: `cancel()`
+
+- **What changed:** `cancel()` cancels the authorize or logout in flight and closes its browser. It resolves `true` and the flow rejects with `flow_cancelled`; it resolves `false` when idle or during the code exchange, which then completes.
+- **Who is affected:** nobody; it is new.
+- **What to do:** use it to abandon a flow. See [Cancelling a flow](./usage/authorization#cancelling-a-flow).
+
+### Your own `state` must be new for every launch
+
+- **What changed:** each launch is identified by its `state`, and a result for an earlier launch is ignored. An app-supplied `additionalParameters.state` is that identity. The redirect's `state` is read as form-urlencoded on both platforms.
+- **Who is affected:** apps that pass their own `state`.
+- **What to do:** generate a new, unguessable, URL-safe `state` for every launch. Never reuse a fixed value.
+
+### Options belong to each call
+
+- **What changed:** headers, timeouts, the insecure flag, the client secret and `clientAuthMethod` apply only to the call they are passed to. A `refresh` during an `authorize` no longer changes that authorize's code exchange.
+- **Who is affected:** apps that run calls concurrently with different options.
+- **What to do:** nothing.
+
+### Both header options on both platforms
+
+- **What changed:** `additionalHeaders` now applies on Android and `customHeaders` on iOS. When both set a header, `customHeaders` wins.
+- **Who is affected:** apps that set a header option for one platform only.
+- **What to do:** check those headers are fine on the other platform.
+
+### Timeout defaults
+
+- **What changed:** an absent `connectionTimeoutSeconds` means the platform default, 15 seconds on Android and 60 on iOS (9.x could send 0, meaning no timeout). Android's code exchange now honours the timeout.
+- **Who is affected:** apps against slow providers.
+- **What to do:** set `connectionTimeoutSeconds` if the defaults are too short.
+
+### Android insecure mode allows `http://` only
+
+- **What changed:** `dangerouslyAllowInsecureHttpRequests` allows plain `http://` URLs and nothing else. `https://` is always verified; 9.x also accepted any certificate and host name. Without the flag, an `http://` URL rejects with `service_configuration_fetch_error`.
+- **Who is affected:** Android apps that used the flag for self-signed or mismatched development certificates.
+- **What to do:** use an Android network security config for development certificates.
+
+### Android discovery cache
+
+- **What changed:** an explicit `serviceConfiguration` is always used, even when a discovery document for the issuer is cached, and a document fetched by an insecure call is never served to a secure call.
+- **Who is affected:** apps mixing explicit endpoints, prefetch and discovery.
+- **What to do:** nothing.
+
+### iOS checks the nonce
+
+- **What changed:** the ID token from the code exchange is validated against the original request on iOS, so a wrong nonce rejects with `token_exchange_failed`.
+- **Who is affected:** apps whose provider returns a wrong nonce.
+- **What to do:** nothing for compliant providers.
+
+### `clientAuthMethod: 'post'` works on iOS
+
+- **What changed:** with `post`, iOS sends the client secret in the body (`client_secret_post`) for the code exchange and refresh. 9.x iOS always used Basic.
+- **Who is affected:** iOS apps that set `post`.
+- **What to do:** nothing if the provider expects `post`.
+
+### Exchange parameters stay Android-only
+
+- **What changed:** nothing; now documented. The authorize call's `additionalParameters` reach the code exchange on Android only.
+- **Who is affected:** apps expecting them on iOS.
+- **What to do:** nothing.
+
+### Android browser step always settles
+
+- **What changed:** a browser step that ends without a result rejects with `user_cancelled` when the browser had opened, otherwise with `authentication_failed` (authorize) or `end_session_failed` (logout). Some of these cases hung in 9.x. A newer launch is never lost to a browser step that is still closing.
+- **Who is affected:** Android apps.
+- **What to do:** nothing.
+
+### `androidAllowCustomBrowsers` names
+
+- **What changed:** documented: `chrome` means Chrome as a full browser app (no tab, no warm-up); `chromeCustomTab` means a Chrome tab. The same holds for Firefox and Samsung.
+- **Who is affected:** apps that listed `chrome` expecting a tab.
+- **What to do:** use `chromeCustomTab`.
+
+## Logout
+
+### Android logout honours the browser options
+
+- **What changed:** logout honours `androidPrefersEphemeralSession` and `androidUseAuthTab` (default `true`) and shares the one-flow slot with authorize. It has no Trusted Web Activity option. A logout that finishes after a JS reload or restart is dropped with a log warning.
+- **Who is affected:** Android apps that call `logout`.
+- **What to do:** pass the same `androidPrefersEphemeralSession` and `iosPrefersEphemeralSession` as to `authorize`, so the logout reaches the same browser session.
+
+### iOS logout checks its input and response
+
+- **What changed:** a missing or malformed `idToken` or `postLogoutRedirectUrl` rejects with `configuration_error` instead of crashing, and a response with a different `state` rejects with `end_session_failed`.
+- **Who is affected:** nobody negatively.
+- **What to do:** nothing.
+
+### `clientId` not needed for logout
+
+- **What changed:** `EndSessionConfiguration` no longer requires `clientId`, and logout's browser options are typed.
+- **Who is affected:** TypeScript apps.
+- **What to do:** nothing.
+
+## Errors
+
+### `user_cancelled` and `flow_cancelled`
+
+- **What changed:** closing the browser rejects with `user_cancelled` on both platforms (9.x: `authentication_failed` on iOS, `authentication_error` on Android). `cancel()` rejects the flow with `flow_cancelled`. On iOS, a failure to present the sign-in sheet is `authentication_failed` or `end_session_failed`, not a cancellation.
+- **Who is affected:** apps that detect cancellation by code or message.
+- **What to do:** check `error.code === 'user_cancelled'`.
+
+### Android logout codes
+
+- **What changed:** a logout the browser reports as cancelled by the program rejects with `browser_not_found`, and one with no result data with `user_cancelled`. 9.x used `end_session_failed` for both.
+- **Who is affected:** apps that branch on logout codes.
+- **What to do:** handle the two codes.
+
+### Configuration errors up front
+
+- **What changed:** malformed endpoint URLs, values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. `null` entries in parameter and header maps are dropped.
+- **Who is affected:** apps passing loosely typed configs.
+- **What to do:** fix the value the error names.
+
+### Provider codes pass through on iOS
+
+- **What changed:** iOS uses the provider's `error` value as the code whatever it is; 9.x passed through only RFC 6749 codes.
+- **Who is affected:** iOS apps that branch on provider errors.
+- **What to do:** expect provider-specific codes on both platforms.
+
+### New: `isAppAuthError` and typed codes
+
+- **What changed:** `isAppAuthError` narrows a caught value, and the error-code types are exported. New codes: `configuration_error`, `authentication_in_progress`, `user_cancelled`, `flow_cancelled`; the authorization codes add `invalid_request`, `login_required`, `interaction_required`, `consent_required` and `account_selection_required`. Argument checks in JavaScript throw a plain `Error` without a `code`.
+- **Who is affected:** TypeScript apps.
+- **What to do:** narrow with `isAppAuthError(error)`. See [Error messages](./usage/errors).
+
+### Native error details
+
+- **What changed:** on iOS the native `NSError` domain is `RNAppAuth`, with the original error in `userInfo.nativeError`; JavaScript's `error.nativeError` is unchanged. Android discovery errors now carry `nativeError`.
+- **Who is affected:** native code that inspects the error domain.
+- **What to do:** nothing in JavaScript.
+
+### Importing without the native module
+
+- **What changed:** importing the package without the native module (Jest, web, Expo Go) never throws; each call then rejects with `configuration_error` and a linking message.
+- **Who is affected:** tests and web builds.
+- **What to do:** nothing.
+
+## Results
+
+### Absent values are left out
+
+- **What changed:** a value the provider did not return is left out of the result on both platforms (9.x: `""` on iOS, `null` on Android). `idToken`, `refreshToken` and `accessTokenExpirationDate` are optional in `AuthorizeTokenResult` and `RefreshResult`, and `RefreshResult.refreshToken` is never `null`. `scopes` is always an array; the additional-parameter maps are always flat string maps (Android 9.x nested JSON, and a non-string value is now JSON text); dates use one format on both platforms.
+- **Who is affected:** apps that compare result fields with `""` or `null`, or read nested maps.
+- **What to do:** check fields with `!= null`. Check `idToken` and `accessTokenExpirationDate` before you use them.
+
+### A missing `refreshToken` after refresh means keep the old one
+
+- **What changed:** when the provider does not issue a new refresh token, `refresh` resolves without `refreshToken`.
+- **Who is affected:** apps that store `result.refreshToken` unconditionally.
+- **What to do:** `const next = result.refreshToken ?? oldRefreshToken`.
+
+### Android refresh sends the client secret one way
+
+- **What changed:** on refresh, Android sends `client_secret` in the body only for `clientAuthMethod: 'post'`. With `basic` (the default) only the Authorization header carries it; 9.x sent it in both.
+- **Who is affected:** apps whose provider needs the body secret but did not set `post`.
+- **What to do:** set `clientAuthMethod: 'post'`.
+
+### Skip-exchange result on Android
+
+- **What changed:** with `skipCodeExchange: true`, Android's `accessTokenExpirationTime` key is now `accessTokenExpirationDate`, and `state` is returned, as on iOS.
+- **Who is affected:** Android apps reading front-channel tokens.
+- **What to do:** read `accessTokenExpirationDate`.
+
+### Registration dates
+
+- **What changed:** `clientIdIssuedAt` and `clientSecretExpiresAt` are correct dates (Android 9.x produced 1970 dates). A secret that never expires leaves `clientSecretExpiresAt` out.
+- **Who is affected:** apps using `register`.
+- **What to do:** treat a missing `clientSecretExpiresAt` as no expiry.
+
+## Revoke and prefetch
+
+### Revoke's Basic header
+
+- **What changed:** with `includeBasicAuth`, the header is base64 of the UTF-8 bytes of the form-urlencoded client ID and secret joined by `:`, as for the token endpoint. 9.x encoded the raw values, lossily outside Latin-1.
+- **Who is affected:** apps whose client ID or secret has characters other than letters, digits and `* - . _`.
+- **What to do:** nothing for plain credentials; otherwise check that the provider decodes Basic credentials as RFC 6749 section 2.3.1 says.
+
+### Revoke needs a secret for Basic auth
+
+- **What changed:** `includeBasicAuth: true` without a `clientSecret` rejects before any request. 9.x sent the string `undefined`.
+- **Who is affected:** apps that set `includeBasicAuth` without a secret.
+- **What to do:** pass `clientSecret`, or drop `includeBasicAuth`.
+
+### Revoke errors and result
+
+- **What changed:** a network failure rejects with `Error('Failed to revoke token')` whose `cause` is the original error. `revoke` is typed `Promise<Response>` and resolves the `Response` even on HTTP errors, as before.
+- **Who is affected:** apps that inspect revoke errors.
+- **What to do:** check `response.ok`.
+
+### Prefetch resolves a boolean
+
+- **What changed:** `prefetchConfiguration` resolves `true` or `false` on Android and `false` on iOS (9.x: `undefined`, and it could hang). The warm-up binds the browser `androidAllowCustomBrowsers` selects and preloads the authorization endpoint (9.x: always Chrome, the issuer URL).
+- **Who is affected:** apps that typed or awaited prefetch.
+- **What to do:** nothing; treat the value as information.
+
+## Android recovery
+
+### Call `resumePendingAuthorize()` first
+
+- **What changed:** recovery works without the `MainActivity` patch, also after a JS reload, and a result is claimed once. A new `authorize` or `logout` discards an orphaned result and logs a warning.
+- **Who is affected:** Android apps that use recovery.
+- **What to do:** call `resumePendingAuthorize()` at startup before any `authorize()`.
+
+## TypeScript
+
+### The config type selects the result
+
+- **What changed:** `AuthConfiguration` resolves `AuthorizeTokenResult`, which has no `authorizationCode`. A config with `skipCodeExchange: true` is a `CodeAuthConfiguration` and resolves `AuthorizeCodeResult`. `AnyAuthConfiguration` resolves the `AuthorizeResult` union, which you narrow with `'authorizationCode' in result`. A 9.x config typed `AuthConfiguration` with `skipCodeExchange: true` no longer compiles.
+- **Who is affected:** TypeScript apps that skip the exchange or read `authorizationCode`.
+- **What to do:** type such configs as `CodeAuthConfiguration`.
+
+### Other type changes
+
+- **What changed:** `revoke` is `Promise<Response>` and `prefetchConfiguration` is `Promise<boolean>` (both `Promise<void>`). New exports: `cancel`, `isAppAuthError`, `AuthorizeTokenResult`, `AuthorizeCodeResult`, `CodeAuthConfiguration`, `AnyAuthConfiguration` and the error-code types.
+- **Who is affected:** TypeScript apps.
+- **What to do:** nothing usually.
+
+## Known issue
+
+AppAuth-iOS 3.0 can crash on a redirect whose query has a parameter without a value (`?flag`). This is upstream behaviour, unchanged by 10.0, and compliant providers do not send such redirects.

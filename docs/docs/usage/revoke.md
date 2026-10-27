@@ -12,13 +12,31 @@ import { revoke } from 'react-native-app-auth';
 const config = {
   issuer: '<YOUR_ISSUER_URL>',
   clientId: '<YOUR_CLIENT_ID>',
+  clientSecret: '<YOUR_CLIENT_SECRET>',
   redirectUrl: '<YOUR_REDIRECT_URL>',
   scopes: ['<YOUR_SCOPES_ARRAY>'],
 };
 
-const result = await revoke(config, {
+const response = await revoke(config, {
   tokenToRevoke: `<TOKEN_TO_REVOKE>`,
   includeBasicAuth: true,
   sendClientId: true,
 });
+if (!response.ok) {
+  // the provider refused the request
+}
 ```
+
+#### `revokeConfig`
+
+- **tokenToRevoke** - (`string`) _REQUIRED_ the access token or refresh token to revoke
+- **sendClientId** - (`boolean`) (default: `false`) also sends `client_id` in the request body. Some providers require it.
+- **includeBasicAuth** - (`boolean`) (default: `false`) sends the client credentials in an HTTP Basic `Authorization` header. It needs a `clientSecret` in the config; without one, `revoke` rejects before sending anything.
+
+The Basic header is built as for the token endpoint ([RFC 6749 section 2.3.1](https://tools.ietf.org/html/rfc6749#section-2.3.1)): the client ID and secret are each form-urlencoded, joined with `:`, and base64-encoded from UTF-8.
+
+#### Result
+
+`revoke` runs in JavaScript with `fetch`, not in the native module. It resolves the `fetch` `Response` of the revocation request, also when the provider answers with an HTTP error, so check `response.ok`. If the request cannot be sent, it rejects with `Error('Failed to revoke token')`, whose `cause` is the original error.
+
+Without a `revocationEndpoint` in `serviceConfiguration`, every call fetches the issuer's discovery document first. `customHeaders`, `additionalHeaders` and `connectionTimeoutSeconds` do not apply to `revoke`.

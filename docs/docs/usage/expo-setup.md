@@ -12,6 +12,8 @@ React Native App Auth provides seamless integration with Expo through our config
 - CNG workflow (not Expo Go)
 - `expo prebuild` capability
 
+The config plugin loads `@expo/config-plugins` through your app's `expo` package, which is an optional peer dependency (`expo >=57`) of this library. That also works with isolated installs such as pnpm.
+
 ## Quick Start
 
 ### 1. Install the Library
@@ -22,17 +24,40 @@ npm install react-native-app-auth
 yarn add react-native-app-auth
 ```
 
-For iOS scene support, also install `expo-build-properties`:
+### 2. Configure the Plugin
+
+Add the plugin to your `app.json` or `app.config.js`:
+
+```json
+{
+  "expo": {
+    "plugins": [
+      [
+        "react-native-app-auth",
+        {
+          "redirectUrls": ["com.yourapp.scheme://oauth"]
+        }
+      ]
+    ]
+  }
+}
+```
+
+**Configuration Options:**
+
+- `redirectUrls` (required): Array of OAuth redirect URLs for your app
+  - The URL scheme (before `://`) will be automatically configured for both iOS and Android
+  - Example: `"com.myapp://oauth"` → scheme is `com.myapp`
+
+#### iOS scenes on SDK 57
+
+SDK 58 apps need nothing more. On SDK 57, an app that uses iOS scenes also needs `expo-build-properties` with `enableSceneSupport`:
 
 ```bash
 npx expo install expo-build-properties
 ```
 
-### 2. Configure the Plugin
-
-Add the plugins to your `app.json` or `app.config.js`. For iOS scenes, keep
-`react-native-app-auth` **before** `expo-build-properties`, as shown below.
-The reverse order can cause the scene transformation to fail during prebuild.
+Keep `react-native-app-auth` **before** `expo-build-properties` in the plugins array. The reverse order can cause the scene transformation to fail during prebuild.
 
 ```json
 {
@@ -57,11 +82,7 @@ The reverse order can cause the scene transformation to fail during prebuild.
 }
 ```
 
-**Configuration Options:**
-
-- `redirectUrls` (required): Array of OAuth redirect URLs for your app
-  - The URL scheme (before `://`) will be automatically configured for both iOS and Android
-  - Example: `"com.myapp://oauth"` → scheme is `com.myapp`
+The SDK 57 scene delegate forwards URL callbacks to the patched AppDelegate. `enableSceneSupport` is not needed for this library on SDK 58.
 
 ### 3. Generate Native Projects
 
@@ -72,19 +93,16 @@ npx expo prebuild --clean
 ```
 
 This automatically:
-- **iOS**: Adds URL scheme to `Info.plist` and configures bridging headers
-- **Android**: Sets up manifest placeholders in `build.gradle`
+- **iOS**: adds the URL scheme to `Info.plist`, configures the bridging header, and makes the AppDelegate offer redirect URLs to the library (it patches the existing URL methods on SDK 57 and adds them on SDK 58)
+- **Android**: sets the `appAuthRedirectScheme` manifest placeholder in `build.gradle`
 
-The plugin also forwards Android activity results for `resumePendingAuthorize()`.
-Call that method at startup with the same token-exchange options as `authorize()`
-to recover a browser flow after Android recreates the application process.
-
-The SDK 57 scene delegate forwards URL callbacks to the patched AppDelegate.
+Android needs no `MainActivity` changes: the library owns the browser step and keeps the result for `resumePendingAuthorize()`. Call that method at startup, before any `authorize()` and with the same token-exchange options, to recover a browser flow after Android recreates the application process.
 
 ### 4. Use the Library
 
 ```typescript
-import { authorize, AuthConfiguration } from 'react-native-app-auth';
+import { authorize } from 'react-native-app-auth';
+import type { AuthConfiguration } from 'react-native-app-auth';
 
 const config: AuthConfiguration = {
   issuer: 'https://your-oauth-provider.com',
@@ -144,10 +162,10 @@ unrelated entries, map expressions, and additive assignments.
 The plugin is built with TypeScript and provides full type safety. Import types as needed:
 
 ```typescript
-import { 
-  AuthConfiguration, 
-  AuthorizeResult, 
-  RefreshResult 
+import type {
+  AuthConfiguration,
+  AuthorizeTokenResult,
+  RefreshResult,
 } from 'react-native-app-auth';
 ```
 
@@ -188,6 +206,14 @@ If you have React Navigation deep linking, ensure your OAuth scheme is different
 ```
 
 
+## Deep links on SDK 58
+
+On SDK 58, with `iosCustomBrowser`, JavaScript's `Linking` also receives the OAuth redirect URL that the library has already handled, because Expo's scene forwarding ignores the AppDelegate's answer. If you handle deep links in JavaScript (Expo Router, React Navigation linking, or your own `Linking` listener), ignore the redirect URI there. The default browser on iOS, and Android, do not send the redirect to `Linking`.
+
+## Customized AppDelegate
+
+If the plugin cannot safely place its code in your `AppDelegate.swift` (for example when another plugin has rewritten it with multi-line or raw string literals, or a method it needs to patch has an unusual shape), prebuild stops with an `AppDelegatePatchError`. The error names the methods to change; add the code from the [manual setup](./manual-setup#define-openurl-callback-in-appdelegate) by hand. The plugin never adds a second copy of a method your AppDelegate already has: it patches the existing one.
+
 ## Migration from Manual Setup
 
 If you're migrating from manual iOS/Android setup:
@@ -199,8 +225,10 @@ If you're migrating from manual iOS/Android setup:
 
 ## Limitations
 
-- **Expo SDK 57+ only**: Earlier versions require [manual setup](../#manual-setup)
+- **Expo SDK 57+ only**: Earlier SDKs need the 8.x release line
 - **CNG workflow only**: Expo Go is not supported (OAuth requires native configuration)
 - **First-party providers**: Some OAuth providers may require additional native configuration
 
-For advanced use cases or non-Expo projects, see the [Manual Setup Guide](../#manual-setup).
+For advanced use cases or non-Expo projects, see the [Manual Setup Guide](./manual-setup).
+
+Upgrading from 9.x? Run `npx expo prebuild --clean` after upgrading: 9.x patched `MainActivity`, which 10.0 no longer needs. A leftover patch is harmless. See the [migration guide](../migrating-to-v10).

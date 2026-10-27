@@ -13,7 +13,9 @@
 
 This version supports React Native 0.86+, iOS 15.1+, Android API 24+, and Expo SDK 57+ with development builds. Use the 8.x release line for older React Native applications.
 
-For Expo apps using iOS scenes, list `react-native-app-auth` before `expo-build-properties` and enable `ios.enableSceneSupport`. See the [Expo setup guide](./docs/docs/usage/expo-setup.md) for the complete configuration.
+For Expo SDK 57 apps using iOS scenes, list `react-native-app-auth` before `expo-build-properties` and enable `ios.enableSceneSupport`; SDK 58 needs neither. See the [Expo setup guide](./docs/docs/usage/expo-setup.md) for the complete configuration. Upgrading from 9.x? Read the [migration guide](./docs/docs/migrating-to-v10.md).
+
+react-native-app-auth signs users in with any OAuth 2.0 or OpenID Connect provider from bare React Native and Expo apps. The protocol work happens natively in AppAuth, including PKCE and ID token validation, with one set of rules on both platforms. On Android, sign-in opens in Chrome's Auth Tab and falls back to Custom Tabs, and a sign-in interrupted by process death can be resumed. Setup needs no changes to your `MainActivity`, and on iOS only a few lines of URL forwarding when you use an external browser.
 
 React Native bridge for [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) and
 [AppAuth-Android](https://github.com/openid/AppAuth-Android) SDKS for communicating with
@@ -63,9 +65,9 @@ These providers implement the OAuth2 spec, but are not OpenID providers, which m
 
 AppAuth is a mature OAuth client implementation that follows the best practices set out in
 [RFC 8252 - OAuth 2.0 for Native Apps](https://tools.ietf.org/html/rfc8252) including using
-`ASWebAuthenticationSession` and `SFSafariViewController` on iOS, and
-[Custom Tabs](http://developer.android.com/tools/support-library/features.html#custom-tabs) on
-Android. `WebView`s are explicitly _not_ supported due to the security and usability reasons
+`ASWebAuthenticationSession` on iOS, and the
+[Auth Tab](https://developer.chrome.com/docs/android/custom-tabs/guide-auth-tab) or
+[Custom Tabs](https://developer.chrome.com/docs/android/custom-tabs) on Android. `WebView`s are explicitly _not_ supported due to the security and usability reasons
 explained in [Section 8.12 of RFC 8252](https://tools.ietf.org/html/rfc8252#section-8.12).
 
 AppAuth also supports the [PKCE](https://tools.ietf.org/html/rfc7636) ("Pixy") extension to OAuth which was created to secure authorization codes in public clients when custom URI scheme redirects are used.

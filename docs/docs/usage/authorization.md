@@ -5,8 +5,7 @@ sidebar_position: 4
 # Authorization
 
 This is the main function to use for authentication. Invoking this function will do the whole login
-flow and returns the access token, refresh token and access token expiry date when successful, or it
-throws an error when not successful.
+flow and return the tokens when successful, or reject with an error when not successful.
 
 ```js
 import { authorize } from 'react-native-app-auth';
@@ -21,60 +20,113 @@ const config = {
 const result = await authorize(config);
 ```
 
-#### `result`
+## Result
 
-This is the result from the auth server:
+By default `authorize` exchanges the authorization code for tokens and resolves an `AuthorizeTokenResult`:
 
 - **accessToken** - (`string`) the access token
-- **accessTokenExpirationDate** - (`string`) the token expiration date
-- **authorizeAdditionalParameters** - (`Object`) additional url parameters from the authorizationEndpoint response.
-- **tokenAdditionalParameters** - (`Object`) additional url parameters from the tokenEndpoint response.
-- **idToken** - (`string`) the id token
-- **refreshToken** - (`string`) the refresh token
+- **accessTokenExpirationDate** - (`string`, optional) the token expiration date. Absent when the token response has no `expires_in`.
+- **authorizeAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response.
+- **tokenAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response.
+- **idToken** - (`string`, optional) the ID token. Absent when the provider returned none, for example without the `openid` scope.
+- **refreshToken** - (`string`, optional) the refresh token. Absent when the provider issued none, for example without `offline_access`.
 - **tokenType** - (`string`) the token type, e.g. Bearer
-- **scopes** - ([`string`]) the scopes the user has agreed to be granted
-- **authorizationCode** - (`string`) the authorization code (only if `skipCodeExchange=true`)
-- **codeVerifier** - (`string`) the codeVerifier value used for the PKCE exchange (only if both `skipCodeExchange=true` and `usePKCE=true`)
+- **scopes** - (`string[]`) the scopes the user has agreed to be granted
+
+A value the provider did not return is left out of the result on both platforms; it is never `""` or `null`. The additional-parameter maps hold strings only: a value that is not a string arrives as JSON text.
+
+With `skipCodeExchange: true`, `authorize` resolves an `AuthorizeCodeResult` instead, and your app exchanges the code itself:
+
+- **authorizationCode** - (`string`) the authorization code
+- **state** - (`string`) the state of the request
+- **scopes** - (`string[]`) the requested scopes
+- **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response
+- **codeVerifier** - (`string`, optional) the PKCE code verifier, present when PKCE was used
+- **accessToken**, **accessTokenExpirationDate**, **idToken**, **tokenType** - (optional) only when the provider returned tokens with the authorization response (hybrid flows)
+
+In TypeScript the config type selects the result type:
+
+```ts
+import { authorize } from 'react-native-app-auth';
+import type { AuthConfiguration, CodeAuthConfiguration, AnyAuthConfiguration } from 'react-native-app-auth';
+
+const tokens = await authorize(config); // config: AuthConfiguration → AuthorizeTokenResult
+const code = await authorize(codeConfig); // codeConfig: CodeAuthConfiguration → AuthorizeCodeResult
+
+// A flag known only at runtime: AnyAuthConfiguration → AuthorizeResult, which you narrow.
+const result = await authorize(anyConfig);
+if ('authorizationCode' in result) {
+  // AuthorizeCodeResult
+} else {
+  // AuthorizeTokenResult
+}
+```
+
+The token exchange receives the authorize call's `additionalParameters` on Android only.
+
+## One flow at a time
+
+Only one `authorize` or `logout` runs at a time. Starting another while one is in flight rejects the new call with `authentication_in_progress`; the first one carries on. Guard the button that starts sign-in, or call `cancel()` first.
+
+## Cancelling a flow
+
+`cancel()` cancels the `authorize` or `logout` in flight and closes its browser:
+
+```js
+import { cancel } from 'react-native-app-auth';
+
+const cancelled = await cancel();
+```
+
+- It resolves `true` when a flow was opening or waiting for the browser. That flow then rejects with `flow_cancelled`.
+- It resolves `false` when nothing was in flight, or when the authorize had already received the redirect and was exchanging the code. The exchange then completes as usual.
+- A redirect that arrives after the cancel is ignored.
+- On iOS with `iosCustomBrowser`, your app's JavaScript does not run while the other browser is in front, so `cancel()` can only run once the user is back in your app.
+
+A user who closes the browser makes the call reject with `user_cancelled`.
+
+## The state parameter
+
+Each launch gets its own `state`, and the redirect must carry the same value. A redirect for an earlier launch is ignored. The redirect's `state` is read as form-urlencoded on both platforms, so `+` is a space.
+
+If you pass your own `state` in `additionalParameters`, it becomes the launch's identity: make it new and unguessable for every launch, and use URL-safe characters. A reused `state` lets a late redirect of an earlier launch complete a newer one.
+
+## The `iss` check
+
+When the configuration comes from discovery, the authorization response's `iss` parameter ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)) is checked against the discovered issuer:
+
+- If discovery advertises `authorization_response_iss_parameter_supported`, the response must carry `iss`.
+- A response whose `iss` differs from the discovered issuer is rejected.
+
+In both cases the call rejects with `authentication_error` and the code is never exchanged. The check is always on. With an explicit `serviceConfiguration` (no discovery) there is no issuer to compare with, and `iss` is not checked.
+
+## Android browser
+
+On Android the library opens the browser from its own activity. By default it uses an Auth Tab where the browser supports one, and a Custom Tab otherwise; see the [Android browser options](./config#android-browser-options). If the browser step ends without a result, the call rejects: with `user_cancelled` when the browser had opened, otherwise with `authentication_failed`.
 
 ## Resuming an interrupted authorization (Android)
 
 On Android, the OS can kill your app's process while the user is away in the browser completing
-the login (e.g. under memory pressure). When the user returns, React Native drops the resulting
-activity result because it arrives before the JS context is ready
-([facebook/react-native#30277](https://github.com/facebook/react-native/issues/30277)), so the
-in-flight `authorize()` promise never resolves or rejects.
+the login (e.g. under memory pressure). The library keeps the browser's result, and
+`resumePendingAuthorize` claims it and completes the token exchange. The same applies when the
+JavaScript reloads while the browser is open.
 
-`resumePendingAuthorize` lets you recover from this: it claims the stashed result and completes
-the token exchange. It resolves `null` when there is nothing to resume, so it's safe to call
-unconditionally on every app start, and it always resolves `null` on iOS.
+It resolves `null` when there is nothing to resume, so it's safe to call on every app start, and it
+always resolves `null` on iOS, which has no process-death recovery. Your `MainActivity` needs no
+changes.
 
 ```js
 import { resumePendingAuthorize } from 'react-native-app-auth';
 
+// At startup, before any authorize() call.
 const result = await resumePendingAuthorize(config);
 if (result) {
   // an interrupted authorize() was completed
 }
 ```
 
-This requires your `MainActivity` to forward the raw activity result to
-`RNAppAuthModule` before React Native's normal handling has a chance to drop it:
-
-```kotlin
-import android.content.Intent
-import com.rnappauth.RNAppAuthModule
-
-class MainActivity : ReactActivity() {
-  // ...
-
-  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-    if (requestCode == RNAppAuthModule.AUTHORIZATION_REQUEST_CODE) {
-      RNAppAuthModule.stashAuthorizationResult(data)
-    }
-    super.onActivityResult(requestCode, resultCode, data)
-  }
-}
-```
+Call it before you start any new `authorize()`: a new authorize or logout discards an orphaned
+result, and Android logs a warning when it does.
 
 #### `config`
 
@@ -85,6 +137,6 @@ With `skipCodeExchange: true`, recovery returns the authorization code and origi
 verifier without exchanging the code. Client secrets and exchange options are supplied by
 your app; they are not saved in the browser result.
 
-Call this before starting a new authorization. A pending result is claimed once: subsequent
-calls return `null`, including after an exchange failure. Start a new authorization if recovery
-fails. A live `authorize()` owns its own result and is not recovered by this API.
+A pending result is claimed once: subsequent calls return `null`, including after an exchange
+failure. Start a new authorization if recovery fails. A live `authorize()` owns its own result and
+is not recovered by this API.

@@ -37,8 +37,10 @@ This will:
 
 Keep `react-native-app-auth` before `expo-build-properties` in `app.json`, with
 `ios.enableSceneSupport` set to `true`. The reverse order can cause the scene
-transformation to fail during prebuild. The SDK 57 scene delegate forwards OAuth
-callbacks to the AppDelegate configured by App Auth.
+transformation to fail during prebuild. This example targets SDK 58, where
+`enableSceneSupport` is not needed for App Auth; it stays to show the SDK 57
+setup, whose scene delegate forwards OAuth callbacks to the AppDelegate
+configured by App Auth.
 
 ### 3. Run the App
 

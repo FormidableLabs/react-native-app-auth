@@ -4,13 +4,50 @@ sidebar_position: 9
 
 # Error Messages
 
-Values are in the `code` field of the rejected Error object.
+A rejected call rejects with an `Error` that has:
 
-- OAuth Authorization [error codes](https://tools.ietf.org/html/rfc6749#section-4.1.2.1)
-- OAuth Access Token [error codes](https://tools.ietf.org/html/rfc6749#section-5.2)
-- OpendID Connect Registration [error codes](https://openid.net/specs/openid-connect-registration-1_0.html#RegistrationError)
-- `service_configuration_fetch_error` - could not fetch the service configuration
-- `authentication_failed` - user authentication failed
-- `token_refresh_failed` - could not exchange the refresh token for a new JWT
+- **code** - (`string`) one of the codes below
+- **message** - (`string`) a description of what went wrong
+- **nativeError** - (`string`, optional) the underlying platform error, when there is one
+
+Use `isAppAuthError` to narrow a caught value in TypeScript:
+
+```ts
+import { authorize, isAppAuthError } from 'react-native-app-auth';
+
+try {
+  await authorize(config);
+} catch (error) {
+  if (isAppAuthError(error) && error.code === 'user_cancelled') {
+    // the user closed the browser
+  }
+}
+```
+
+The library checks your arguments before it calls native code. A missing or malformed argument (for example no `clientId`) throws or rejects with a plain `Error` whose message starts with `Config error:`; it has no `code`.
+
+## Codes
+
+Provider errors:
+
+- OAuth authorization [error codes](https://tools.ietf.org/html/rfc6749#section-4.1.2.1), and the OpenID Connect codes `login_required`, `interaction_required`, `consent_required` and `account_selection_required` (common with `prompt: 'none'`)
+- OAuth access token [error codes](https://tools.ietf.org/html/rfc6749#section-5.2)
+- OpenID Connect registration [error codes](https://openid.net/specs/openid-connect-registration-1_0.html#RegistrationError)
+
+The provider's `error` value becomes the code as it is, so a provider-specific code can appear too.
+
+Library errors:
+
+- `service_configuration_fetch_error` - could not fetch the discovery document, or a plain `http://` URL was used without `dangerouslyAllowInsecureHttpRequests`
+- `authentication_failed` - the authorization could not start or failed without a provider error, for example no window to present the sign-in on
+- `authentication_error` - the authorization response failed a check: a missing or mismatched `state`, a failed [`iss` check](./authorization#the-iss-check), or on Android an Auth Tab verification failure or timeout
+- `token_exchange_failed` - could not exchange the authorization code, including an ID token that failed validation
+- `token_refresh_failed` - could not exchange the refresh token for new tokens
 - `registration_failed` - could not register
-- `browser_not_found` (Android only) - no suitable browser installed
+- `end_session_failed` - the logout failed
+- `browser_not_found` - Android: no browser allowed by `androidAllowCustomBrowsers` is installed. iOS: the `iosCustomBrowser` is not installed, or its scheme is missing from `LSApplicationQueriesSchemes`
+- `configuration_error` - the native module found a problem with the configuration before any network or browser step: a malformed endpoint URL, a value of the wrong type, a missing redirect receiver on Android, a missing AppDelegate setup for `iosCustomBrowser`, or the native module not being linked
+- `authentication_in_progress` - an authorize or logout is already in flight
+- `user_cancelled` - the user closed the sign-in or logout browser
+- `flow_cancelled` - your app cancelled the flow with [`cancel()`](./authorization#cancelling-a-flow)
+- `run_time_exception` - an unexpected native error

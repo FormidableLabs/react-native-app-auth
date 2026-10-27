@@ -11,6 +11,7 @@ NOTES:
 - Microsoft Entra ID does not have a `revocationEndpoint`.
 - Application ID can be viewed in your Entra application's dashboard.
 - Authorization and Token endpoints can be found under the `Endpoints` link at the top of the page in your Entra application's dashboard.
+- Use explicit endpoints, as below, for the multi-tenant `common` and `organizations` authorities. Their discovery documents publish a template issuer (`https://login.microsoftonline.com/{tenantid}/v2.0`) that never equals a real tenant's issuer. With explicit endpoints, the authorization response's `iss` parameter is not checked.
 
 ```js
 const config = {

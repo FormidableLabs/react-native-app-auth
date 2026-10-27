@@ -6,54 +6,28 @@ sidebar_position: 2
 
 > **💡 Using Expo?** Check out the [Expo Setup Guide](./expo-setup) for a simpler configuration process.
 
-For React Native projects that don't use Expo, or for advanced configurations, you'll need to manually configure iOS and Android projects.
+For React Native projects that don't use Expo, or for advanced configurations, you need to configure the iOS and Android projects by hand.
+
+Upgrading from 9.x? Read the [migration guide](../migrating-to-v10) as well.
 
 ## iOS Setup
 
-To setup the iOS project, you need to perform three steps:
+To set up the iOS project, you need to perform three steps:
 
 1. [Install native dependencies](#install-native-dependencies)
 2. [Register redirect URL scheme](#register-redirect-url-scheme)
-3. [Define openURL callback in AppDelegate](#define-openurl-callback-in-appdelegate)
+3. [Forward redirect URLs to the library](#define-openurl-callback-in-appdelegate)
 
 ### Install native dependencies
 
-This library depends on the native [AppAuth-ios](https://github.com/openid/AppAuth-iOS) project. To
-keep the React Native library agnostic of your dependency management method, the native libraries
-are not distributed as part of the bridge.
+This library depends on the native [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) project, version `~> 3.0`. CocoaPods installs it with the library:
 
-AppAuth supports three options for dependency management.
+```sh
+cd ios
+pod install
+```
 
-1.  **CocoaPods**
-
-    ```sh
-    cd ios
-    pod install
-    ```
-
-2.  **Carthage**
-
-    With [Carthage](https://github.com/Carthage/Carthage), add the following line to your `Cartfile`:
-
-        github "openid/AppAuth-iOS" "master"
-
-    Then run `carthage update --platform iOS --use-xcframeworks`.
-
-    Drag and drop `AppAuth.xcframework` from `ios/Carthage/Build` under `Frameworks` in `Xcode`.
-
-    Add a copy files build step for `AppAuth.xcframework`: open Build Phases on Xcode, add a new "Copy Files" phase, choose "Frameworks" as destination, add `AppAuth.xcframework` and ensure "Code Sign on Copy" is checked.
-
-3.  **Static Library**
-
-    You can also use [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) as a static library. This
-    requires linking the library and your project and including the headers. Suggested configuration:
-
-    1. Create an XCode Workspace.
-    2. Add `AppAuth.xcodeproj` to your Workspace.
-    3. Include libAppAuth as a linked library for your target (in the "General -> Linked Framework and
-       Libraries" section of your target).
-    4. Add `AppAuth-iOS/Source` to your search paths of your target ("Build Settings -> "Header Search
-       Paths").
+If another pod in your app pins AppAuth below 3.0, the install will not resolve. Carthage and hand-linked static libraries are no longer supported: the library itself is a pod.
 
 ### Register redirect URL scheme
 
@@ -75,178 +49,158 @@ Define your redirect URL scheme in `Info.plist` so iOS can route OAuth callbacks
 
 - `CFBundleURLName` is any globally unique string. A common practice is to use your app identifier.
 - `CFBundleURLSchemes` is an array of URL schemes your app needs to handle. The scheme is the
-  beginning of your OAuth Redirect URL, up to the scheme separator (`:`) character. E.g. if your redirect uri
-  is `com.myapp://oauth`, then the url scheme will is `com.myapp`.
+  beginning of your OAuth redirect URL, up to the scheme separator (`:`) character. For example, if your redirect URI
+  is `com.myapp://oauth`, the URL scheme is `com.myapp`.
 
-### Define openURL callback in AppDelegate
+### Forward redirect URLs to the library {#define-openurl-callback-in-appdelegate}
 
-You need to retain the auth session, in order to continue the
-authorization flow from the redirect. Follow these steps:
+With the default browser (`ASWebAuthenticationSession`), the redirect goes straight back to the library and your app's URL handlers never see it. Forwarding URLs is needed when the redirect opens your app like any other link:
 
-#### For react-native >= 0.77
+- `iosCustomBrowser` (Safari, Chrome, Firefox or Opera). Without the setup below, such a call rejects with `configuration_error`.
+- a universal-link redirect, or a provider app that hands the sign-in back to your app through a link while a flow is waiting.
 
-As of `react-native@0.77`, the `AppDelegate` template is now written in Swift.
+If you use neither, you can skip this step. Adding it does no harm.
 
-In order to bridge to the existing Objective-C code that this package utilizes, you need to create a bridging header file. To do so:
+#### 1. Adopt the protocol in the AppDelegate
 
-1. Create a new file in your project called `AppDelegate+RNAppAuth.h`. (It can be called anything, but it must end with `.h`)
-2. Add the following code to the file:
+The protocol is declared in Objective-C, so a Swift app needs a bridging header:
 
-```
-#import "RNAppAuthAuthorizationFlowManager.h"
-```
+1. Create a header file in your project, for example `AppDelegate+RNAppAuth.h`, containing:
 
-3. Ensure that your XCode "Build Settings" has the following `Objective-C Bridging Header` path set to the file you just created. For example, it make look something like: `$(SRCROOT)/AppDelegate+RNAppAuth.h`
+   ```objc
+   #import "RNAppAuthAuthorizationFlowManager.h"
+   ```
 
-4. Add the following code to `AppDelegate.swift` to support React Navigation deep linking and overriding browser behavior in the authorization process
+2. In Xcode's Build Settings, set **Objective-C Bridging Header** to that file, for example `$(SRCROOT)/AppDelegate+RNAppAuth.h`.
+
+3. Adopt `RNAppAuthAuthorizationFlowManager` in `AppDelegate.swift`:
+
+   ```swift
+   @main
+   class AppDelegate: UIResponder, UIApplicationDelegate,
+     RNAppAuthAuthorizationFlowManager
+   {
+     // Required by the RNAppAuthAuthorizationFlowManager protocol. The library sets it when a flow starts.
+     public weak var authorizationFlowManagerDelegate:
+       RNAppAuthAuthorizationFlowManagerDelegate?
+
+     // ... existing code ...
+   }
+   ```
+
+Then offer each incoming URL to `authorizationFlowManagerDelegate`. Where that happens depends on whether your app uses scenes.
+
+#### 2a. Scene apps (the React Native 0.88 template) {#scene-apps}
+
+In an app with a `SceneDelegate`, UIKit delivers URLs to the scene and does not call the AppDelegate's `application(_:open:options:)` or `application(_:continue:restorationHandler:)`. `RCTLinkingManager`'s AppDelegate methods do nothing in a scene app either. Offer each URL and each web user activity to the library in `SceneDelegate.swift`, and pass the ones it declines to `RCTLinkingManager`'s scene methods:
 
 ```swift
-@main
-class AppDelegate: UIResponder, UIApplicationDelegate,
-  RNAppAuthAuthorizationFlowManager {
-  //... existing code...
-  // Required by RNAppAuthAuthorizationFlowManager protocol
-  public weak var authorizationFlowManagerDelegate:
-    RNAppAuthAuthorizationFlowManagerDelegate?
-  //... existing code...
-
-  // Handle OAuth redirect URL
-  func application(
-    _ app: UIApplication,
-    open url: URL,
-    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
-  ) -> Bool {
-    if let authorizationFlowManagerDelegate = self
-      .authorizationFlowManagerDelegate
-    {
-      if authorizationFlowManagerDelegate.resumeExternalUserAgentFlow(with: url)
-      {
-        return true
-      }
-    }
-    return false
+// Each URL goes to react-native-app-auth first. Linking gets the rest.
+func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+  let appAuth = (UIApplication.shared.delegate as? AppDelegate)?.authorizationFlowManagerDelegate
+  let remaining = URLContexts.filter { appAuth?.resumeExternalUserAgentFlow(with: $0.url) != true }
+  if !remaining.isEmpty {
+    RCTLinkingManager.scene(scene, openURLContexts: remaining)
   }
+}
+
+func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+  let appAuth = (UIApplication.shared.delegate as? AppDelegate)?.authorizationFlowManagerDelegate
+  if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+    appAuth?.resumeExternalUserAgentFlow(with: userActivity.webpageURL) == true
+  {
+    return
+  }
+  RCTLinkingManager.scene(scene, continue: userActivity)
 }
 ```
 
-5. Add the following code to `AppDelegate.swift` to support universal links:
+Notes:
+
+- `RCTLinkingManager.scene(_:openURLContexts:)` passes only the first URL of the set to `Linking`.
+- URLs that open the app at cold start arrive in `scene(_:willConnectTo:options:)` as `connectionOptions.urlContexts`. When the scene starts a new React Native instance, as the template does, no flow can be waiting for them: a flow does not survive its React Native instance. If your app keeps one React Native instance across scene connections, offer `connectionOptions.urlContexts` to `resumeExternalUserAgentFlow(with:)` first, as `scene(_:openURLContexts:)` does.
+- Moving a 9.x app to the 0.88 scene template: move the URL handling from the AppDelegate to the `SceneDelegate` as shown. The AppDelegate keeps the protocol and the property.
+
+#### 2b. Apps without scenes {#apps-without-scenes}
+
+Offer the URL in the AppDelegate, then fall back to React Native's `Linking`:
 
 ```swift
-
-
-  func application(
-    _ application: UIApplication,
-    continue userActivity: NSUserActivity,
-    restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
-  ) -> Bool {
-
-    // Handle Universal-Link–style OAuth redirects first
-    if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
-      let delegate = authorizationFlowManagerDelegate,
-      delegate.resumeExternalUserAgentFlow(with: userActivity.webpageURL)
-    {
-      return true
-    }
-
-    // Fall back to React Native's own Linking logic
-    return RCTLinkingManager.application(
-      application,
-      continue: userActivity,
-      restorationHandler: restorationHandler
-    )
+func application(
+  _ app: UIApplication,
+  open url: URL,
+  options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+) -> Bool {
+  if authorizationFlowManagerDelegate?.resumeExternalUserAgentFlow(with: url) == true {
+    return true
   }
+  return RCTLinkingManager.application(app, open: url, options: options)
+}
+
+func application(
+  _ application: UIApplication,
+  continue userActivity: NSUserActivity,
+  restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
+) -> Bool {
+  if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+    authorizationFlowManagerDelegate?.resumeExternalUserAgentFlow(with: userActivity.webpageURL) == true
+  {
+    return true
+  }
+  return RCTLinkingManager.application(
+    application,
+    continue: userActivity,
+    restorationHandler: restorationHandler
+  )
+}
 ```
 
-#### For react-native >= 0.68
+#### Which URLs the library takes
 
-```diff
-+ #import <React/RCTLinkingManager.h>
-+ #import "RNAppAuthAuthorizationFlowManager.h"
+`resumeExternalUserAgentFlow(with:)` returns `true` only for the redirect of the flow that is waiting: the URL must carry exactly one `state` query parameter, equal to that flow's state. The query is read as form-urlencoded, so `+` is a space. For any other URL, or when no flow is waiting, it returns `false` and changes nothing, so pass the URL on to your own handling. A wrong-state redirect does not end the flow; it keeps waiting.
 
-- @interface AppDelegate : RCTAppDelegate
-+ @interface AppDelegate : RCTAppDelegate <RNAppAuthAuthorizationFlowManager>
+If you pass your own `state` in `additionalParameters`, make it new and unguessable for every launch, and use URL-safe characters.
 
-+ @property(nonatomic, weak) id<RNAppAuthAuthorizationFlowManagerDelegate> authorizationFlowManagerDelegate;
+### Custom browsers
+
+`iosCustomBrowser: 'chrome'`, `'firefox'` or `'opera'` needs the browser's scheme in `LSApplicationQueriesSchemes` in `Info.plist`. Safari needs nothing.
+
+```xml
+<key>LSApplicationQueriesSchemes</key>
+<array>
+  <string>googlechromes</string>
+  <string>firefox</string>
+  <string>opera-https</string>
+</array>
 ```
 
-Add the following code to `AppDelegate.mm` to support React Navigation deep linking and overriding browser behavior in the authorization process
+If the browser is not installed, or its scheme is missing from the list, the call rejects with `browser_not_found`. The library does not fall back to the App Store.
 
-```diff
-+ - (BOOL) application: (UIApplication *)application
-+              openURL: (NSURL *)url
-+              options: (NSDictionary<UIApplicationOpenURLOptionsKey, id> *) options
-+ {
-+   if ([self.authorizationFlowManagerDelegate resumeExternalUserAgentFlowWithURL:url]) {
-+     return YES;
-+   }
-+   return [RCTLinkingManager application:application openURL:url options:options];
-+ }
-```
+While the other browser is in front, your app (and its JavaScript) is suspended, and iOS does not tell the library when the user leaves the browser without finishing. The flow then waits until a redirect arrives or you call [`cancel()`](./authorization#cancelling-a-flow). Consider offering a way to cancel when the user comes back.
 
-If you want to support universal links, add the following to `AppDelegate.mm` under `continueUserActivity`
+### Limits
 
-```diff
-+ - (BOOL) application: (UIApplication *) application
-+ continueUserActivity: (nonnull NSUserActivity *)userActivity
-+   restorationHandler: (nonnull void (^)(NSArray<id<UIUserActivityRestoring>> * _Nullable))restorationHandler
-+ {
-+   if ([userActivity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb]) {
-+     if (self.authorizationFlowManagerDelegate) {
-+       BOOL resumableAuth = [self.authorizationFlowManagerDelegate resumeExternalUserAgentFlowWithURL:userActivity.webpageURL];
-+       if (resumableAuth) {
-+         return YES;
-+       }
-+     }
-+   }
-+   return [RCTLinkingManager application:application continueUserActivity:userActivity restorationHandler:restorationHandler];
-+ }
-```
+- One authorize or logout runs at a time per app. A second one rejects with `authentication_in_progress`.
+- The protocol has a single `authorizationFlowManagerDelegate`, so several React Native hosts in one app cannot each use `iosCustomBrowser`.
+- On iPad with several windows, the sign-in sheet is presented on the AppDelegate's window when it is in the foreground, otherwise on the only foreground scene. With several foreground scenes and no such window, the library cannot tell which one started the flow, and authorize rejects with `authentication_failed`. Start sign-in from the active window.
+- A JS reload closes an open sign-in sheet; the flow it belonged to is gone with the old JavaScript.
+- iOS has no process-death recovery: `resumePendingAuthorize()` always resolves `null`.
 
-#### For react-native < 0.68
+### Mac Catalyst
 
-```diff
-+ #import "RNAppAuthAuthorizationFlowManager.h"
-
-- @interface AppDelegate : UIResponder <UIApplicationDelegate, RCTBridgeDelegate>
-+ @interface AppDelegate : UIResponder <UIApplicationDelegate, RCTBridgeDelegate, RNAppAuthAuthorizationFlowManager>
-
-+ @property(nonatomic, weak)id<RNAppAuthAuthorizationFlowManagerDelegate>authorizationFlowManagerDelegate;
-```
-
-Add the following code to `AppDelegate.m` (for React Navigation deep linking and custom browsers)
-
-```diff
-+ - (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary<NSString *, id> *) options {
-+  if ([self.authorizationFlowManagerDelegate resumeExternalUserAgentFlowWithURL:url]) {
-+    return YES;
-+  }
-+  return [RCTLinkingManager application:app openURL:url options:options];
-+ }
-```
-
-If you want to support universal links, add the following to `AppDelegate.m` under `continueUserActivity`
-
-```diff
-+ if ([userActivity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb]) {
-+   if (self.authorizationFlowManagerDelegate) {
-+     BOOL resumableAuth = [self.authorizationFlowManagerDelegate resumeExternalUserAgentFlowWithURL:userActivity.webpageURL];
-+     if (resumableAuth) {
-+       return YES;
-+     }
-+   }
-+ }
-```
+Mac Catalyst builds need a deployment target of 15.2 or later. Custom browsers are not available on Mac Catalyst. Catalyst is compile-checked, not run-tested.
 
 ## Android Setup
 
 > **💡 Using Expo?** Check out the [Expo Setup Guide](./expo-setup) for automatic configuration.
 
-To setup the Android project, you need to add redirect scheme manifest placeholder:
+The library opens the browser from its own activity and receives the redirect in its own exported `com.rnappauth.RNAppAuthRedirectActivity`. Your `MainActivity` needs no changes.
 
-To [capture the authorization redirect](https://github.com/openid/AppAuth-android#capturing-the-authorization-redirect),
-add the following property to the defaultConfig in `android/app/build.gradle`:
+### Redirect scheme
 
-```
+Set the redirect scheme as a manifest placeholder in the `defaultConfig` of `android/app/build.gradle`:
+
+```groovy
 android {
   defaultConfig {
     manifestPlaceholders = [
@@ -256,38 +210,62 @@ android {
 }
 ```
 
-The scheme is the beginning of your OAuth Redirect URL, up to the scheme separator (`:`) character. E.g. if your redirect uri
-is `com.myapp://oauth`, then the url scheme will is `com.myapp`. The scheme must be in lowercase.
+The scheme is the beginning of your OAuth redirect URL, up to the scheme separator (`:`) character. For example, if your redirect URI
+is `com.myapp://oauth`, the URL scheme is `com.myapp`. The scheme must be in lowercase.
 
-NOTE: When integrating with [React Navigation deep linking](https://reactnavigation.org/docs/deep-linking/#set-up-with-bare-react-native-projects), be sure to make this scheme (and the scheme in the config's redirectUrl) unique from the scheme defined in the deep linking intent-filter. E.g. if the scheme in your intent-filter is set to `com.myapp`, then update the above scheme/redirectUrl to be `com.myapp.auth` [as seen here](https://github.com/FormidableLabs/react-native-app-auth/issues/494#issuecomment-797394994).
+The library has no default for this placeholder. If you neither set it nor re-declare the redirect activity (below), the manifest merge fails with a missing `appAuthRedirectScheme` placeholder.
 
-### App Links
+NOTE: When integrating with [React Navigation deep linking](https://reactnavigation.org/docs/deep-linking/#set-up-with-bare-react-native-projects), make this scheme (and the scheme in the config's `redirectUrl`) different from the scheme in your deep-linking intent filter. For example, if the scheme in your intent filter is `com.myapp`, use `com.myapp.auth` for the redirect, [as seen here](https://github.com/FormidableLabs/react-native-app-auth/issues/494#issuecomment-797394994).
 
-If your OAuth Redirect URL is an [App Links](https://developer.android.com/training/app-links), you need to add the following code to your `AndroidManifest.xml`:
+### Several schemes, or an https (App Links) redirect
+
+Re-declare the library's redirect activity in your `AndroidManifest.xml` with `tools:node="replace"` and one intent filter per redirect. It replaces the library's declaration, so the `appAuthRedirectScheme` placeholder is then not used.
 
 ```xml
-<activity
-  android:name="net.openid.appauth.RedirectUriReceiverActivity"
-  android:exported="true">
-  <intent-filter android:autoVerify="true">
-    <action android:name="android.intent.action.VIEW"/>
-    <category android:name="android.intent.category.DEFAULT"/>
-    <category android:name="android.intent.category.BROWSABLE"/>
-    <data android:scheme="https" android:host=example.domain />
-  </intent-filter>
-</activity>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+  <application>
+    <activity
+      android:name="com.rnappauth.RNAppAuthRedirectActivity"
+      android:exported="true"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar"
+      tools:node="replace">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="com.myapp.auth"/>
+      </intent-filter>
+      <intent-filter android:autoVerify="true">
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="https" android:host="example.domain"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
 ```
 
-Replace `android:host` with the domain of your redirect uri.
+Replace `android:host` with the domain of your redirect URI.
 
-You need to add the `manifestPlaceholders` as described in the section above:
+Before it opens a browser, authorize and logout check that an activity in your app receives the redirect URI:
 
+- If none does, the call rejects with `configuration_error`, naming the placeholder and the activity.
+- If AppAuth's own `net.openid.appauth.RedirectUriReceiverActivity` receives it (the 9.x pattern), the call rejects with `configuration_error` even when the library's activity also does. Rename it to `com.rnappauth.RNAppAuthRedirectActivity` and keep the intent filters.
+
+### Browser: Auth Tab and Custom Tabs
+
+By default, sign-in and logout open in an [Auth Tab](https://developer.chrome.com/docs/android/custom-tabs/guide-auth-tab) when the browser supports it (Chrome 137 or later), and in a Custom Tab otherwise. See the [Android browser options](./config#android-browser-options) to choose the browser.
+
+To test the Custom Tabs path on a device whose Chrome supports the Auth Tab, a debug build of your app reads this switch (release builds ignore it):
+
+```sh
+adb shell settings put global rnappauth_force_custom_tabs 1
 ```
-android {
-  defaultConfig {
-    manifestPlaceholders = [
-      appAuthRedirectScheme: 'example.domain'
-    ]
-  }
-}
-```
+
+Set it back to `0` when you are done.
+
+### Upgrading from 9.x
+
+Delete the `onActivityResult` override that called `RNAppAuthModule.stashAuthorizationResult`. It is no longer needed; if it stays, it compiles with a deprecation warning and does nothing.
