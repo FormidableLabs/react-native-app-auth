@@ -9,6 +9,7 @@
     "android/src/main/java/com/rnappauth/RNAppAuthPackage.kt",
     "android/src/main/java/com/rnappauth/RNAppAuthRedirectActivity.kt",
     "android/src/main/java/com/rnappauth/browser/AuthTabRedirect.kt",
+    "android/src/main/java/com/rnappauth/browser/AuthTabResultKeys.kt",
     "android/src/main/java/com/rnappauth/browser/AuthTabResults.kt",
     "android/src/main/java/com/rnappauth/browser/BrowserAllowList.kt",
     "android/src/main/java/com/rnappauth/browser/BrowserLaunch.kt",
