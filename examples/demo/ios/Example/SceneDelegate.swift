@@ -29,7 +29,11 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
       reactNativeFactory?.devMenuConfiguration = devMenuConfiguration
     #endif
 
-    // Cold-start links reach JavaScript through the connection options.
+    // Cold-start links reach JavaScript through the connection options. Their URLs are not offered to
+    // react-native-app-auth: this scene starts a new React Native instance, and the instance before it
+    // (if any) dropped its sign-in when it went away, so the library would decline them. An app that
+    // keeps one React Native instance across scene connections offers connectionOptions.urlContexts
+    // to resumeExternalUserAgentFlow(with:) first, as scene(_:openURLContexts:) does below.
     reactNativeFactory?.startReactNative(
       withModuleName: "Example",
       in: window,
