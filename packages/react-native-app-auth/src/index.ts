@@ -44,6 +44,7 @@ import {
 } from './validate';
 
 export { DEFAULT_TIMEOUT_ANDROID, DEFAULT_TIMEOUT_IOS, SECOND_IN_MS } from './constants';
+export { isAppAuthError } from './errors';
 export { revoke } from './revoke';
 export type {
   AdditionalHeaders,

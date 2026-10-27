@@ -9,6 +9,7 @@ import {
   SECOND_IN_MS,
   authorize,
   cancel,
+  isAppAuthError,
   logout,
   prefetchConfiguration,
   refresh,
@@ -190,10 +191,24 @@ const supportedCodes: AppAuthError['code'][] = [
   'invalid_request',
   'invalid_grant',
   'access_denied',
+  'login_required',
+  'account_selection_required',
   'invalid_client_metadata',
 ];
 // @ts-expect-error not a code this library rejects with
 const unknownCode: AppAuthError['code'] = 'not_a_code';
+
+// isAppAuthError narrows a caught value; the OpenID Connect codes compare without a cast.
+export function narrowsACaughtValue(error: unknown): boolean {
+  if (isAppAuthError(error)) {
+    type _narrowed = Expect<Equal<typeof error, AppAuthError>>;
+    const nativeError: string | undefined = error.nativeError;
+    return error.code === 'login_required' || error.code === 'interaction_required' || !nativeError;
+  }
+  // @ts-expect-error not narrowed: unknown has no code
+  error.code;
+  return false;
+}
 
 const timeouts: number[] = [SECOND_IN_MS, DEFAULT_TIMEOUT_IOS, DEFAULT_TIMEOUT_ANDROID];
 

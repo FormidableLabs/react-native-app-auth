@@ -210,6 +210,7 @@ export type ResumePendingAuthorizeConfiguration = {
 };
 
 // https://tools.ietf.org/html/rfc6749#section-4.1.2.1
+// and https://openid.net/specs/openid-connect-core-1_0.html#AuthError
 export type OAuthAuthorizationErrorCode =
   | 'invalid_request'
   | 'unauthorized_client'
@@ -217,7 +218,12 @@ export type OAuthAuthorizationErrorCode =
   | 'unsupported_response_type'
   | 'invalid_scope'
   | 'server_error'
-  | 'temporarily_unavailable';
+  | 'temporarily_unavailable'
+  /** 10.0: typed. OpenID Connect codes, common with `prompt: 'none'`. */
+  | 'login_required'
+  | 'interaction_required'
+  | 'consent_required'
+  | 'account_selection_required';
 // https://tools.ietf.org/html/rfc6749#section-5.2
 export type OAuthTokenErrorCode =
   | 'invalid_request'

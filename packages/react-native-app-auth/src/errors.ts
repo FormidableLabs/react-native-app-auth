@@ -31,8 +31,8 @@ export const wrapNativeAuthPromise = <T>(promise: T | PromiseLike<T>): Promise<T
   Promise.resolve(promise).catch(error => Promise.reject(normalizeNativeAuthError(error)));
 
 /**
- * True for an `Error` carrying a string `code`, the shape this library rejects with. Internal in
- * this version; whether the package exports it is decided with the rest of the public API.
+ * True for an `Error` carrying a string `code`, the shape this library rejects with. Configuration
+ * errors thrown by the argument checks carry no `code`, so it is false for them.
  */
 export const isAppAuthError = (value: unknown): value is AppAuthError =>
   value instanceof Error && typeof (value as { code?: unknown }).code === 'string';
