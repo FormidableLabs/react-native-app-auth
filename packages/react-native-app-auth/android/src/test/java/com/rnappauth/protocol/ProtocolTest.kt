@@ -2,6 +2,7 @@ package com.rnappauth.protocol
 
 import com.rnappauth.flow.RedirectOutcome
 import com.rnappauth.requests.CustomHeaders
+import com.rnappauth.requests.RefreshRequest
 import net.openid.appauth.AuthorizationException
 import net.openid.appauth.ClientSecretBasic
 import net.openid.appauth.ClientSecretPost
@@ -135,10 +136,31 @@ class ParametersTest {
     assertEquals(emptyMap<String, String>(), Parameters.forCodeExchange(null))
   }
 
-  /** The refresh body AppAuth posts: the request's parameters plus the client authentication's, as performTokenRequest adds them. */
-  private fun refreshBody(clientSecret: String?, clientAuthMethod: String): Map<String, String> =
-    Parameters.forRefresh(mapOf("a" to "1")) +
-      AppAuthRequests.clientAuthentication(clientSecret, clientAuthMethod)?.getRequestParameters("client-id").orEmpty()
+  /**
+   * The refresh body AppAuth posts beyond its own fields: the parameters the refresh request is built
+   * with plus the client authentication's, as performTokenRequest adds them.
+   */
+  private fun refreshBody(clientSecret: String?, clientAuthMethod: String): Map<String, String> {
+    val request =
+      RefreshRequest(
+        issuer = null,
+        serviceConfiguration = null,
+        customHeaders = null,
+        additionalHeaders = null,
+        connectionTimeoutMillis = 1000.0,
+        dangerouslyAllowInsecureHttpRequests = false,
+        clientId = "client-id",
+        clientSecret = clientSecret,
+        redirectUrl = "com.example:/callback",
+        refreshToken = "r",
+        scopes = null,
+        additionalParameters = mapOf("a" to "1"),
+        clientAuthMethod = clientAuthMethod,
+        androidAllowCustomBrowsers = null,
+      )
+    return AppAuthRequests.refreshParameters(request) +
+      AppAuthRequests.clientAuthentication(request.clientSecret, request.clientAuthMethod)?.getRequestParameters("client-id").orEmpty()
+  }
 
   @Test
   fun aBasicRefreshSendsTheSecretOnlyInTheHeader() {

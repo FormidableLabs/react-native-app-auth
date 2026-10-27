@@ -94,12 +94,19 @@ object AppAuthRequests {
         .setRefreshToken(request.refreshToken)
         .setRedirectUri(Uri.parse(request.redirectUrl))
     Parameters.scopeString(request.scopes)?.let(builder::setScope)
-    val parameters = Parameters.forRefresh(request.additionalParameters)
+    val parameters = refreshParameters(request)
     if (parameters.isNotEmpty()) {
       builder.setAdditionalParameters(parameters)
     }
     return builder.build()
   }
+
+  /**
+   * What a refresh adds to AppAuth's own parameters (grant type, refresh token, redirect, scope). The
+   * secret is never among them: client authentication carries it, in the body for `post`, in the
+   * header for `basic`.
+   */
+  fun refreshParameters(request: RefreshRequest): Map<String, String> = Parameters.forRefresh(request.additionalParameters)
 
   fun registration(configuration: ServiceConfig, request: RegisterRequest): RegistrationRequest {
     val builder =
