@@ -25,8 +25,8 @@ By default `authorize` exchanges the authorization code for tokens and resolves 
 
 - **accessToken** - (`string`) the access token
 - **accessTokenExpirationDate** - (`string`, optional) the token expiration date. Absent when the token response has no `expires_in`.
-- **authorizeAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response.
-- **tokenAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response.
+- **authorizeAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response. Always present; empty when there were none.
+- **tokenAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response. Always present; empty when there were none.
 - **idToken** - (`string`, optional) the ID token. Absent when the provider returned none, for example without the `openid` scope.
 - **refreshToken** - (`string`, optional) the refresh token. Absent when the provider issued none, for example without `offline_access`.
 - **tokenType** - (`string`) the token type, for example `Bearer`

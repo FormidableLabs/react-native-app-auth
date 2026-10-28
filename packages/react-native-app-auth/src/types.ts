@@ -138,13 +138,16 @@ export type EndSessionConfiguration = BaseConfiguration & {
  * 10.0: `authorizationCode` is no longer typed as present here. It never was on either platform.
  * 10.0: `accessTokenExpirationDate`, `idToken` and `refreshToken` are optional. A value the provider
  * did not return is left out on both platforms (9.x returned `""` on iOS and `null` on Android).
+ * 10.0: `authorizeAdditionalParameters` and `tokenAdditionalParameters` are always present.
  */
 export interface AuthorizeTokenResult {
   accessToken: string;
   /** Absent when the token response has no `expires_in`. */
   accessTokenExpirationDate?: string;
-  authorizeAdditionalParameters?: { [name: string]: string };
-  tokenAdditionalParameters?: { [name: string]: string };
+  /** Extra parameters from the authorization response; an empty object when there were none. */
+  authorizeAdditionalParameters: { [name: string]: string };
+  /** Extra parameters from the token response; an empty object when there were none. */
+  tokenAdditionalParameters: { [name: string]: string };
   /** Absent when the provider returned no ID token, for example without the `openid` scope. */
   idToken?: string;
   /** Absent when the provider issued no refresh token, for example without `offline_access`. */

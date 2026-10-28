@@ -25,7 +25,7 @@ const config = {
 
 // Log in to get an authentication token
 const authState = await authorize(config);
-const dropboxUID = authState.tokenAdditionalParameters?.account_id;
+const dropboxUID = authState.tokenAdditionalParameters.account_id;
 
 // Refresh token, when the provider issued one
 if (authState.refreshToken) {

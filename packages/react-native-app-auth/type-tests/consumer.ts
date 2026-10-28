@@ -93,6 +93,9 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
   const explicitTokens = await authorize({ ...config, skipCodeExchange: false });
   // @ts-expect-error a full exchange consumes the authorization code
   tokens.authorizationCode;
+  // Both additional-parameter maps are always present, empty when the provider sent nothing extra.
+  const authorizeParameters: { [name: string]: string } = tokens.authorizeAdditionalParameters;
+  const tokenParameters: { [name: string]: string } = tokens.tokenAdditionalParameters;
 
   // A declared CodeAuthConfiguration, or a literal true: the code.
   const code = await authorize(codeConfig);
@@ -179,8 +182,12 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     Expect<Equal<typeof ended, EndSessionResult>>,
     Expect<Equal<typeof cancelled, boolean>>,
   ];
-  return [verifier, status, nextRefreshToken];
+  return [verifier, status, nextRefreshToken, authorizeParameters, tokenParameters];
 }
+
+// A hand-built result, as in a test mock, needs both maps.
+// @ts-expect-error authorizeAdditionalParameters and tokenAdditionalParameters are missing
+const mockTokens: AuthorizeTokenResult = { accessToken: 'access-token', tokenType: 'Bearer', scopes: [] };
 
 export function invalidCalls() {
   // @ts-expect-error authorize needs a clientId
@@ -271,4 +278,4 @@ export type PublicTypes = [
   RevokeConfiguration,
   ServiceConfiguration,
 ];
-export { bad, supportedCodes, providerCode, timeouts };
+export { bad, mockTokens, supportedCodes, providerCode, timeouts };
