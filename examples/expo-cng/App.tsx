@@ -1,249 +1,198 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Alert, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, Button, Alert, ScrollView } from 'react-native';
 import {
-  authorize,
-  refresh,
-  revoke,
-  logout,
-  prefetchConfiguration,
-  resumePendingAuthorize,
   AuthConfiguration,
   AuthorizeTokenResult,
+  authorize,
+  logout,
+  prefetchConfiguration,
+  refresh,
+  resumePendingAuthorize,
+  revoke,
 } from 'react-native-app-auth';
+import {
+  SafeAreaProvider,
+  initialWindowMetrics,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
+import { space } from './src/theme';
+import { Button, Header, KeyValue, Screen, Section } from './src/ui';
 
-const duendeConfig: AuthConfiguration = {
+const config = {
   issuer: 'https://demo.duendesoftware.com',
   clientId: 'interactive.public',
   redirectUrl: 'io.identityserver.demo:/oauthredirect',
-  additionalParameters: {},
   scopes: ['openid', 'profile', 'email', 'offline_access'],
-};
+} satisfies AuthConfiguration;
 
-const postLogoutRedirectUrl = 'io.identityserver.demo:/oauthredirect';
-let startupRecovery: Promise<AuthorizeTokenResult | null> | undefined;
+// Android only: a sign-in whose result arrived after the app was killed or reloaded. Claimed once
+// per launch, so development Strict Mode's second effect run shares the same claim.
+let startupClaim: Promise<AuthorizeTokenResult | null> | undefined;
 
 export default function App() {
-  const [authState, setAuthState] = useState<AuthorizeTokenResult | null>(null);
-  const [loading, setLoading] = useState<string | null>(null);
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <Demo />
+    </SafeAreaProvider>
+  );
+}
+
+function Demo() {
+  const insets = useSafeAreaInsets();
+  const [session, setSession] = useState<AuthorizeTokenResult | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const refreshToken = session?.refreshToken;
+  const idToken = session?.idToken;
 
   useEffect(() => {
     let mounted = true;
-    // Share the claim across development Strict Mode's effect remounts.
-    startupRecovery = startupRecovery || resumePendingAuthorize(duendeConfig);
-    startupRecovery.then(result => {
-      if (mounted && result) {
-        setAuthState(result);
-      }
-    }).catch(error => {
-      if (mounted) {
-        Alert.alert('Failed to resume login', (error as Error).message);
-      }
-    });
-    return () => { mounted = false; };
+    startupClaim ??= resumePendingAuthorize({ connectionTimeoutSeconds: 5 });
+    startupClaim
+      .then(result => {
+        if (mounted && result) {
+          setSession(result);
+          setNotice('Signed in (resumed).');
+        }
+      })
+      .catch(error => mounted && Alert.alert('Resume failed', (error as Error).message));
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  async function runAction<T>(label: string, action: () => Promise<T>): Promise<T | null> {
+  async function run(label: string, action: () => Promise<string>) {
+    setBusy(label);
     try {
-      setLoading(label);
-      return await action();
+      setNotice(await action());
     } catch (error) {
-      console.error(`${label} error:`, error);
-      Alert.alert(label, (error as Error).message);
-      return null;
+      Alert.alert(`${label} failed`, (error as Error).message);
     } finally {
-      setLoading(null);
+      setBusy(null);
     }
   }
 
-  function handlePrefetch(): void {
-    // Not awaited and not a busy action: on Android the result arrives once discovery settles,
-    // and the other buttons stay usable meanwhile.
-    prefetchConfiguration({
-      ...duendeConfig,
-      warmAndPrefetchChrome: true,
-      connectionTimeoutSeconds: 5,
-    })
-      .then(result => Alert.alert('Prefetch complete', `Result: ${String(result)}`))
-      .catch(error => Alert.alert('Prefetch', (error as Error).message));
-  }
+  // Not a busy action: on Android the result arrives once discovery settles, and the other
+  // buttons stay usable meanwhile.
+  const prefetch = () =>
+    prefetchConfiguration({ ...config, warmAndPrefetchChrome: true, connectionTimeoutSeconds: 5 })
+      .then(result => setNotice(`Prefetch returned ${result}.`))
+      .catch(error => Alert.alert('Prefetch failed', (error as Error).message));
 
-  async function handleAuthorize(): Promise<void> {
-    const result = await runAction('Authorize', () =>
-      authorize({
-        ...duendeConfig,
-        connectionTimeoutSeconds: 5,
-        iosPrefersEphemeralSession: true,
-      })
-    );
-
-    if (result) {
-      setAuthState(result);
-      Alert.alert('Authorized', 'Duende authentication completed.');
-    }
-  }
-
-  async function handleRefresh(): Promise<void> {
-    const refreshToken = authState?.refreshToken;
-    if (!refreshToken) {
-      return;
-    }
-
-    const result = await runAction('Refresh', () => refresh(duendeConfig, { refreshToken }));
-
-    if (result) {
-      setAuthState(current =>
-        current
-          ? {
-              ...current,
-              ...result,
-              refreshToken: result.refreshToken || current.refreshToken,
-            }
-          : current
+  const signIn = () =>
+    run('Sign in', async () => {
+      setSession(
+        await authorize({
+          ...config,
+          connectionTimeoutSeconds: 5,
+          iosPrefersEphemeralSession: true,
+        })
       );
-    }
-  }
+      return 'Signed in.';
+    });
 
-  async function handleRevoke(): Promise<void> {
-    if (!authState?.accessToken) {
-      return;
-    }
+  const refreshTokens = (token: string) =>
+    run('Refresh', async () => {
+      const result = await refresh(config, { refreshToken: token });
+      // A refresh result has no scopes, and the provider may not issue a new refresh token.
+      setSession(
+        current => current && { ...current, ...result, refreshToken: result.refreshToken ?? token }
+      );
+      return 'Tokens refreshed.';
+    });
 
-    const result = await runAction('Revoke', () =>
-      revoke(duendeConfig, {
-        tokenToRevoke: authState.accessToken,
-        sendClientId: true,
-      })
-    );
+  const revokeToken = (accessToken: string) =>
+    run('Revoke', async () => {
+      await revoke(config, { tokenToRevoke: accessToken, sendClientId: true });
+      setSession(null);
+      return 'Access token revoked.';
+    });
 
-    if (result !== null) {
-      setAuthState(null);
-      Alert.alert('Revoked', 'Access token was revoked.');
-    }
-  }
-
-  async function handleLogout(): Promise<void> {
-    const idToken = authState?.idToken;
-    if (!idToken) {
-      return;
-    }
-
-    const result = await runAction('Logout', () =>
-      logout(duendeConfig, {
-        idToken,
-        postLogoutRedirectUrl,
-      })
-    );
-
-    if (result) {
-      setAuthState(null);
-      Alert.alert('Logged out', 'End-session redirect completed.');
-    }
-  }
-
-  const isBusy = loading != null;
+  const signOut = (token: string) =>
+    run('Log out', async () => {
+      await logout(config, { idToken: token, postLogoutRedirectUrl: config.redirectUrl });
+      setSession(null);
+      return 'Signed out at the provider.';
+    });
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>React Native App Auth - Expo CNG Demo</Text>
+    <Screen insets={insets}>
+      <StatusBar style="auto" />
+      <Header
+        title="App Auth Expo demo"
+        signedIn={session != null}
+        status={notice ?? (session ? 'Signed in.' : 'Signed out.')}
+      />
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Duende Public Smoke Provider</Text>
-        <Text style={styles.info}>Issuer: {duendeConfig.issuer}</Text>
-        <Text style={styles.info}>Client ID: {duendeConfig.clientId}</Text>
-        <Text style={styles.info}>Redirect URL: {duendeConfig.redirectUrl}</Text>
-        <Text style={styles.info}>Scopes: {duendeConfig.scopes.join(', ')}</Text>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Authentication Status</Text>
-        <Text style={styles.status}>
-          {authState ? 'Authenticated' : 'Not authenticated'}
-        </Text>
-        <Text style={styles.info}>Current action: {loading || 'None'}</Text>
-      </View>
+      <Section title="Provider">
+        <KeyValue label="Issuer" value={config.issuer} />
+        <KeyValue label="Client ID" value={config.clientId} />
+        <KeyValue label="Redirect URL" value={config.redirectUrl} />
+      </Section>
 
       <View style={styles.actions}>
-        <Button title="Prefetch" onPress={handlePrefetch} disabled={isBusy} />
-        <Button title="Authorize" onPress={handleAuthorize} disabled={isBusy} />
-        <Button
-          title="Refresh"
-          onPress={handleRefresh}
-          disabled={isBusy || !authState?.refreshToken}
-        />
-        <Button
-          title="Revoke"
-          onPress={handleRevoke}
-          disabled={isBusy || !authState?.accessToken}
-          color="#EF525B"
-        />
-        <Button
-          title="Logout"
-          onPress={handleLogout}
-          disabled={isBusy || !authState?.idToken}
-          color="#525AEF"
-        />
+        {session ? (
+          <>
+            {refreshToken ? (
+              <Button
+                title="Refresh"
+                variant="secondary"
+                busy={busy === 'Refresh'}
+                disabled={busy != null}
+                onPress={() => refreshTokens(refreshToken)}
+              />
+            ) : null}
+            {idToken ? (
+              <Button
+                title="Log out"
+                variant="secondary"
+                busy={busy === 'Log out'}
+                disabled={busy != null}
+                onPress={() => signOut(idToken)}
+              />
+            ) : null}
+            <Button
+              title="Revoke"
+              variant="danger"
+              busy={busy === 'Revoke'}
+              disabled={busy != null}
+              onPress={() => revokeToken(session.accessToken)}
+            />
+          </>
+        ) : (
+          <>
+            <Button
+              title="Sign in"
+              busy={busy === 'Sign in'}
+              disabled={busy != null}
+              onPress={signIn}
+            />
+            <Button title="Prefetch" variant="secondary" onPress={prefetch} />
+          </>
+        )}
       </View>
 
-      {authState ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Token Result</Text>
-          <Text style={styles.info}>
-            Access Token: {authState.accessToken.substring(0, 24)}...
-          </Text>
-          <Text style={styles.info}>
-            Refresh Token: {authState.refreshToken ? 'Present' : 'N/A'}
-          </Text>
-          <Text style={styles.info}>
-            ID Token: {authState.idToken ? 'Present' : 'N/A'}
-          </Text>
-          <Text style={styles.info}>Token Type: {authState.tokenType}</Text>
-          <Text style={styles.info}>Scopes: {authState.scopes.join(', ')}</Text>
-        </View>
+      {session ? (
+        <Section title="Session">
+          <KeyValue label="Access token" value={session.accessToken} mono />
+          <KeyValue
+            label="Expires"
+            value={
+              session.accessTokenExpirationDate
+                ? new Date(session.accessTokenExpirationDate).toLocaleString()
+                : 'Not given'
+            }
+          />
+          <KeyValue label="Refresh token" value={refreshToken ?? 'None'} mono />
+          <KeyValue label="ID token" value={idToken ?? 'None'} mono />
+          <KeyValue label="Scopes" value={session.scopes.join(' ') || 'None'} />
+        </Section>
       ) : null}
-
-      <StatusBar style="auto" />
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    backgroundColor: '#fff',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 24,
-    textAlign: 'center',
-  },
-  section: {
-    marginVertical: 12,
-    padding: 15,
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
-    width: '100%',
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 10,
-  },
-  status: {
-    fontSize: 16,
-    color: '#333',
-    marginBottom: 5,
-  },
-  info: {
-    fontSize: 14,
-    marginBottom: 5,
-    color: '#666',
-  },
-  actions: {
-    gap: 10,
-    marginVertical: 12,
-  },
+  actions: { flexDirection: 'row', gap: space.sm },
 });

@@ -15,7 +15,8 @@
     "expo-status-bar": "~58.0.4",
     "react": "19.3.0",
     "react-native": "0.88.0",
-    "react-native-app-auth": "portal:../../packages/react-native-app-auth"
+    "react-native-app-auth": "portal:../../packages/react-native-app-auth",
+    "react-native-safe-area-context": "~5.10.1"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
