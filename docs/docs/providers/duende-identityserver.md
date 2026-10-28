@@ -1,6 +1,10 @@
-# Identity Server 4
+---
+slug: /providers/identity-server-4
+---
 
-Identity Server 4 and its successor, [Duende IdentityServer](https://duendesoftware.com/products/identityserver), work out of the box. Two things to know:
+# Duende IdentityServer
+
+[Duende IdentityServer](https://duendesoftware.com/products/identityserver) and its predecessor, IdentityServer4, work out of the box. Two things to know:
 
 1. To get a refresh token, request the `offline_access` scope.
 2. To revoke a token, send the client ID in the request body (`sendClientId: true`). The OAuth spec does not require this.
@@ -25,7 +29,7 @@ if (authState.refreshToken) {
     refreshToken: authState.refreshToken,
   });
 
-  // Revoke token, the new one or the one you sent. Identity Server expects a client id on revoke
+  // Revoke token, the new one or the one you sent. IdentityServer expects a client ID on revoke
   await revoke(config, {
     tokenToRevoke: refreshedState.refreshToken ?? authState.refreshToken,
     sendClientId: true,
@@ -34,7 +38,7 @@ if (authState.refreshToken) {
 ```
 
 <details>
-  <summary>Example server configuration (for your own server)</summary>
+  <summary>Example client configuration on your own server</summary>
 
 ```
 var client = new Client

@@ -1,5 +1,6 @@
 ---
-sidebar_position: 2
+sidebar_position: 1
+slug: /client-secrets
 ---
 
 # Client Secrets

@@ -1,8 +1,8 @@
 ---
-sidebar_position: 9
+sidebar_position: 8
 ---
 
-# Error Messages
+# Errors
 
 A rejected call rejects with an `Error` that has:
 

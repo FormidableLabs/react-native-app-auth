@@ -1,8 +1,8 @@
 ---
-sidebar_position: 5
+sidebar_position: 3
 ---
 
-# Refresh Token
+# Refresh
 
 `refresh` exchanges a refresh token for a new access token. Some providers also issue a new refresh token.
 

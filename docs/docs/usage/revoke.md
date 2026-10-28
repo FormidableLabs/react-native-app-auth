@@ -1,8 +1,8 @@
 ---
-sidebar_position: 7
+sidebar_position: 5
 ---
 
-# Revoke Token
+# Revoke
 
 `revoke` revokes an access token or a refresh token at the provider's [revocation endpoint](https://www.rfc-editor.org/rfc/rfc7009).
 

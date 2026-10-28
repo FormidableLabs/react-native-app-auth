@@ -32,7 +32,7 @@ Upgrading from 9.x? Read the [migration guide](./docs/docs/migrating-to-v10.md).
 npm install react-native-app-auth
 ```
 
-Set up the native projects with the [Expo setup](./docs/docs/usage/expo-setup.md) or the [manual setup](./docs/docs/usage/manual-setup.md), then:
+Set up the native projects with the [Expo setup](./docs/docs/setup/expo-setup.md) or the [manual setup](./docs/docs/setup/manual-setup.md), then:
 
 ```ts
 import { authorize } from 'react-native-app-auth';
@@ -47,10 +47,9 @@ const result = await authorize({
 
 ## Tested OpenID Connect providers
 
-These providers support [discovery](https://openid.net/specs/openid-connect-discovery-1_0.html), so an `issuer` is enough.
+These providers support [discovery](https://openid.net/specs/openid-connect-discovery-1_0.html), so an `issuer` is enough. For a provider not listed here, start with [Any OpenID Connect provider](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/generic-oidc).
 
 - [Duende IdentityServer and IdentityServer4](https://duendesoftware.com/products/identityserver) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/identity-server-4))
-- [IdentityServer3](https://github.com/IdentityServer/IdentityServer3) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/identity-server-3))
 - [FusionAuth](https://fusionauth.io) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/fusionauth))
 - [Google](https://developers.google.com/identity/protocols/OAuth2) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/google))
 - [Okta](https://developer.okta.com) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/okta))
@@ -75,7 +74,7 @@ These providers have no discovery, so you configure the authorization and token 
 - [Strava](https://developers.strava.com/docs/authentication) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/strava))
 - [Spotify](https://developer.spotify.com/documentation/general/guides/authorization-guide/) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/spotify))
 - [Unsplash](https://unsplash.com/documentation) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/unsplash))
-- [Imgur](https://apidocs.imgur.com) ([example configuration](./docs/config-examples/imgur.md))
+- [Imgur](https://apidocs.imgur.com) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/imgur))
 
 ## Why AppAuth
 

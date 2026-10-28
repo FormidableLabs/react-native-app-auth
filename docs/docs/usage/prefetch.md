@@ -1,8 +1,8 @@
 ---
-sidebar_position: 10
+sidebar_position: 7
 ---
 
-# Android Prefetch
+# Prefetch (Android)
 
 On Android, `prefetchConfiguration` fetches the discovery document ahead of time, so a later `authorize` starts faster. It is optional. On iOS it does nothing.
 
