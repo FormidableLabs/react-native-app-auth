@@ -36,7 +36,7 @@ Pass the same `iosPrefersEphemeralSession` and `androidPrefersEphemeralSession` 
 #### `result`
 
 - **idTokenHint** - (`string`) the ID token sent with the request
-- **postLogoutRedirectUri** - (`string`) the redirect URI sent with the request
+- **postLogoutRedirectUri** - (`string`) the redirect URL sent with the request
 - **state** - (`string`) the state of the request. A response with a different `state` rejects with `end_session_failed`.
 
 Logout shares the one-flow slot with `authorize`: while either is in flight, another rejects with `authentication_in_progress`, and [`cancel()`](./authorization#cancelling-a-flow) cancels a logout too. On Android, a logout that finishes after a JS reload or an app restart is dropped, with a warning in the log.

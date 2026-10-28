@@ -65,9 +65,9 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### The redirect receiver is checked before the browser opens
 
-- **What changed:** authorize and logout first check that an activity in the app receives the redirect URI, on the Custom Tabs and the Auth Tab path alike. If none does, they reject with `configuration_error`, naming the placeholder and the activity. An https redirect used with the Auth Tab also needs the activity declared with an https filter. An Auth Tab redirect the tab cannot take rejects with `configuration_error` instead of crashing.
+- **What changed:** authorize and logout first check that an activity in the app receives the redirect URL, on the Custom Tabs and the Auth Tab path alike. If none does, they reject with `configuration_error`, naming the placeholder and the activity. An https redirect used with the Auth Tab also needs the activity declared with an https filter. An Auth Tab redirect the tab cannot take rejects with `configuration_error` instead of crashing.
 - **Who is affected:** apps with a missing or mismatched redirect filter, which used to fail later or hang.
-- **What to do:** make the redirect URI's scheme (and host, for https) match a filter on `RNAppAuthRedirectActivity`.
+- **What to do:** make the redirect URL's scheme (and host, for https) match a filter on `RNAppAuthRedirectActivity`.
 
 ## iOS setup
 
@@ -131,7 +131,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 - **What changed:** on SDK 58 with `iosCustomBrowser`, JavaScript's `Linking` also receives the redirect URL the library handled, because Expo's scene forwarding ignores the AppDelegate's answer. The default browser and Android are not affected.
 - **Who is affected:** SDK 58 apps that use `iosCustomBrowser` and route deep links in JavaScript.
-- **What to do:** ignore the OAuth redirect URI in your deep-link handling.
+- **What to do:** ignore the OAuth redirect URL in your deep-link handling.
 
 ### The plugin stops instead of guessing
 
@@ -165,7 +165,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** nobody; it is new.
 - **What to do:** use it to abandon a flow. See [Cancelling a flow](./usage/authorization#cancelling-a-flow).
 
-### Your own `state` must be new for every launch
+### Your own `state` must be new for every sign-in
 
 - **What changed:** if you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored. Both platforms read the redirect's `state` as form-urlencoded, so `+` is a space.
 - **Who is affected:** apps that pass their own `state`.
@@ -221,7 +221,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Android browser step always settles
 
-- **What changed:** a browser step that ends without a result rejects with `user_cancelled` when the browser had opened, otherwise with `authentication_failed` (authorize) or `end_session_failed` (logout). Some of these cases hung in 9.x. A newer launch is never lost to a browser step that is still closing.
+- **What changed:** a browser step that ends without a result rejects with `user_cancelled` when the browser had opened, otherwise with `authentication_failed` (authorize) or `end_session_failed` (logout). Some of these cases hung in 9.x. A newer sign-in or logout is never lost to a browser step that is still closing.
 - **Who is affected:** Android apps.
 - **What to do:** nothing.
 

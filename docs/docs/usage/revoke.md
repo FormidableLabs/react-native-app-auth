@@ -29,7 +29,7 @@ if (!response.ok) {
 
 #### `revokeConfig`
 
-- **tokenToRevoke** - (`string`) _REQUIRED_ the access token or refresh token to revoke
+- **tokenToRevoke** - (`string`) Required. The access token or refresh token to revoke.
 - **sendClientId** - (`boolean`) (default: `false`) also sends `client_id` in the request body. Some providers require it.
 - **includeBasicAuth** - (`boolean`) (default: `false`) sends the client credentials in an HTTP Basic `Authorization` header. It needs a `clientSecret` in the config; without one, `revoke` rejects before sending anything.
 

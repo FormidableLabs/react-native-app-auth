@@ -7,7 +7,7 @@ Now you need to set up your domain name. This will be on the left menu in your p
 Finally, you need to configure your app client. Go to App Integration -> App Client Settings.
 
 1. Enable your newly created user pool under Enabled Identity Providers.
-2. Add the callback url (must be same as in your config, e.g. `com.myclientapp://myclient/redirect`)
+2. Add the callback URL. It must match the `redirectUrl` in your config, for example `com.myclientapp://myclient/redirect`.
 3. Enable the Authorization code grant
 4. Enable openid scope
 

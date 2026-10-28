@@ -11,7 +11,7 @@ This page uses Slack's original OAuth endpoints. Slack now recommends [OAuth v2]
 Once you have an app, go "Add features and functionality" => "Permissions". Here you'll need to add two things:
 
 1. Redirect URL
-   Under "Redirect URLs", add one for your app, e.g. `com.myapp://oauth` and save
+   Under "Redirect URLs", add one for your app, for example `com.myapp://oauth`, and save
 
 2. Scopes
    Under "Scopes", add the scopes you want to request from the user, e.g, "emoji:read"

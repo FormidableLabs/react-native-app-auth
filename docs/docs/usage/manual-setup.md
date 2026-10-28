@@ -47,7 +47,7 @@ Add your redirect URL scheme to `Info.plist`, so iOS routes the redirect to your
 
 - `CFBundleURLName` is any globally unique string. A common practice is to use your app identifier.
 - `CFBundleURLSchemes` is an array of URL schemes your app needs to handle. The scheme is the
-  beginning of your OAuth redirect URL, up to the scheme separator (`:`) character. For example, if your redirect URI
+  beginning of your OAuth redirect URL, up to the scheme separator (`:`) character. For example, if your redirect URL
   is `com.myapp://oauth`, the URL scheme is `com.myapp`.
 
 ### Forward redirect URLs to the library {#define-openurl-callback-in-appdelegate}
@@ -206,7 +206,7 @@ android {
 }
 ```
 
-The scheme is the beginning of your OAuth redirect URL, up to the scheme separator (`:`) character. For example, if your redirect URI
+The scheme is the beginning of your OAuth redirect URL, up to the scheme separator (`:`) character. For example, if your redirect URL
 is `com.myapp://oauth`, the URL scheme is `com.myapp`. The scheme must be in lowercase.
 
 The library has no default for this placeholder. If you neither set it nor re-declare the redirect activity (below), the manifest merge fails with a missing `appAuthRedirectScheme` placeholder.
@@ -249,9 +249,9 @@ Re-declare the library's redirect activity in your `AndroidManifest.xml` with `t
 </manifest>
 ```
 
-Replace `android:host` with the domain of your redirect URI.
+Replace `android:host` with the domain of your redirect URL.
 
-Before it opens a browser, authorize and logout check that an activity in your app receives the redirect URI:
+Before it opens a browser, authorize and logout check that an activity in your app receives the redirect URL:
 
 - If none does, the call rejects with `configuration_error`, naming the placeholder and the activity.
 - If AppAuth's own `net.openid.appauth.RedirectUriReceiverActivity` receives it (an older setup), the call rejects with `configuration_error` even when the library's activity also does. Rename it to `com.rnappauth.RNAppAuthRedirectActivity` and keep the intent filters.

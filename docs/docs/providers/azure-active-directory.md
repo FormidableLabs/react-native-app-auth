@@ -1,6 +1,6 @@
 # Azure Active Directory
 
-Azure Active directory has two OAuth endpoints - [v1 and v2](https://docs.microsoft.com/en-us/azure/active-directory/develop/azure-ad-endpoint-comparison). Ideally, you'd want to use v2, but it has [some limitations](https://docs.microsoft.com/en-us/azure/active-directory/develop/azure-ad-endpoint-comparison#limitations), e.g. if your application relies on SAML, you'll have to use v1.
+Azure Active Directory has two OAuth endpoints - [v1 and v2](https://docs.microsoft.com/en-us/azure/active-directory/develop/azure-ad-endpoint-comparison). Ideally, you'd want to use v2, but it has [some limitations](https://docs.microsoft.com/en-us/azure/active-directory/develop/azure-ad-endpoint-comparison#limitations): for example, if your application relies on SAML, you'll have to use v1.
 
 ## V1
 
@@ -60,6 +60,10 @@ if (authState.refreshToken) {
 }
 ```
 
-**Important** When you add your app in the azure portal and are given a `redirectUrl` to use, make sure you add a trailing slash when you add it to your config - e.g. `msauth.BUNDLEID://auth/` - failure to add that causes it to fail in IOS.
+:::note[Add a trailing slash]
+
+When the Azure portal gives you a redirect URL, add a trailing slash to it in your config, for example `msauth.BUNDLEID://auth/`. Without it, sign-in fails on iOS.
+
+:::
 
 **Logout:** To properly implement the `logout` functionality, please refer to the necessary requirements outlined in [this comment](https://github.com/FormidableLabs/react-native-app-auth/issues/715#issuecomment-1057444218).
