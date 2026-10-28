@@ -4,8 +4,7 @@ sidebar_position: 5
 
 # Refresh Token
 
-This method will refresh the accessToken using the refreshToken. Some auth providers will also give
-you a new refreshToken.
+`refresh` exchanges a refresh token for a new access token. Some providers also issue a new refresh token.
 
 ```js
 import { refresh } from 'react-native-app-auth';

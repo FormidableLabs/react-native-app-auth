@@ -4,7 +4,7 @@ sidebar_position: 10
 
 # Android Prefetch
 
-This will prefetch the authorization service configuration. Invoking this function is optional and will speed up calls to authorize. This is only supported on Android.
+On Android, `prefetchConfiguration` fetches the discovery document ahead of time, so a later `authorize` starts faster. It is optional. On iOS it does nothing.
 
 ```js
 import { prefetchConfiguration } from 'react-native-app-auth';

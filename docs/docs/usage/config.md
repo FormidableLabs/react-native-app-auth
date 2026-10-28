@@ -4,70 +4,96 @@ sidebar_position: 3
 
 # Configuration
 
-This is your configuration object for the client. The config is passed into each of the methods
-with optional overrides.
+You pass one configuration object to `authorize`, `refresh` and `prefetchConfiguration`. [`logout`](./logout) and [`revoke`](./revoke) take a smaller config with the same field names, and [`register`](./register) has its own.
 
-```js
-const config = {
+```ts
+import { authorize } from 'react-native-app-auth';
+import type { AuthConfiguration } from 'react-native-app-auth';
+
+const config: AuthConfiguration = {
   issuer: '<YOUR_ISSUER_URL>',
   clientId: '<YOUR_CLIENT_ID>',
   redirectUrl: '<YOUR_REDIRECT_URL>',
-  scopes: ['<YOUR_SCOPE_ARRAY>'],
+  scopes: ['openid', 'profile'],
 };
 
 const result = await authorize(config);
 ```
 
-See specific example [configurations for your provider](/docs/category/providers).
+See the [provider examples](/docs/category/providers) for real values.
 
-In TypeScript, declare a config as `AuthConfiguration`. A config with `skipCodeExchange: true` is a `CodeAuthConfiguration`, and one whose flag is only known at runtime is an `AnyAuthConfiguration`; the type decides what `authorize` returns (see [Authorization](./authorization#result)).
+In TypeScript, declare a config as `AuthConfiguration`. A config with `skipCodeExchange: true` is a `CodeAuthConfiguration`, and one whose flag is only known at runtime is an `AnyAuthConfiguration`. The type decides what `authorize` returns (see [Authorization](./authorization#result)).
 
-## API
+Each call keeps its own options. Headers, the timeout, the insecure flag, the client secret and `clientAuthMethod` apply only to the call you pass them to, even while other calls run.
 
-- **issuer** - (`string`) base URI of the authentication server. If no `serviceConfiguration` (below) is provided, issuer is a mandatory field, so that the configuration can be fetched from the issuer's [OIDC discovery endpoint](https://openid.net/specs/openid-connect-discovery-1_0.html).
-- **serviceConfiguration** - (`object`) you may manually configure token exchange endpoints in cases where the issuer does not support the OIDC discovery protocol, or simply to avoid an additional round trip to fetch the configuration. If no `issuer` (above) is provided, the service configuration is mandatory. With explicit endpoints, the authorization response's `iss` parameter is not checked (see [Authorization](./authorization#the-iss-check)). On Android, that includes later calls that pass only the `issuer` after `prefetchConfiguration` was given both.
-  - **authorizationEndpoint** - (`string`) _REQUIRED_ fully formed url to the OAuth authorization endpoint
-  - **tokenEndpoint** - (`string`) _REQUIRED_ fully formed url to the OAuth token exchange endpoint
-  - **revocationEndpoint** - (`string`) fully formed url to the OAuth token revocation endpoint. If you want to be able to revoke a token and no `issuer` is specified, this field is mandatory.
-  - **registrationEndpoint** - (`string`) fully formed url to your OAuth/OpenID Connect registration endpoint. Only necessary for servers that require client registration.
-  - **endSessionEndpoint** - (`string`) fully formed url to your OpenID Connect end session endpoint. If you want to be able to end a user's session and no `issuer` is specified, this field is mandatory.
-- **clientId** - (`string`) _REQUIRED_ your client id on the auth server
-- **clientSecret** - (`string`) client secret to pass to token exchange requests. :warning: Read more about [client secrets](/docs/client-secrets)
-- **redirectUrl** - (`string`) _REQUIRED_ the url that links back to your app with the auth code. Depending on your [provider](/docs/category/providers), you may find that you need to add a trailing slash to your redirect URL.
-- **scopes** - (`array<string>`) the scopes for your token, e.g. `['email', 'offline_access']`.
-- **additionalParameters** - (`object`) additional parameters that will be passed in the authorization request.
-  Must be string values! E.g. setting `additionalParameters: { hello: 'world', foo: 'bar' }` would add
-  `hello=world&foo=bar` to the authorization request. On Android these parameters are also sent with the
-  code exchange; on iOS they are not, and there is no option for exchange-only parameters.
+## Required
+
+- **clientId** - (`string`) your client ID at the provider.
+- **redirectUrl** - (`string`) the URL the provider sends the user back to. Its scheme must be registered in your app (see [Expo setup](./expo-setup) or [Manual setup](./manual-setup)). Some [providers](/docs/category/providers) need a trailing slash.
+- **scopes** - (`string[]`) the scopes to request, for example `['openid', 'profile', 'offline_access']`. Pass `[]` if your provider ignores scopes.
+- **issuer** or **serviceConfiguration** - at least one of them; see below.
+
+## Provider endpoints
+
+- **issuer** - (`string`) the base URL of the provider. The library fetches the endpoints from its [OpenID Connect discovery document](https://openid.net/specs/openid-connect-discovery-1_0.html). Required when there is no `serviceConfiguration`.
+- **serviceConfiguration** - (`object`) the endpoints, for providers without discovery, or to save the discovery request. Required when there is no `issuer`.
+  - **authorizationEndpoint** - (`string`) Required. The full URL of the authorization endpoint.
+  - **tokenEndpoint** - (`string`) Required. The full URL of the token endpoint.
+  - **revocationEndpoint** - (`string`) the full URL of the revocation endpoint. Needed for [`revoke`](./revoke) when there is no `issuer`.
+  - **registrationEndpoint** - (`string`) the full URL of the registration endpoint. Needed for [`register`](./register) when there is no `issuer`.
+  - **endSessionEndpoint** - (`string`) the full URL of the end-session endpoint. Needed for [`logout`](./logout) when there is no `issuer`.
+
+With `serviceConfiguration`, the authorization response's `iss` parameter is not checked: there is no discovered issuer to compare it with. See [the `iss` check](./authorization#the-iss-check).
+
+## Request options
+
+- **clientSecret** - (`string`) the client secret, for providers that require one. Read [client secrets](/docs/client-secrets) first.
+- **clientAuthMethod** - (`'basic' | 'post'`, default `'basic'`) how the client secret reaches the token endpoint, for the code exchange and for refresh. `basic` sends it in an HTTP Basic `Authorization` header (`client_secret_basic`); `post` sends it in the request body (`client_secret_post`).
+- **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the authorization request. Values must be strings. For example, `{ prompt: 'login' }` adds `prompt=login`.
   If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it
   must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored.
-- **clientAuthMethod** - (`string`) how the client secret is sent to the token endpoint, on both platforms: `basic` (default) for HTTP Basic authentication (`client_secret_basic`), or `post` for the request body (`client_secret_post`). It applies to the code exchange and to refresh.
-- **dangerouslyAllowInsecureHttpRequests** - (`boolean`) _ANDROID_ allows plain `http://` URLs, for testing against a local server. :warning: _Should not be used in production._ It does not relax TLS: `https://` URLs are always verified, so for a development server with a self-signed certificate use a [network security config](https://developer.android.com/privacy-and-security/security-config). This setting has no effect on iOS; to allow insecure HTTP requests there, add a [NSExceptionAllowsInsecureHTTPLoads exception](https://cocoacasts.com/how-to-add-app-transport-security-exception-domains) to your App Transport Security settings.
-- **customHeaders** - (`object`) headers for the requests to one endpoint, on both platforms.
-  - **authorize** - (`{ [key: string]: value }`) headers for the requests made before the browser opens, such as discovery.
-  - **token** - (`{ [key: string]: value }`) headers for token requests (code exchange and refresh).
-  - **register** - (`{ [key: string]: value }`) headers for registration requests.
-- **additionalHeaders** - (`{ [key: string]: value }`) headers for every request the call makes, on both platforms. When both options set the same header, `customHeaders` wins.
-- **useNonce** - (`boolean`) (default: true) optionally allows not sending the nonce parameter, to support non-compliant providers. To specify custom nonce, provide it in `additionalParameters` under the `nonce` key.
-- **usePKCE** - (`boolean`) (default: true) optionally allows not sending the code_challenge parameter and skipping PKCE code verification, to support non-compliant providers.
-- **skipCodeExchange** - (`boolean`) (default: false) just return the authorization response, instead of automatically exchanging the authorization code. This is useful if this exchange needs to be done manually (not client-side)
-- **iosCustomBrowser** - (`'safari' | 'chrome' | 'opera' | 'firefox'`) (default: undefined) _IOS_ opens authorization in an external browser instead of `ASWebAuthenticationSession`. Needs the [AppDelegate setup](./manual-setup#define-openurl-callback-in-appdelegate), and for Chrome, Opera and Firefox an `LSApplicationQueriesSchemes` entry ([custom browsers](./manual-setup#custom-browsers)).
-- **iosPrefersEphemeralSession** - (`boolean`) (default: `false`) _IOS_ indicates whether the session should ask the browser for a private authentication session.
-- **connectionTimeoutSeconds** - (`number`) the request timeout in seconds. This must be a positive number. When absent, the platform default applies: 60 seconds on iOS and 15 seconds on Android.
-- **warmAndPrefetchChrome** - (`boolean`) (default: `false`) _ANDROID_ used by [`prefetchConfiguration`](./prefetch) to warm up the browser.
+- **useNonce** - (`boolean`, default `true`) sends a `nonce`. Set `false` for providers that reject it. To choose the nonce yourself, pass it as `additionalParameters.nonce`.
+- **usePKCE** - (`boolean`, default `true`) sends a PKCE code challenge. Set `false` for providers that reject it.
+- **skipCodeExchange** - (`boolean`, default `false`) returns the authorization code instead of exchanging it for tokens, for apps that exchange the code on their own server.
 
-Each call keeps its own options: headers, timeout, insecure flag, client secret and `clientAuthMethod` apply only to the call they are passed to, even while other calls run.
+## Network options
+
+- **customHeaders** - (`object`) headers for the requests to one kind of endpoint:
+  - **authorize** - (`{ [name: string]: string }`) requests made before the browser opens, such as discovery.
+  - **token** - (`{ [name: string]: string }`) token requests: the code exchange and refresh.
+  - **register** - (`{ [name: string]: string }`) registration requests.
+- **additionalHeaders** - (`{ [name: string]: string }`) headers for every request the call makes. When both options set the same header, `customHeaders` wins.
+- **connectionTimeoutSeconds** - (`number`) the request timeout in seconds. Must be a positive number. When absent, the platform default applies: 60 seconds on iOS, 15 seconds on Android.
+
+## Platform differences
+
+These options and behaviours apply to one platform only.
+
+**Android**
+
+- **dangerouslyAllowInsecureHttpRequests** - (`boolean`, default `false`) allows plain `http://` URLs, for testing against a local server. :warning: Do not use it in production. It does not relax TLS: `https://` URLs are always verified. For a development server with a self-signed certificate, use a [network security config](https://developer.android.com/privacy-and-security/security-config).
+- **warmAndPrefetchChrome** - (`boolean`, default `false`) lets [`prefetchConfiguration`](./prefetch) also warm up the browser.
+- `additionalParameters` are also sent with the code exchange.
+- Endpoints passed to `prefetchConfiguration` together with an `issuer` are remembered for that issuer, unless a discovered configuration is already cached for it. A later call that passes only that `issuer` uses those endpoints, so its `iss` is not checked either.
+- The browser options are in [Android browser options](#android-browser-options) below.
+
+**iOS**
+
+- **iosCustomBrowser** - (`'safari' | 'chrome' | 'opera' | 'firefox'`) opens the sign-in in that browser app instead of `ASWebAuthenticationSession`. It needs the [URL forwarding setup](./manual-setup#define-openurl-callback-in-appdelegate), and for Chrome, Opera and Firefox an `LSApplicationQueriesSchemes` entry ([custom browsers](./manual-setup#custom-browsers)).
+- **iosPrefersEphemeralSession** - (`boolean`, default `false`) asks for a private browser session that shares no cookies with Safari.
+- `dangerouslyAllowInsecureHttpRequests` has no effect. To allow plain `http://` on iOS, add an [`NSExceptionAllowsInsecureHTTPLoads`](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity) exception to your App Transport Security settings.
+- `additionalParameters` are not sent with the code exchange, and there is no option for exchange-only parameters.
 
 ## Android browser options
 
-- **androidUseAuthTab** - (`boolean`) (default: `true`) opens authorization and logout in an [Auth Tab](https://developer.chrome.com/docs/android/custom-tabs/guide-auth-tab) when the selected browser supports it (Chrome 137 or later), and in a Custom Tab otherwise. `false` always uses a Custom Tab.
-- **androidTrustedWebActivity** - (`boolean`) (default: `false`) opens authorization as a [Trusted Web Activity](https://developer.chrome.com/docs/android/trusted-web-activity/). Only a Custom Tab can be one, so `true` keeps authorization on Custom Tabs even where the Auth Tab is supported. Logout has no Trusted Web Activity option.
-- **androidPrefersEphemeralSession** - (`boolean`) (default: `false`) asks the browser for a private authentication session when supported.
-- **androidAllowCustomBrowsers** - (`string[]`) (default: undefined) which browsers may be used. When absent or empty, any browser may be used. Otherwise, only an installed browser that matches one of these names:
+- **androidUseAuthTab** - (`boolean`, default `true`) opens sign-in and logout in an [Auth Tab](https://developer.chrome.com/docs/android/custom-tabs/guide-auth-tab) when the browser supports one (Chrome 137 or later), and in a Custom Tab otherwise. `false` always uses a Custom Tab.
+- **androidTrustedWebActivity** - (`boolean`, default `false`) opens sign-in as a [Trusted Web Activity](https://developer.chrome.com/docs/android/trusted-web-activity/). Only a Custom Tab can be one, so `true` keeps sign-in on Custom Tabs even where the Auth Tab is supported. Logout has no Trusted Web Activity option.
+- **androidPrefersEphemeralSession** - (`boolean`, default `false`) asks the browser for a private session when it supports one.
+- **androidAllowCustomBrowsers** - (`string[]`) which browsers the library may use. When absent or empty, any browser. Otherwise only an installed browser that matches one of these names:
 
   - `chromeCustomTab`, `firefoxCustomTab`, `samsungCustomTab`: that browser in a Custom Tab (or an Auth Tab, where supported).
-  - `chrome`, `firefox`, `samsung`: that browser as a full browser app, with no tab, no Auth Tab and no warm-up.
+  - `chrome`, `firefox`, `samsung`: that browser as a full app, with no tab, no Auth Tab and no warm-up.
 
   Unknown names are skipped. If no installed browser matches, the call rejects with `browser_not_found`.
 
-Both paths need the redirect activity described in [Android setup](./manual-setup#android-setup): the library checks for it before it opens either one.
+Every browser path needs the redirect activity described in [Android setup](./manual-setup#android-setup). The library checks for it before it opens a browser.

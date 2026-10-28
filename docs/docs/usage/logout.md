@@ -4,7 +4,7 @@ sidebar_position: 8
 
 # Logout
 
-This method will logout a user, as per the [OpenID Connect RP Initiated Logout](https://openid.net/specs/openid-connect-rpinitiated-1_0.html) specification. It requires an `idToken`, obtained after successfully authenticating with OpenID Connect, and a URL to redirect back after the logout has been performed.
+`logout` ends the user's session at the provider, as described in [OpenID Connect RP-Initiated Logout](https://openid.net/specs/openid-connect-rpinitiated-1_0.html). It needs the `idToken` from a sign-in and a URL for the provider to send the user back to.
 
 ```js
 import { logout } from 'react-native-app-auth';
@@ -21,13 +21,15 @@ const result = await logout(config, {
 
 #### `config`
 
-- **issuer** or **serviceConfiguration** with an `endSessionEndpoint` - as in the [authorization config](./config)
-- **additionalParameters** - (`object`) additional parameters for the end-session request
-- **dangerouslyAllowInsecureHttpRequests** - (`boolean`) _ANDROID_ as in the authorization config
-- **iosCustomBrowser**, **iosPrefersEphemeralSession** - _IOS_ as in the authorization config
-- **androidAllowCustomBrowsers**, **androidPrefersEphemeralSession**, **androidUseAuthTab** - _ANDROID_ as in the [Android browser options](./config#android-browser-options). Logout has no Trusted Web Activity option.
+- **issuer** or **serviceConfiguration** with an `endSessionEndpoint` - as in the [configuration](./config#provider-endpoints)
+- **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the end-session request
+- **iosCustomBrowser**, **iosPrefersEphemeralSession** - iOS only, as in the [configuration](./config#platform-differences)
+- **dangerouslyAllowInsecureHttpRequests** - Android only, as in the [configuration](./config#platform-differences)
+- **androidAllowCustomBrowsers**, **androidPrefersEphemeralSession**, **androidUseAuthTab** - Android only, as in the [Android browser options](./config#android-browser-options). Logout has no Trusted Web Activity option.
 
-`clientId` is not needed.
+`clientId` is not needed. You can pass the config you use for `authorize`.
+
+The `postLogoutRedirectUrl` comes back to your app like the sign-in redirect, so its scheme must be one your app registers, and your provider must allow it as a post-logout redirect.
 
 Pass the same `iosPrefersEphemeralSession` and `androidPrefersEphemeralSession` values as you passed to `authorize`. A private (ephemeral) browser session does not share cookies with a normal one, so a logout in one cannot end the provider session of the other.
 

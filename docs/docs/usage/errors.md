@@ -6,7 +6,7 @@ sidebar_position: 9
 
 A rejected call rejects with an `Error` that has:
 
-- **code** - (`string`) one of the codes below, or a code your provider returned
+- **code** - (`string`) one of the codes below, or an error code from your provider
 - **message** - (`string`) a description of what went wrong
 - **nativeError** - (`string`, optional) the underlying platform error, when there is one
 
@@ -24,7 +24,11 @@ try {
 }
 ```
 
-The library checks your arguments before it calls native code. A missing or malformed argument (for example no `clientId`) throws or rejects with a plain `Error` that has no `code`. Most of these messages start with `Config error:`, but a missing refresh token, ID token or token to revoke gives one that starts with `Please`, so do not rely on the prefix.
+:::note[Argument errors have no `code`]
+
+The library checks your arguments in JavaScript before it calls native code. A missing or malformed argument, for example no `clientId`, throws or rejects with a plain `Error` that has no `code`. Do not match on its message: most start with `Config error:`, but some start with `Please`.
+
+:::
 
 ## Codes
 
@@ -46,7 +50,7 @@ Library errors:
 - `registration_failed` - could not register
 - `end_session_failed` - the logout failed
 - `browser_not_found` - Android: no browser allowed by `androidAllowCustomBrowsers` is installed. iOS: the `iosCustomBrowser` is not installed, or its scheme is missing from `LSApplicationQueriesSchemes`
-- `configuration_error` - the native module found a problem with the configuration before any network or browser step: a value of the wrong type, a missing redirect receiver on Android, a missing AppDelegate setup for `iosCustomBrowser`, or on iOS a malformed endpoint URL (Android does not check endpoint URLs up front). It is also the code of the error a call throws, synchronously, when the native module is not linked
+- `configuration_error` - the native module found a problem with the configuration before any network or browser step: a value of the wrong type, a missing redirect receiver on Android, a missing AppDelegate setup for `iosCustomBrowser`, or on iOS a malformed endpoint URL (Android does not check endpoint URLs up front). It is also the code when the native module is not linked (Jest, web, Expo Go). Then `authorize`, `register`, `refresh`, `logout` and `cancel` throw synchronously, so a `.catch()` without `await` misses it. On Android, `prefetchConfiguration` rejects and `resumePendingAuthorize` throws; on other platforms they resolve `false` and `null`
 - `authentication_in_progress` - an authorize or logout is already in flight
 - `user_cancelled` - the user closed the sign-in or logout browser
 - `flow_cancelled` - your app cancelled the flow with [`cancel()`](./authorization#cancelling-a-flow)

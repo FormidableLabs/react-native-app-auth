@@ -4,7 +4,7 @@ sidebar_position: 7
 
 # Revoke Token
 
-This method will revoke a token. The tokenToRevoke can be either an accessToken or a refreshToken
+`revoke` revokes an access token or a refresh token at the provider's [revocation endpoint](https://www.rfc-editor.org/rfc/rfc7009).
 
 ```js
 import { revoke } from 'react-native-app-auth';
@@ -12,9 +12,7 @@ import { revoke } from 'react-native-app-auth';
 const config = {
   issuer: '<YOUR_ISSUER_URL>',
   clientId: '<YOUR_CLIENT_ID>',
-  clientSecret: '<YOUR_CLIENT_SECRET>',
-  redirectUrl: '<YOUR_REDIRECT_URL>',
-  scopes: ['<YOUR_SCOPES_ARRAY>'],
+  clientSecret: '<YOUR_CLIENT_SECRET>', // only for includeBasicAuth
 };
 
 const response = await revoke(config, {
@@ -26,6 +24,8 @@ if (!response.ok) {
   // the provider refused the request
 }
 ```
+
+`revoke` reads `issuer` or `serviceConfiguration`, `clientId` and `clientSecret` from the config, so you can pass the config you use for `authorize`.
 
 #### `revokeConfig`
 

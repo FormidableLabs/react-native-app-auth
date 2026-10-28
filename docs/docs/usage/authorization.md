@@ -4,8 +4,7 @@ sidebar_position: 4
 
 # Authorization
 
-This is the main function to use for authentication. Invoking this function will do the whole login
-flow and return the tokens when successful, or reject with an error when not successful.
+`authorize` runs the whole sign-in: it opens the provider's page in the browser, receives the redirect, and exchanges the authorization code for tokens. It resolves the tokens, or rejects with an [error](./errors).
 
 ```js
 import { authorize } from 'react-native-app-auth';
@@ -30,15 +29,15 @@ By default `authorize` exchanges the authorization code for tokens and resolves 
 - **tokenAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response.
 - **idToken** - (`string`, optional) the ID token. Absent when the provider returned none, for example without the `openid` scope.
 - **refreshToken** - (`string`, optional) the refresh token. Absent when the provider issued none, for example without `offline_access`.
-- **tokenType** - (`string`) the token type, e.g. Bearer
-- **scopes** - (`string[]`) the scopes the user has agreed to be granted
+- **tokenType** - (`string`) the token type, for example `Bearer`
+- **scopes** - (`string[]`) the scopes the user granted
 
 A value the provider did not return is left out of the result on both platforms; it is never `""` or `null`. The additional-parameter maps hold strings only: a value that is not a string arrives as JSON text.
 
 With `skipCodeExchange: true`, `authorize` resolves an `AuthorizeCodeResult` instead, and your app exchanges the code itself:
 
 - **authorizationCode** - (`string`) the authorization code
-- **state** - (`string`) the state of the request
+- **state** - (`string`) the `state` sent with the request
 - **scopes** - (`string[]`) the requested scopes
 - **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response
 - **codeVerifier** - (`string`, optional) the PKCE code verifier, present when PKCE was used
@@ -50,10 +49,14 @@ In TypeScript the config type selects the result type:
 import { authorize } from 'react-native-app-auth';
 import type { AuthConfiguration, CodeAuthConfiguration, AnyAuthConfiguration } from 'react-native-app-auth';
 
-const tokens = await authorize(config); // config: AuthConfiguration → AuthorizeTokenResult
-const code = await authorize(codeConfig); // codeConfig: CodeAuthConfiguration → AuthorizeCodeResult
+declare const config: AuthConfiguration;
+declare const codeConfig: CodeAuthConfiguration;
+declare const anyConfig: AnyAuthConfiguration;
 
-// A flag known only at runtime: AnyAuthConfiguration → AuthorizeResult, which you narrow.
+const tokens = await authorize(config); // AuthorizeTokenResult
+const code = await authorize(codeConfig); // AuthorizeCodeResult
+
+// A flag known only at runtime gives AuthorizeResult, which you narrow.
 const result = await authorize(anyConfig);
 if ('authorizationCode' in result) {
   // AuthorizeCodeResult
@@ -62,11 +65,9 @@ if ('authorizationCode' in result) {
 }
 ```
 
-The token exchange receives the authorize call's `additionalParameters` on Android only.
-
 ## One flow at a time
 
-Only one `authorize` or `logout` runs at a time. Starting another while one is in flight rejects the new call with `authentication_in_progress`; the first one carries on. Guard the button that starts sign-in, or call `cancel()` first.
+Only one `authorize` or `logout` runs at a time. Starting another while one is in flight rejects the new call with `authentication_in_progress`, and the first one carries on. Disable the button that starts sign-in while it runs, or call `cancel()` first.
 
 ## Cancelling a flow
 
@@ -87,7 +88,7 @@ A user who closes the browser makes the call reject with `user_cancelled`.
 
 ## The state parameter
 
-Each launch gets its own `state`, and the redirect must carry the same value. A redirect for an earlier launch is ignored. The redirect's `state` is read as form-urlencoded on both platforms, so `+` is a space.
+Each sign-in sends its own `state`, and the redirect must carry the same value. A redirect for an earlier sign-in is ignored. Both platforms read the redirect's `state` as form-urlencoded, so `+` is a space.
 
 If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored. A reused `state` lets a late redirect of an earlier sign-in complete a newer one.
 
@@ -100,20 +101,20 @@ When the configuration comes from discovery, the authorization response's `iss` 
 
 In both cases the call rejects with `authentication_error` and the code is never exchanged. The check is on by default and has no switch. With an explicit `serviceConfiguration` (no discovery) there is no issuer to compare with, and `iss` is not checked. One exception on Android: endpoints passed to `prefetchConfiguration` together with an `issuer` are remembered for that issuer, unless a discovered configuration is already cached for it, and a later call that passes only that `issuer` uses them without the check.
 
-## Android browser
+## Platform differences
+
+- On Android, the authorize call's `additionalParameters` are also sent with the code exchange. On iOS they are not.
+- On iOS with `iosCustomBrowser`, see [Cancelling a flow](#cancelling-a-flow) for what `cancel()` can do.
+
+### Android browser
 
 On Android the library opens the browser from its own activity. By default it uses an Auth Tab where the browser supports one, and a Custom Tab otherwise; see the [Android browser options](./config#android-browser-options). If the browser step ends without a result, the call rejects: with `user_cancelled` when the browser had opened, otherwise with `authentication_failed`.
 
-## Resuming an interrupted authorization (Android)
+### Resuming an interrupted sign-in (Android)
 
-On Android, the OS can kill your app's process while the user is away in the browser completing
-the login (e.g. under memory pressure). The library keeps the browser's result, and
-`resumePendingAuthorize` claims it and completes the token exchange. The same applies when the
-JavaScript reloads while the browser is open.
+On Android, the system can kill your app's process while the user is in the browser, for example under memory pressure. The library keeps the browser's result, and `resumePendingAuthorize` claims it and completes the token exchange. The same applies when the JavaScript reloads while the browser is open.
 
-It resolves `null` when there is nothing to resume, so it's safe to call on every app start, and it
-always resolves `null` on iOS, which has no process-death recovery. Your `MainActivity` needs no
-changes.
+It resolves `null` when there is nothing to resume, so it is safe to call on every app start. On iOS, which has no process-death recovery, it always resolves `null`. Your `MainActivity` needs no changes.
 
 ```js
 import { resumePendingAuthorize } from 'react-native-app-auth';
@@ -125,18 +126,8 @@ if (result) {
 }
 ```
 
-Call it before you start any new `authorize()`: a new authorize or logout discards an orphaned
-result, and Android logs a warning when it does.
+Call it before you start any new `authorize()`. A new authorize or logout discards a waiting result, and Android logs a warning when it does.
 
-#### `config`
+Pass the same configuration as the interrupted `authorize`. The library does not save the client secret or the exchange options with the browser result, so your app supplies them again. `additionalParameters`, `clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`, `customHeaders` and `connectionTimeoutSeconds` mean the same as in `authorize`. With `skipCodeExchange: true`, recovery returns the authorization code and the original PKCE verifier without exchanging the code.
 
-Pass the original authorization configuration when resuming. `additionalParameters`,
-`clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`,
-`customHeaders`, and `connectionTimeoutSeconds` keep the same meaning as in `authorize`.
-With `skipCodeExchange: true`, recovery returns the authorization code and original PKCE
-verifier without exchanging the code. Client secrets and exchange options are supplied by
-your app; they are not saved in the browser result.
-
-A pending result is claimed once: subsequent calls return `null`, including after an exchange
-failure. Start a new authorization if recovery fails. A live `authorize()` owns its own result and
-is not recovered by this API.
+A waiting result is claimed once: later calls resolve `null`, even after a failed exchange. If recovery fails, start a new sign-in. A running `authorize()` receives its own result; `resumePendingAuthorize` does not touch it.

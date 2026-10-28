@@ -5,73 +5,58 @@ slug: /
 
 # Introduction
 
-This version requires React Native 0.86+, iOS 15.1+, and Android API 24+. Expo applications require SDK 57+ and a development build; Expo Go does not include this native module. Use the 8.x release line for older applications.
+react-native-app-auth signs users in to any OAuth 2.0 or OpenID Connect provider from a React Native or Expo app. It wraps [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) and [AppAuth-Android](https://github.com/openid/AppAuth-Android), which open the sign-in page in the system browser and use PKCE by default.
 
-Upgrading from 9.x? Read the [migration guide](./migrating-to-v10).
+## Requirements
 
-Get started by installing the dependencies in your application
+- React Native 0.86 or later
+- iOS 15.1 or later, Android API 24 or later
+- Expo: SDK 57 or later, with a development build. Expo Go does not include this native module.
+
+For older apps, use the 8.x release line. Upgrading from 9.x? Read the [migration guide](./migrating-to-v10).
+
+## Install
+
+```sh
+npm install react-native-app-auth
+```
+
+Or, with Yarn:
 
 ```sh
 yarn add react-native-app-auth
 ```
 
-Or
+Then set up the native projects:
 
-```sh
-npm install react-native-app-auth --save
-```
+- **Expo:** add the config plugin and run `npx expo prebuild`. See [Expo setup](./usage/expo-setup).
+- **React Native without Expo:** run `pod install`, then register your redirect URL scheme on iOS and Android. See [Manual setup](./usage/manual-setup).
 
-## Usage
+## Sign in
 
-```javascript
+```ts
 import { authorize } from 'react-native-app-auth';
+import type { AuthConfiguration } from 'react-native-app-auth';
 
-// base config
-const config = {
+const config: AuthConfiguration = {
   issuer: '<YOUR_ISSUER_URL>',
   clientId: '<YOUR_CLIENT_ID>',
   redirectUrl: '<YOUR_REDIRECT_URL>',
-  scopes: ['<YOUR_SCOPE_ARRAY>'],
+  scopes: ['openid', 'profile'],
 };
 
-// use the client to make the auth request and receive the authState
 try {
   const result = await authorize(config);
-  // result includes accessToken, and idToken, refreshToken and accessTokenExpirationDate
-  // when the provider returned them
+  // result.accessToken is always there.
+  // idToken, refreshToken and accessTokenExpirationDate are there when the provider returned them.
 } catch (error) {
   console.log(error);
 }
 ```
 
-## Expo Setup (SDK 57+)
+Next steps:
 
-If you're using **Expo with Continuous Native Generation (CNG)**, add the config plugin to your app config:
-
-```json
-{
-  "expo": {
-    "plugins": [
-      [
-        "react-native-app-auth",
-        {
-          "redirectUrls": ["com.yourapp.scheme://oauth"]
-        }
-      ]
-    ]
-  }
-}
-```
-
-Then run `npx expo prebuild` to generate your iOS and Android projects with the redirect configuration. SDK 57 apps that use iOS scenes need one more plugin.
-
-**📖 [Complete Expo Setup Guide →](./usage/expo-setup)**
-
-## Manual Setup
-
-For React Native apps without Expo, set up both platforms by hand:
-
-- **iOS**: run `pod install`, register the redirect URL scheme in `Info.plist`, and, for custom browsers or universal-link redirects, forward redirect URLs from your `SceneDelegate` or `AppDelegate`.
-- **Android**: set the `appAuthRedirectScheme` manifest placeholder, or declare the library's redirect activity for several schemes or an https redirect. `MainActivity` needs no changes.
-
-**📖 [Manual Setup Guide →](./usage/manual-setup)**
+- [Configuration](./usage/config): every option.
+- [Authorization](./usage/authorization): the result, cancelling, and Android recovery.
+- [Providers](/docs/category/providers): example configs for common providers.
+- [Token storage](./token-storage): where to keep the tokens.
