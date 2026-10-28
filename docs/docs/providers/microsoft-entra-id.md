@@ -2,7 +2,7 @@
 
 To sign in with the Microsoft identity platform, [register an Entra application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app). Microsoft offers several platform configurations; this example uses **Mobile and desktop applications**.
 
-Please note:
+Notes:
 
 - Microsoft Entra ID has no revocation endpoint, so `revoke` does not work.
 - The application (client) ID is on your Entra application's overview page.

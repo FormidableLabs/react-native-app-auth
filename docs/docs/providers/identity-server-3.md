@@ -1,7 +1,6 @@
-# Identity Server 3
+# IdentityServer3
 
-This library supports authenticating with Identity Server 3. The only difference from
-Identity Server 4 is that it requires a `clientSecret` and there is no way to opt out of it.
+IdentityServer3 works like [IdentityServer4](./identity-server-4), except that it always requires a `clientSecret`.
 
 ```js
 // You must include a clientSecret

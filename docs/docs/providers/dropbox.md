@@ -2,7 +2,7 @@
 
 Dropbox provides an OAuth 2.0 endpoint for logging in with a Dropbox user's credentials. You'll need to first [register your Dropbox application here](https://www.dropbox.com/developers/apps/create).
 
-Please note:
+Notes:
 
 - Dropbox has no OpenID Connect discovery endpoint, so the config uses `serviceConfiguration`.
 - Dropbox requires a [client secret](/docs/client-secrets).

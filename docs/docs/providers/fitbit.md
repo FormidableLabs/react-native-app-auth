@@ -2,9 +2,9 @@
 
 Fitbit provides an OAuth 2.0 endpoint for logging in with a Fitbit user's credentials. You'll need to first [register your Fitbit application here](https://dev.fitbit.com/apps/new).
 
-Please note:
+Notes:
 
-- Fitbit does not provide a OIDC discovery endpoint, so `serviceConfiguration` is used instead.
+- Fitbit does not provide an OIDC discovery endpoint, so `serviceConfiguration` is used instead.
 - Fitbit OAuth requires a [client secret](/docs/client-secrets).
 
 ```js

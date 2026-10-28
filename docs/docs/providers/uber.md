@@ -2,9 +2,9 @@
 
 Uber provides an OAuth 2.0 endpoint for logging in with a Uber user's credentials. You'll need to first [create an Uber OAuth application here](https://developer.uber.com/docs/riders/guides/authentication/introduction).
 
-Please note:
+Notes:
 
-- Uber does not provide a OIDC discovery endpoint, so `serviceConfiguration` is used instead.
+- Uber does not provide an OIDC discovery endpoint, so `serviceConfiguration` is used instead.
 - Uber OAuth requires a [client secret](/docs/client-secrets).
 
 ```js

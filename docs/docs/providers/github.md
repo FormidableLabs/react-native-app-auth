@@ -4,7 +4,7 @@ Go to [OAuth Apps](https://github.com/settings/developers) to create your app.
 
 For the Authorization callback URL, choose something like `com.myapp://oauthredirect`, and use the same scheme (`com.myapp`) for `appAuthRedirectScheme` in `android/app/build.gradle`.
 
-Please note:
+Notes:
 
 - GitHub has no OpenID Connect discovery, so the config uses `serviceConfiguration`.
 - GitHub answers the token request with form data unless asked for JSON, hence the `Accept` header.

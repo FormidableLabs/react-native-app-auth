@@ -2,7 +2,7 @@
 
 Create a new OAuth application in the [console](https://www.coinbase.com/oauth/applications/new).
 
-After the application is created, note down the clientId and secret (the secret will only be shown once. If you forgot to take note of it, you'll have to recreate your OAuth application).
+Note the client ID and the client secret. The secret is shown only once; if you lose it, you have to create the application again.
 
 ```js
 const config = {

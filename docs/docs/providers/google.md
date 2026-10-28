@@ -27,20 +27,19 @@ if (authState.refreshToken) {
 }
 ```
 
-### Note for Android
+### Android
 
-To [capture the authorization redirect](https://github.com/openid/AppAuth-android#capturing-the-authorization-redirect), add the following property to the defaultConfig in `android/app/build.gradle`:
+Register the redirect scheme in `android/app/build.gradle` (see [Android setup](../usage/manual-setup#android-setup)). With Expo, put the redirect URL in the plugin's `redirectUrls` instead.
 
 ```
 android {
   defaultConfig {
     manifestPlaceholders = [
       appAuthRedirectScheme: 'com.googleusercontent.apps.YOUR_GOOGLE_OAUTH_APP_GUID'
-      // your url will look like com.googleusercontent.apps.12345678912-k50abcdefghijkabcdefghijkabcdefv
+      // for example com.googleusercontent.apps.12345678912-k50abcdefghijkabcdefghijkabcdefv
     ]
   }
 }
 ```
 
-- You need to check custom URI scheme under APIs & Services -> Credentials -> OAuth 2.0 Client IDs -> Your Client Name -> Advanced Settings
-- It may take 5 minutes to a few hours for settings to take effect.
+In the Google Cloud console, turn on the custom URI scheme under **APIs & Services** > **Credentials** > **OAuth 2.0 Client IDs** > your client > **Advanced Settings**. The change can take from 5 minutes to a few hours to apply.
