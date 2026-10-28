@@ -98,7 +98,7 @@ When the configuration comes from discovery, the authorization response's `iss` 
 - If discovery advertises `authorization_response_iss_parameter_supported`, the response must carry `iss`.
 - A response whose `iss` differs from the discovered issuer is rejected.
 
-In both cases the call rejects with `authentication_error` and the code is never exchanged. The check is always on. With an explicit `serviceConfiguration` (no discovery) there is no issuer to compare with, and `iss` is not checked.
+In both cases the call rejects with `authentication_error` and the code is never exchanged. The check is on by default and has no switch. With an explicit `serviceConfiguration` (no discovery) there is no issuer to compare with, and `iss` is not checked. One exception on Android: endpoints passed to `prefetchConfiguration` together with an `issuer` are remembered for that issuer, unless a discovered configuration is already cached for it, and a later call that passes only that `issuer` uses them without the check.
 
 ## Android browser
 

@@ -56,7 +56,7 @@ Define your redirect URL scheme in `Info.plist` so iOS can route OAuth callbacks
 
 With the default browser (`ASWebAuthenticationSession`), the redirect goes straight back to the library and your app's URL handlers never see it. Forwarding URLs is needed when the redirect opens your app like any other link:
 
-- `iosCustomBrowser` (Safari, Chrome, Firefox or Opera). Without the setup below, such a call rejects with `configuration_error`.
+- `iosCustomBrowser` (Safari, Chrome, Firefox or Opera). If the AppDelegate does not adopt the protocol (step 1), such a call rejects with `configuration_error`. If it does, but a scene app does not forward URLs (step 2a), the call waits until [`cancel()`](./authorization#cancelling-a-flow) or until the user closes the browser.
 - a universal-link redirect, or a provider app that hands the sign-in back to your app through a link while a flow is waiting.
 
 If you use neither, you can skip this step. Adding it does no harm.

@@ -14,15 +14,17 @@ const config = {
 // Log in to get an authentication token
 const authState = await authorize(config);
 
-// Refresh token
-const refreshedState = await refresh(config, {
-  refreshToken: authState.refreshToken,
-});
+// Refresh token, when the provider issued one
+if (authState.refreshToken) {
+  const refreshedState = await refresh(config, {
+    refreshToken: authState.refreshToken,
+  });
 
-// Revoke token
-await revoke(config, {
-  tokenToRevoke: refreshedState.refreshToken,
-});
+  // Revoke token, the new one or the one you sent
+  await revoke(config, {
+    tokenToRevoke: refreshedState.refreshToken ?? authState.refreshToken,
+  });
+}
 ```
 
 ### Note for Android

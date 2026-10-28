@@ -149,7 +149,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### `iss` is checked
 
-- **What changed:** with discovery, the authorization response's `iss` parameter is checked: it must be present when discovery advertises `authorization_response_iss_parameter_supported`, and must equal the discovered issuer when present. Otherwise the call rejects with `authentication_error` and no code exchange happens. There is no switch. Explicit `serviceConfiguration` endpoints are not checked.
+- **What changed:** with discovery, the authorization response's `iss` parameter is checked: it must be present when discovery advertises `authorization_response_iss_parameter_supported`, and must equal the discovered issuer when present. Otherwise the call rejects with `authentication_error` and no code exchange happens. There is no switch. Explicit `serviceConfiguration` endpoints are not checked. On Android, endpoints passed to `prefetchConfiguration` together with an `issuer` are also used by later calls that pass only that `issuer`, so those calls are not checked either.
 - **Who is affected:** apps whose provider sends a wrong `iss`.
 - **What to do:** nothing for compliant providers. A provider whose discovery publishes a template issuer, such as Microsoft Entra ID's `common` and `organizations` endpoints (`https://login.microsoftonline.com/{tenantid}/v2.0`), does not send `iss` today, so the check does not apply. If it starts sending the tenant's issuer, a discovery config would reject; use explicit `serviceConfiguration` endpoints for such providers, as the [Microsoft page](./providers/microsoft) already recommends.
 
@@ -191,7 +191,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Android insecure mode allows `http://` only
 
-- **What changed:** `dangerouslyAllowInsecureHttpRequests` allows plain `http://` URLs and nothing else. `https://` is always verified; 9.x also accepted any certificate and host name. Without the flag, an `http://` URL rejects with `service_configuration_fetch_error`.
+- **What changed:** `dangerouslyAllowInsecureHttpRequests` allows plain `http://` URLs and nothing else. `https://` is always verified; 9.x also accepted any certificate and host name. Without the flag, an `http://` issuer rejects with `service_configuration_fetch_error`. An `http://` endpoint in `serviceConfiguration` rejects with the call's own code instead: `token_exchange_failed`, `token_refresh_failed` or `registration_failed`.
 - **Who is affected:** Android apps that used the flag for self-signed or mismatched development certificates.
 - **What to do:** use an Android network security config for development certificates.
 
@@ -241,7 +241,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### iOS logout checks its input and response
 
-- **What changed:** a missing or malformed `idToken` or `postLogoutRedirectUrl` rejects with `configuration_error` instead of crashing, and a response with a different `state` rejects with `end_session_failed`.
+- **What changed:** a `postLogoutRedirectUrl` that is not a URL, or a value of the wrong type, rejects with `configuration_error` instead of crashing, and a response with a different `state` rejects with `end_session_failed`. A missing `idToken` or `postLogoutRedirectUrl` is caught in JavaScript first, which throws a plain `Error` without a `code`, as on Android.
 - **Who is affected:** nobody negatively.
 - **What to do:** nothing.
 
@@ -261,13 +261,13 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Android logout codes
 
-- **What changed:** a logout the browser reports as cancelled by the program rejects with `browser_not_found`, and one with no result data with `user_cancelled`. 9.x used `end_session_failed` for both.
+- **What changed:** a logout with no browser the app allows rejects with `browser_not_found`, and one whose browser the user closes rejects with `user_cancelled`. 9.x used `end_session_failed` for both.
 - **Who is affected:** apps that branch on logout codes.
 - **What to do:** handle the two codes.
 
 ### Configuration errors up front
 
-- **What changed:** malformed endpoint URLs, values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. `null` entries in parameter and header maps are dropped.
+- **What changed:** values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. On iOS a malformed endpoint URL does too. Android does not check endpoint URLs up front: a malformed one fails at the step that uses it, with that step's code. `null` entries in parameter and header maps are dropped.
 - **Who is affected:** apps passing loosely typed configs.
 - **What to do:** fix the value the error names.
 
@@ -291,7 +291,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Importing without the native module
 
-- **What changed:** importing the package without the native module (Jest, web, Expo Go) never throws; each call then rejects with `configuration_error` and a linking message.
+- **What changed:** importing the package without the native module (Jest, web, Expo Go) never throws. A call that needs the module then fails with `configuration_error` and a linking message. `authorize`, `register`, `refresh`, `logout` and `cancel` throw it synchronously, so a `.catch()` without `await` misses it; only `prefetchConfiguration` rejects. On Android `resumePendingAuthorize` throws it too. On other platforms `prefetchConfiguration` resolves `false` and `resumePendingAuthorize` resolves `null`, without calling native code.
 - **Who is affected:** tests and web builds.
 - **What to do:** nothing.
 

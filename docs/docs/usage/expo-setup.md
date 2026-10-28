@@ -46,7 +46,7 @@ Add the plugin to your `app.json` or `app.config.js`:
 **Configuration Options:**
 
 - `redirectUrls` (required): Array of OAuth redirect URLs for your app
-  - The URL scheme (before `://`) will be automatically configured for both iOS and Android
+  - The URL scheme (before `://`) of the **first** URL is configured for both iOS and Android. Later entries are not registered, so put the redirect URL your app uses first
   - Example: `"com.myapp://oauth"` → scheme is `com.myapp`
 
 #### iOS scenes on SDK 57

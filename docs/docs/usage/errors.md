@@ -24,7 +24,7 @@ try {
 }
 ```
 
-The library checks your arguments before it calls native code. A missing or malformed argument (for example no `clientId`) throws or rejects with a plain `Error` whose message starts with `Config error:`; it has no `code`.
+The library checks your arguments before it calls native code. A missing or malformed argument (for example no `clientId`) throws or rejects with a plain `Error` that has no `code`. Most of these messages start with `Config error:`, but a missing refresh token, ID token or token to revoke gives one that starts with `Please`, so do not rely on the prefix.
 
 ## Codes
 
@@ -38,7 +38,7 @@ The provider's `error` value becomes the code as it is, so any string your provi
 
 Library errors:
 
-- `service_configuration_fetch_error` - could not fetch the discovery document, or a plain `http://` URL was used without `dangerouslyAllowInsecureHttpRequests`
+- `service_configuration_fetch_error` - could not fetch the discovery document, including, on Android, an `http://` issuer without `dangerouslyAllowInsecureHttpRequests`. An `http://` endpoint in `serviceConfiguration` without the flag fails with the call's own code instead (`token_exchange_failed`, `token_refresh_failed` or `registration_failed`)
 - `authentication_failed` - the authorization could not start or failed without a provider error, for example no window to present the sign-in on
 - `authentication_error` - the authorization response failed a check: a missing or mismatched `state`, a failed [`iss` check](./authorization#the-iss-check), or on Android an Auth Tab verification failure or timeout
 - `token_exchange_failed` - could not exchange the authorization code, including an ID token that failed validation
@@ -46,7 +46,7 @@ Library errors:
 - `registration_failed` - could not register
 - `end_session_failed` - the logout failed
 - `browser_not_found` - Android: no browser allowed by `androidAllowCustomBrowsers` is installed. iOS: the `iosCustomBrowser` is not installed, or its scheme is missing from `LSApplicationQueriesSchemes`
-- `configuration_error` - the native module found a problem with the configuration before any network or browser step: a malformed endpoint URL, a value of the wrong type, a missing redirect receiver on Android, a missing AppDelegate setup for `iosCustomBrowser`, or the native module not being linked
+- `configuration_error` - the native module found a problem with the configuration before any network or browser step: a value of the wrong type, a missing redirect receiver on Android, a missing AppDelegate setup for `iosCustomBrowser`, or on iOS a malformed endpoint URL (Android does not check endpoint URLs up front). It is also the code of the error a call throws, synchronously, when the native module is not linked
 - `authentication_in_progress` - an authorize or logout is already in flight
 - `user_cancelled` - the user closed the sign-in or logout browser
 - `flow_cancelled` - your app cancelled the flow with [`cancel()`](./authorization#cancelling-a-flow)

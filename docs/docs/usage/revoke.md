@@ -37,6 +37,6 @@ The Basic header is built as for the token endpoint ([RFC 6749 section 2.3.1](ht
 
 #### Result
 
-`revoke` runs in JavaScript with `fetch`, not in the native module. It resolves the `fetch` `Response` of the revocation request, also when the provider answers with an HTTP error, so check `response.ok`. If the request cannot be sent, it rejects with `Error('Failed to revoke token')`, whose `cause` is the original error.
+`revoke` runs in JavaScript with `fetch`, not in the native module. It resolves the `fetch` `Response` of the revocation request, also when the provider answers with an HTTP error, so check `response.ok`. If the revocation request cannot be sent, it rejects with `Error('Failed to revoke token')`, whose `cause` is the original error. A failure to fetch or parse the discovery document rejects with the original error, not wrapped.
 
 Without a `revocationEndpoint` in `serviceConfiguration`, every call fetches the issuer's discovery document first. `customHeaders`, `additionalHeaders` and `connectionTimeoutSeconds` do not apply to `revoke`.
