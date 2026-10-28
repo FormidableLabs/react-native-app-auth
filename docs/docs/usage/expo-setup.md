@@ -4,29 +4,26 @@ sidebar_position: 1
 
 # Expo Setup
 
-React Native App Auth provides seamless integration with Expo through our config plugin, supporting **Expo SDK 57+** with Continuous Native Generation (CNG).
+The library ships an Expo config plugin. It sets up the redirect URL scheme on iOS and Android when you run `npx expo prebuild`.
 
-## Prerequisites
+You need:
 
 - Expo SDK 57 or later
-- CNG workflow (not Expo Go)
-- `expo prebuild` capability
+- a development build (Continuous Native Generation). Expo Go does not include this native module.
 
-The config plugin loads `@expo/config-plugins` through your app's `expo` package, which is an optional peer dependency (`expo >=57`) of this library. That also works with isolated installs such as pnpm.
+Upgrading from 9.x? Read the [migration guide](../migrating-to-v10) too.
 
-## Quick Start
-
-### 1. Install the Library
+## 1. Install the library
 
 ```bash
-npm install react-native-app-auth
-# or
-yarn add react-native-app-auth
+npx expo install react-native-app-auth
 ```
 
-### 2. Configure the Plugin
+The plugin loads `@expo/config-plugins` through your app's `expo` package, an optional peer dependency (`expo >=57`) of this library. This also works with isolated installs such as pnpm.
 
-Add the plugin to your `app.json` or `app.config.js`:
+## 2. Add the plugin
+
+Add the plugin to `app.json` (or `app.config.js`):
 
 ```json
 {
@@ -43,21 +40,24 @@ Add the plugin to your `app.json` or `app.config.js`:
 }
 ```
 
-**Configuration Options:**
+- `redirectUrls` (required): your OAuth redirect URLs. The plugin registers the scheme (the part before `://`) of the **first** URL on iOS and Android. Later entries are not registered, so put the redirect URL your app uses first.
+- Example: for `"com.myapp://oauth"`, the scheme is `com.myapp`.
 
-- `redirectUrls` (required): Array of OAuth redirect URLs for your app
-  - The URL scheme (before `://`) of the **first** URL is configured for both iOS and Android. Later entries are not registered, so put the redirect URL your app uses first
-  - Example: `"com.myapp://oauth"` → scheme is `com.myapp`
+:::note[Choose a scheme only your app uses]
 
-#### iOS scenes on SDK 57
+Make the scheme different from the one your deep links use (React Navigation, Expo Router). On Android, if another app on the device registers the same scheme, Android can show a chooser when the redirect comes back, and the user may pick the wrong app. Your application ID (`com.mycompany.myapp`) is a safe choice.
 
-SDK 58 apps need nothing more. On SDK 57, an app that uses iOS scenes also needs `expo-build-properties` with `enableSceneSupport`:
+:::
+
+### iOS scenes on SDK 57
+
+SDK 58 apps skip this step. On SDK 57, an app that uses iOS scenes also needs `expo-build-properties` with `enableSceneSupport`:
 
 ```bash
 npx expo install expo-build-properties
 ```
 
-Keep `react-native-app-auth` **before** `expo-build-properties` in the plugins array. The reverse order can cause the scene transformation to fail during prebuild.
+List `react-native-app-auth` **before** `expo-build-properties` in the plugins array. In the reverse order, the scene transformation can fail during prebuild.
 
 ```json
 {
@@ -82,37 +82,34 @@ Keep `react-native-app-auth` **before** `expo-build-properties` in the plugins a
 }
 ```
 
-The SDK 57 scene delegate forwards URL callbacks to the patched AppDelegate. `enableSceneSupport` is not needed for this library on SDK 58.
+The SDK 57 scene delegate then forwards URLs to the patched AppDelegate.
 
-### 3. Generate Native Projects
-
-Run prebuild to generate iOS and Android projects with OAuth configuration:
+## 3. Generate the native projects
 
 ```bash
 npx expo prebuild --clean
 ```
 
-This automatically:
+The plugin:
 
-- **iOS**: adds the URL scheme to `Info.plist`, configures the bridging header, and makes the AppDelegate offer redirect URLs to the library (it patches the existing URL methods on SDK 57 and adds them on SDK 58)
-- **Android**: sets the `appAuthRedirectScheme` manifest placeholder in `build.gradle`
+- **iOS:** adds the URL scheme to `Info.plist`, sets up the bridging header, and makes the AppDelegate offer redirect URLs to the library. On SDK 57 it patches the AppDelegate's existing URL methods; on SDK 58 it adds them.
+- **Android:** sets the `appAuthRedirectScheme` manifest placeholder in `android/app/build.gradle`. `MainActivity` needs no changes.
 
-Android needs no `MainActivity` changes: the library owns the browser step and keeps the result for `resumePendingAuthorize()`. Call that method at startup, before any `authorize()` and with the same token-exchange options, to recover a browser flow after Android recreates the application process.
+Use `--clean` whenever you change the plugin's options or upgrade the library, so the plugin starts from fresh native projects.
 
-### 4. Use the Library
+## 4. Sign in
 
-```typescript
+```ts
 import { authorize } from 'react-native-app-auth';
 import type { AuthConfiguration } from 'react-native-app-auth';
 
 const config: AuthConfiguration = {
   issuer: 'https://your-oauth-provider.com',
   clientId: 'your-client-id',
-  redirectUrl: 'com.yourapp.scheme://oauth', // Must match app.json
+  redirectUrl: 'com.yourapp.scheme://oauth', // the first entry of redirectUrls
   scopes: ['openid', 'profile', 'email'],
 };
 
-// Perform authentication
 try {
   const result = await authorize(config);
   console.log('Access token:', result.accessToken);
@@ -121,13 +118,13 @@ try {
 }
 ```
 
-## Validation
+On Android, also call [`resumePendingAuthorize()`](./authorization#resuming-an-interrupted-sign-in-android) at startup, before any `authorize()` and with the same config. It finishes a sign-in that was interrupted when Android stopped your app's process.
 
-After running `expo prebuild`, verify the configuration was applied correctly:
+## Check the result
 
-### iOS Configuration
+After `expo prebuild`, you can check what the plugin wrote.
 
-Check that your URL scheme was added to `ios/YourApp/Info.plist`:
+`ios/<YourApp>/Info.plist` has your scheme:
 
 ```xml
 <key>CFBundleURLTypes</key>
@@ -143,9 +140,7 @@ Check that your URL scheme was added to `ios/YourApp/Info.plist`:
 </array>
 ```
 
-### Android Configuration
-
-Check that the manifest placeholder was added to `android/app/build.gradle`:
+`android/app/build.gradle` has the placeholder:
 
 ```gradle
 android {
@@ -155,77 +150,40 @@ android {
 }
 ```
 
-The plugin sets this key after existing placeholder configuration, preserving
-unrelated entries, map expressions, and additive assignments.
+The plugin adds this line after your existing placeholders and keeps them.
 
-## TypeScript Support
+## Example app
 
-The plugin is built with TypeScript and provides full type safety. Import types as needed:
+[`examples/expo-cng/`](https://github.com/FormidableLabs/react-native-app-auth/tree/main/examples/expo-cng) is a working Expo app with the plugin, in TypeScript, signing in to Duende IdentityServer's demo server.
 
-```typescript
-import type {
-  AuthConfiguration,
-  AuthorizeTokenResult,
-  RefreshResult,
-} from 'react-native-app-auth';
-```
+## Platform notes
 
-## Example App
+**iOS**
 
-Check out our working example in [`examples/expo-cng/`](https://github.com/FormidableLabs/react-native-app-auth/tree/main/examples/expo-cng) which demonstrates:
+- **`Linking` also gets the redirect on SDK 58.** With `iosCustomBrowser`, JavaScript's `Linking` also receives the OAuth redirect URL that the library has already handled, because Expo's scene forwarding ignores the AppDelegate's answer. If you handle deep links in JavaScript (Expo Router, React Navigation linking, or your own `Linking` listener), ignore the redirect URL there. The default iOS browser does not send the redirect to `Linking`.
+- **Customized AppDelegate.** If the plugin cannot safely place its code in your `AppDelegate.swift`, prebuild stops with an `AppDelegatePatchError` that names the methods to change. This happens, for example, when another plugin has added multi-line or raw string literals, or when a method it patches has an unusual shape. Add the code from [Manual setup](./manual-setup#define-openurl-callback-in-appdelegate) by hand. The plugin never adds a second copy of a method your AppDelegate already has; it patches the existing one.
 
-- Complete TypeScript implementation
-- Expo config plugin setup
-- OAuth flow with Duende IdentityServer demo
-- Native project generation validation
+**Android**
+
+- Nothing to add by hand: the library opens the browser from its own activity and receives the redirect in its own redirect activity. The redirect never reaches `Linking`.
 
 ## Troubleshooting
 
-### Plugin Not Found
+### "Package 'react-native-app-auth' does not contain a valid config plugin"
 
-If you see "Package 'react-native-app-auth' does not contain a valid config plugin":
+1. Check that `react-native-app-auth` is in your app's own `dependencies`.
+2. Check that the app uses Expo SDK 57 or later. Without `expo`, the plugin fails with an error that names SDK 57.
+3. Run `npx expo prebuild --clean`.
 
-1. Ensure you're using the latest version of the library
-2. Clear your cache: `npx expo install --fix`
-3. Try `npx expo prebuild --clean` to regenerate projects
+### Moving from a manual setup
 
-### URL Scheme Conflicts
+1. Remove the URL scheme you added by hand to `Info.plist` and `build.gradle`.
+2. Remove your own AppDelegate changes for this library.
+3. Add the plugin to `app.json`.
+4. Run `npx expo prebuild --clean`.
 
-If you have React Navigation deep linking, ensure your OAuth scheme is different:
+## Limits
 
-```json
-{
-  "expo": {
-    "plugins": [["react-native-app-auth", { "redirectUrls": ["com.myapp.auth://oauth"] }]]
-  }
-}
-```
-
-The scheme should also be one that no other app registers. On Android, if another app on the device uses the same scheme, Android can show a chooser when the redirect comes back, and the user may pick the wrong app. Your application ID (`com.mycompany.myapp`) is a safe choice.
-
-## Deep links on SDK 58
-
-On SDK 58, with `iosCustomBrowser`, JavaScript's `Linking` also receives the OAuth redirect URL that the library has already handled, because Expo's scene forwarding ignores the AppDelegate's answer. If you handle deep links in JavaScript (Expo Router, React Navigation linking, or your own `Linking` listener), ignore the redirect URI there. The default browser on iOS, and Android, do not send the redirect to `Linking`.
-
-## Customized AppDelegate
-
-If the plugin cannot safely place its code in your `AppDelegate.swift` (for example when another plugin has rewritten it with multi-line or raw string literals, or a method it needs to patch has an unusual shape), prebuild stops with an `AppDelegatePatchError`. The error names the methods to change; add the code from the [manual setup](./manual-setup#define-openurl-callback-in-appdelegate) by hand. The plugin never adds a second copy of a method your AppDelegate already has: it patches the existing one.
-
-## Migration from Manual Setup
-
-If you're migrating from manual iOS/Android setup:
-
-1. Remove manual URL scheme configurations from `Info.plist` and `build.gradle`
-2. Remove manual AppDelegate modifications (the plugin handles this automatically for Expo SDK 57+)
-3. Add the plugin configuration to `app.json`
-4. Run `npx expo prebuild --clean`
-
-## Limitations
-
-- **Expo SDK 57+ only**: Earlier SDKs need the 8.x release line
-- **CNG workflow only**: Expo Go is not supported (OAuth requires native configuration)
-- **First-party providers**: Some OAuth providers may require additional native configuration
-
-For advanced use cases or non-Expo projects, see the [Manual Setup Guide](./manual-setup).
-
-Upgrading from 9.x? Run `npx expo prebuild --clean` after upgrading: 9.x patched `MainActivity`, which 10.0 no longer needs. A leftover patch is harmless. See the [migration guide](../migrating-to-v10).
+- Expo SDK 57 or later. Earlier SDKs need the 8.x release line.
+- Development builds only. Expo Go is not supported, because sign-in needs native configuration.
+- The plugin registers one redirect scheme. For several schemes or an https redirect on Android, see [Manual setup](./manual-setup#several-schemes-or-an-https-app-links-redirect); in an Expo app that means writing your own config plugin.

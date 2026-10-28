@@ -4,19 +4,17 @@ sidebar_position: 2
 
 # Manual Setup
 
-> **💡 Using Expo?** Check out the [Expo Setup Guide](./expo-setup) for a simpler configuration process.
+This page sets up the iOS and Android projects by hand, for React Native apps without Expo. Using Expo? Follow [Expo setup](./expo-setup) instead.
 
-For React Native projects that don't use Expo, or for advanced configurations, you need to configure the iOS and Android projects by hand.
-
-Upgrading from 9.x? Read the [migration guide](../migrating-to-v10) as well.
+Upgrading from 9.x? Read the [migration guide](../migrating-to-v10) too.
 
 ## iOS Setup
 
-To set up the iOS project, you need to perform three steps:
+Three steps:
 
 1. [Install native dependencies](#install-native-dependencies)
 2. [Register redirect URL scheme](#register-redirect-url-scheme)
-3. [Forward redirect URLs to the library](#define-openurl-callback-in-appdelegate)
+3. [Forward redirect URLs to the library](#define-openurl-callback-in-appdelegate) (only for custom browsers and universal links)
 
 ### Install native dependencies
 
@@ -27,11 +25,11 @@ cd ios
 pod install
 ```
 
-If another pod in your app pins AppAuth below 3.0, the install will not resolve. Carthage and hand-linked static libraries are no longer supported: the library itself is a pod.
+If another pod in your app pins AppAuth below 3.0, the install does not resolve. CocoaPods is the only supported way to install the library; Carthage and hand-linked static libraries are not.
 
 ### Register redirect URL scheme
 
-Define your redirect URL scheme in `Info.plist` so iOS can route OAuth callbacks to your app:
+Add your redirect URL scheme to `Info.plist`, so iOS routes the redirect to your app:
 
 ```xml
 <key>CFBundleURLTypes</key>
@@ -119,7 +117,7 @@ Notes:
 
 - `RCTLinkingManager.scene(_:openURLContexts:)` passes only the first URL of the set to `Linking`.
 - URLs that open the app at cold start arrive in `scene(_:willConnectTo:options:)` as `connectionOptions.urlContexts`. When the scene starts a new React Native instance, as the template does, no flow can be waiting for them: a flow does not survive its React Native instance. If your app keeps one React Native instance across scene connections, offer `connectionOptions.urlContexts` to `resumeExternalUserAgentFlow(with:)` first, as `scene(_:openURLContexts:)` does.
-- Moving a 9.x app to the 0.88 scene template: move the URL handling from the AppDelegate to the `SceneDelegate` as shown. The AppDelegate keeps the protocol and the property.
+- Moving an app to the scene template: move the URL handling from the AppDelegate to the `SceneDelegate` as shown. The AppDelegate keeps the protocol and the property.
 
 #### 2b. Apps without scenes {#apps-without-scenes}
 
@@ -188,11 +186,9 @@ While the other browser is in front, your app (and its JavaScript) is suspended,
 
 ### Mac Catalyst
 
-Mac Catalyst builds need a deployment target of 15.2 or later. Custom browsers are not available on Mac Catalyst. Catalyst is compile-checked, not run-tested.
+Mac Catalyst builds need a deployment target of 15.2 or later. Custom browsers are not available on Mac Catalyst. Catalyst builds are compiled in testing but not run, so test sign-in in your Catalyst app yourself.
 
 ## Android Setup
-
-> **💡 Using Expo?** Check out the [Expo Setup Guide](./expo-setup) for automatic configuration.
 
 The library opens the browser from its own activity and receives the redirect in its own exported `com.rnappauth.RNAppAuthRedirectActivity`. Your `MainActivity` needs no changes.
 
@@ -215,7 +211,7 @@ is `com.myapp://oauth`, the URL scheme is `com.myapp`. The scheme must be in low
 
 The library has no default for this placeholder. If you neither set it nor re-declare the redirect activity (below), the manifest merge fails with a missing `appAuthRedirectScheme` placeholder.
 
-NOTE: When integrating with [React Navigation deep linking](https://reactnavigation.org/docs/deep-linking/#set-up-with-bare-react-native-projects), make this scheme (and the scheme in the config's `redirectUrl`) different from the scheme in your deep-linking intent filter. For example, if the scheme in your intent filter is `com.myapp`, use `com.myapp.auth` for the redirect, [as seen here](https://github.com/FormidableLabs/react-native-app-auth/issues/494#issuecomment-797394994).
+If your app also uses [React Navigation deep linking](https://reactnavigation.org/docs/deep-linking/#set-up-with-bare-react-native-projects), make this scheme (and the scheme in the config's `redirectUrl`) different from the scheme in your deep-linking intent filter. For example, if the scheme in your intent filter is `com.myapp`, use `com.myapp.auth` for the redirect, [as seen here](https://github.com/FormidableLabs/react-native-app-auth/issues/494#issuecomment-797394994).
 
 :::note[Use a scheme no other app uses]
 
@@ -258,7 +254,7 @@ Replace `android:host` with the domain of your redirect URI.
 Before it opens a browser, authorize and logout check that an activity in your app receives the redirect URI:
 
 - If none does, the call rejects with `configuration_error`, naming the placeholder and the activity.
-- If AppAuth's own `net.openid.appauth.RedirectUriReceiverActivity` receives it (the 9.x pattern), the call rejects with `configuration_error` even when the library's activity also does. Rename it to `com.rnappauth.RNAppAuthRedirectActivity` and keep the intent filters.
+- If AppAuth's own `net.openid.appauth.RedirectUriReceiverActivity` receives it (an older setup), the call rejects with `configuration_error` even when the library's activity also does. Rename it to `com.rnappauth.RNAppAuthRedirectActivity` and keep the intent filters.
 
 ### Browser: Auth Tab and Custom Tabs
 
@@ -271,7 +267,3 @@ adb shell settings put global rnappauth_force_custom_tabs 1
 ```
 
 Set it back to `0` when you are done.
-
-### Upgrading from 9.x
-
-Delete the `onActivityResult` override that called `RNAppAuthModule.stashAuthorizationResult`. It is no longer needed; if it stays, it compiles with a deprecation warning and does nothing.

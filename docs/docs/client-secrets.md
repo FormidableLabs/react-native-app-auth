@@ -4,8 +4,12 @@ sidebar_position: 2
 
 # Client Secrets
 
-Some authentication providers, including examples cited below, require you to provide a client secret. The authors of the AppAuth library
+Avoid putting a static client secret in your app. Anyone can extract it from the app binary and then pretend to be your app. The AppAuth authors [give the same advice](https://github.com/openid/AppAuth-Android#utilizing-client-secrets-dangerous).
 
-> [strongly recommend](https://github.com/openid/AppAuth-Android#utilizing-client-secrets-dangerous) you avoid using static client secrets in your native applications whenever possible. Client secrets derived via a dynamic client registration are safe to use, but static client secrets can be easily extracted from your apps and allow others to impersonate your app and steal user data. If client secrets must be used by the OAuth2 provider you are integrating with, we strongly recommend performing the code exchange step on your backend, where the client secret can be kept hidden.
+Better options, in order:
 
-Having said this, in some cases using client secrets is unavoidable. In these cases, a `clientSecret` parameter can be provided to `authorize`/`refresh` calls when performing a token request.
+1. Register your app as a **public client** (no secret) and rely on PKCE, which this library uses by default.
+2. If your provider insists on a secret, do the code exchange on **your backend**, where the secret stays hidden. Use `skipCodeExchange: true` and send the returned `authorizationCode` and `codeVerifier` to your server. See [Authorization](./usage/authorization#result).
+3. A secret from [dynamic client registration](./usage/register) is unique to one installation, so it is safe to keep in the app.
+
+When a static secret cannot be avoided, pass it as `clientSecret` to `authorize` and `refresh`. `clientAuthMethod` decides how it is sent: in an HTTP Basic header (`'basic'`, the default) or in the request body (`'post'`). Use whichever your provider expects. See [Configuration](./usage/config#request-options).
