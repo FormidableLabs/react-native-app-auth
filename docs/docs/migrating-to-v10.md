@@ -167,9 +167,9 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Your own `state` must be new for every launch
 
-- **What changed:** each launch is identified by its `state`, and a result for an earlier launch is ignored. An app-supplied `additionalParameters.state` is that identity. The redirect's `state` is read as form-urlencoded on both platforms.
+- **What changed:** if you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored. Both platforms read the redirect's `state` as form-urlencoded, so `+` is a space.
 - **Who is affected:** apps that pass their own `state`.
-- **What to do:** generate a new, unguessable, URL-safe `state` for every launch. Never reuse a fixed value.
+- **What to do:** generate a new `state` for every sign-in. Never reuse a fixed value.
 
 ### Options belong to each call
 

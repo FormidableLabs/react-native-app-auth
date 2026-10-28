@@ -159,7 +159,7 @@ func application(
 
 `resumeExternalUserAgentFlow(with:)` returns `true` only for the redirect of the flow that is waiting: the URL must carry exactly one `state` query parameter, equal to that flow's state. The query is read as form-urlencoded, so `+` is a space. For any other URL, or when no flow is waiting, it returns `false` and changes nothing, so pass the URL on to your own handling. A wrong-state redirect does not end the flow; it keeps waiting.
 
-If you pass your own `state` in `additionalParameters`, make it new and unguessable for every launch, and use URL-safe characters.
+If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored.
 
 ### Custom browsers
 
@@ -216,6 +216,12 @@ is `com.myapp://oauth`, the URL scheme is `com.myapp`. The scheme must be in low
 The library has no default for this placeholder. If you neither set it nor re-declare the redirect activity (below), the manifest merge fails with a missing `appAuthRedirectScheme` placeholder.
 
 NOTE: When integrating with [React Navigation deep linking](https://reactnavigation.org/docs/deep-linking/#set-up-with-bare-react-native-projects), make this scheme (and the scheme in the config's `redirectUrl`) different from the scheme in your deep-linking intent filter. For example, if the scheme in your intent filter is `com.myapp`, use `com.myapp.auth` for the redirect, [as seen here](https://github.com/FormidableLabs/react-native-app-auth/issues/494#issuecomment-797394994).
+
+:::note[Use a scheme no other app uses]
+
+If another app on the device registers the same redirect scheme, Android can show a chooser when the redirect comes back, and the user may pick the wrong app. Use a scheme only your app registers, such as your application ID (`com.mycompany.myapp`), or an [https App Links redirect](#several-schemes-or-an-https-app-links-redirect).
+
+:::
 
 ### Several schemes, or an https (App Links) redirect
 

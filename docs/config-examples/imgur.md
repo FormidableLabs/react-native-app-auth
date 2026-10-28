@@ -4,14 +4,14 @@ Imgur provides an OAuth 2.0 endpoint for logging in with a Imgur user's credenti
 
 Please note:
 
-* Imgur does not provide a OIDC discovery endpoint, so `serviceConfiguration` is used instead.
+- Imgur does not provide a OIDC discovery endpoint, so `serviceConfiguration` is used instead.
 
 ```js
 // your configuration should look something like this
 const config = {
   issuer: 'https://api.imgur.com/oauth2/',
   clientId: 'abc79a5abcdb30e', // your client id
-  redirectUrl: encodeURIComponent('com.myapp://oauth/callback'), // must wrap it in encodeURIComponent 
+  redirectUrl: encodeURIComponent('com.myapp://oauth/callback'), // must wrap it in encodeURIComponent
   scopes: [],
   serviceConfiguration: {
     authorizationEndpoint: 'https://api.imgur.com/oauth2/authorize',

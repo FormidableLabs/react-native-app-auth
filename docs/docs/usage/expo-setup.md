@@ -93,6 +93,7 @@ npx expo prebuild --clean
 ```
 
 This automatically:
+
 - **iOS**: adds the URL scheme to `Info.plist`, configures the bridging header, and makes the AppDelegate offer redirect URLs to the library (it patches the existing URL methods on SDK 57 and adds them on SDK 58)
 - **Android**: sets the `appAuthRedirectScheme` manifest placeholder in `build.gradle`
 
@@ -195,16 +196,12 @@ If you have React Navigation deep linking, ensure your OAuth scheme is different
 ```json
 {
   "expo": {
-    "plugins": [
-      [
-        "react-native-app-auth", 
-        { "redirectUrls": ["com.myapp.auth://oauth"] }
-      ]
-    ]
+    "plugins": [["react-native-app-auth", { "redirectUrls": ["com.myapp.auth://oauth"] }]]
   }
 }
 ```
 
+The scheme should also be one that no other app registers. On Android, if another app on the device uses the same scheme, Android can show a chooser when the redirect comes back, and the user may pick the wrong app. Your application ID (`com.mycompany.myapp`) is a safe choice.
 
 ## Deep links on SDK 58
 

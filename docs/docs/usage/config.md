@@ -38,9 +38,9 @@ In TypeScript, declare a config as `AuthConfiguration`. A config with `skipCodeE
 - **additionalParameters** - (`object`) additional parameters that will be passed in the authorization request.
   Must be string values! E.g. setting `additionalParameters: { hello: 'world', foo: 'bar' }` would add
   `hello=world&foo=bar` to the authorization request. On Android these parameters are also sent with the
-  code exchange; on iOS they are not, and there is no option for exchange-only parameters. If you pass your
-  own `state` here, make it new, unguessable and URL-safe for every launch: the library uses it to match
-  the redirect to the launch.
+  code exchange; on iOS they are not, and there is no option for exchange-only parameters.
+  If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it
+  must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored.
 - **clientAuthMethod** - (`string`) how the client secret is sent to the token endpoint, on both platforms: `basic` (default) for HTTP Basic authentication (`client_secret_basic`), or `post` for the request body (`client_secret_post`). It applies to the code exchange and to refresh.
 - **dangerouslyAllowInsecureHttpRequests** - (`boolean`) _ANDROID_ allows plain `http://` URLs, for testing against a local server. :warning: _Should not be used in production._ It does not relax TLS: `https://` URLs are always verified, so for a development server with a self-signed certificate use a [network security config](https://developer.android.com/privacy-and-security/security-config). This setting has no effect on iOS; to allow insecure HTTP requests there, add a [NSExceptionAllowsInsecureHTTPLoads exception](https://cocoacasts.com/how-to-add-app-transport-security-exception-domains) to your App Transport Security settings.
 - **customHeaders** - (`object`) headers for the requests to one endpoint, on both platforms.
@@ -64,6 +64,7 @@ Each call keeps its own options: headers, timeout, insecure flag, client secret 
 - **androidTrustedWebActivity** - (`boolean`) (default: `false`) opens authorization as a [Trusted Web Activity](https://developer.chrome.com/docs/android/trusted-web-activity/). Only a Custom Tab can be one, so `true` keeps authorization on Custom Tabs even where the Auth Tab is supported. Logout has no Trusted Web Activity option.
 - **androidPrefersEphemeralSession** - (`boolean`) (default: `false`) asks the browser for a private authentication session when supported.
 - **androidAllowCustomBrowsers** - (`string[]`) (default: undefined) which browsers may be used. When absent or empty, any browser may be used. Otherwise, only an installed browser that matches one of these names:
+
   - `chromeCustomTab`, `firefoxCustomTab`, `samsungCustomTab`: that browser in a Custom Tab (or an Auth Tab, where supported).
   - `chrome`, `firefox`, `samsung`: that browser as a full browser app, with no tab, no Auth Tab and no warm-up.
 

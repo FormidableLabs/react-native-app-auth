@@ -89,7 +89,7 @@ A user who closes the browser makes the call reject with `user_cancelled`.
 
 Each launch gets its own `state`, and the redirect must carry the same value. A redirect for an earlier launch is ignored. The redirect's `state` is read as form-urlencoded on both platforms, so `+` is a space.
 
-If you pass your own `state` in `additionalParameters`, it becomes the launch's identity: make it new and unguessable for every launch, and use URL-safe characters. A reused `state` lets a late redirect of an earlier launch complete a newer one.
+If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored. A reused `state` lets a late redirect of an earlier sign-in complete a newer one.
 
 ## The `iss` check
 

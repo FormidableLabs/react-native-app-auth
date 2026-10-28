@@ -15,6 +15,7 @@ Finally, you need to configure your app client. Go to App Integration -> App Cli
 const config = {
   clientId: '<YOUR_CLIENT_ID>',
   redirectUrl: 'com.myclientapp://myclient/redirect',
+  scopes: ['openid'],
   serviceConfiguration: {
     authorizationEndpoint: '<YOUR_DOMAIN_NAME>/oauth2/authorize',
     tokenEndpoint: '<YOUR_DOMAIN_NAME>/oauth2/token',

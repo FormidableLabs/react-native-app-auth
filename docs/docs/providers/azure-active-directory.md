@@ -12,7 +12,7 @@ See the [Azure docs on requesting an access token](https://docs.microsoft.com/en
 
 Please Note:
 
-- `Scopes` is ignored.
+- V1 ignores `scopes`, but the config type requires the field, so pass an empty array.
 - `additionalParameters.resource` may be required based on the tenant settings.
 
 ```js
@@ -20,6 +20,7 @@ const config = {
   issuer: 'https://login.microsoftonline.com/your-tenant-id',
   clientId: 'your-client-id',
   redirectUrl: 'com.myapp://oauth/redirect/',
+  scopes: [], // ignored by v1
   additionalParameters: {
     resource: 'your-resource',
   },
