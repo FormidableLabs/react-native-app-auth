@@ -1,6 +1,6 @@
 # Unsplash
 
-If you don't already have a unsplash app, create it [here](https://unsplash.com/oauth/applications).
+If you don't have an Unsplash app yet, [create one](https://unsplash.com/oauth/applications).
 
 Once you have an app, go to your app page. Here you'll need to add two things:
 
@@ -12,11 +12,11 @@ Once you have an app, go to your app page. Here you'll need to add two things:
 
 ```js
 const config = {
-  usePKCE: false, // Important !!
+  usePKCE: false, // Unsplash does not support PKCE
   clientId: '<client_id>', // found under App Credentials
   clientSecret: '<client_secret>', // found under App Credentials
-  scopes: ['public'], // choose any of the scopes set up in step 1
-  redirectUrl: 'com.myapp://oauth', // set up in step 2
+  scopes: ['public'], // choose any of the scopes set up in step 2
+  redirectUrl: 'com.myapp://oauth', // set up in step 1
   serviceConfiguration: {
     authorizationEndpoint: 'https://unsplash.com/oauth/authorize',
     tokenEndpoint: 'https://unsplash.com/oauth/token',

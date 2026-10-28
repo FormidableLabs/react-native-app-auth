@@ -4,9 +4,9 @@ Dropbox provides an OAuth 2.0 endpoint for logging in with a Dropbox user's cred
 
 Please note:
 
-- Dropbox does not provide a OIDC discovery endpoint, so `serviceConfiguration` is used instead.
-- Dropbox OAuth requires a [client secret](/docs/client-secrets).
-- Dropbox access tokens are short lived and will expire after a short period of time. To update your access token a separate call needs to be made to [/oauth2/token](https://www.dropbox.com/developers/documentation/http/documentation#oauth2-token) to obtain a new access token.
+- Dropbox has no OpenID Connect discovery endpoint, so the config uses `serviceConfiguration`.
+- Dropbox requires a [client secret](/docs/client-secrets).
+- Dropbox access tokens expire after a few hours. `token_access_type: 'offline'` asks Dropbox for a refresh token, which you pass to [`refresh`](/docs/usage/refresh) to get a new access token.
 
 ```js
 const config = {
@@ -25,5 +25,12 @@ const config = {
 
 // Log in to get an authentication token
 const authState = await authorize(config);
-const dropboxUID = authState.tokenAdditionalParameters.account_id;
+const dropboxUID = authState.tokenAdditionalParameters?.account_id;
+
+// Refresh token, when the provider issued one
+if (authState.refreshToken) {
+  const refreshedState = await refresh(config, {
+    refreshToken: authState.refreshToken,
+  });
+}
 ```

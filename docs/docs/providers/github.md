@@ -2,19 +2,24 @@
 
 Go to [OAuth Apps](https://github.com/settings/developers) to create your app.
 
-For the Authorization callback URL, choose something like `com.myapp://oauthredirect` and ensure you use `com.myapp` in your `appAuthRedirectScheme` in `android/app/build.gradle`.
+For the Authorization callback URL, choose something like `com.myapp://oauthredirect`, and use the same scheme (`com.myapp`) for `appAuthRedirectScheme` in `android/app/build.gradle`.
+
+Please note:
+
+- GitHub has no OpenID Connect discovery, so the config uses `serviceConfiguration`.
+- GitHub answers the token request with form data unless asked for JSON, hence the `Accept` header.
+- The library's `revoke` does not work for GitHub: GitHub revokes tokens with its own REST API ([`DELETE /applications/{client_id}/token`](https://docs.github.com/en/rest/apps/oauth-applications#delete-an-app-token)), authenticated with the client ID and secret. Call it from your backend.
 
 ```js
 const config = {
-  redirectUrl: 'com.my.auth.app://oauthredirect',
+  redirectUrl: 'com.myapp://oauthredirect',
   clientId: '<client-id>',
   clientSecret: '<client-secret>',
-  scopes: ['identity'],
+  scopes: ['read:user'], // https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps
   additionalHeaders: { Accept: 'application/json' },
   serviceConfiguration: {
     authorizationEndpoint: 'https://github.com/login/oauth/authorize',
     tokenEndpoint: 'https://github.com/login/oauth/access_token',
-    revocationEndpoint: 'https://github.com/settings/connections/applications/<client-id>',
   },
 };
 

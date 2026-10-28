@@ -1,15 +1,11 @@
 # Microsoft Entra ID
 
-If you're using Microsoft Identity platform and want to add App Auth to your React Native application, you'll need an Entra application to authorize against.
+To sign in with the Microsoft identity platform, [register an Entra application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app). Microsoft offers several platform configurations; this example uses **Mobile and desktop applications**.
 
-Microsoft offers mupltiple different PLatform configurations you could setup for your application. In this example, we are using the `Mobile and desktop applications` platform configuration.
+Please note:
 
-You can find detailed instructions on registering a new Entra application [here](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app?tabs=certificate).
-
-NOTES:
-
-- Microsoft Entra ID does not have a `revocationEndpoint`.
-- Application ID can be viewed in your Entra application's dashboard.
+- Microsoft Entra ID has no revocation endpoint, so `revoke` does not work.
+- The application (client) ID is on your Entra application's overview page.
 - Authorization and Token endpoints can be found under the `Endpoints` link at the top of the page in your Entra application's dashboard.
 - Use explicit endpoints, as below, for the multi-tenant `common` and `organizations` authorities. Their discovery documents publish a template issuer (`https://login.microsoftonline.com/{tenantid}/v2.0`) that never equals a real tenant's issuer. With explicit endpoints, the authorization response's `iss` parameter is not checked.
 

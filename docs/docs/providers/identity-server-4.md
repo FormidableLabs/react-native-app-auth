@@ -1,16 +1,17 @@
 # Identity Server 4
 
-This library supports authenticating for Identity Server 4 out of the box. Some quirks:
+Identity Server 4 and its successor, [Duende IdentityServer](https://duendesoftware.com/products/identityserver), work out of the box. Two things to know:
 
-1. In order to enable refresh tokens, `offline_access` must be passed in as a scope variable
-2. In order to revoke the access token, we must sent client id in the method body of the request.
-   This is not part of the OAuth spec.
+1. To get a refresh token, request the `offline_access` scope.
+2. To revoke a token, send the client ID in the request body (`sendClientId: true`). The OAuth spec does not require this.
+
+The example uses Duende's public demo server and its `interactive.public` client, as the example apps in this repository do.
 
 ```js
 // Note "offline_access" scope is required to get a refresh token
 const config = {
-  issuer: 'https://demo.identityserver.io',
-  clientId: 'native.code',
+  issuer: 'https://demo.duendesoftware.com',
+  clientId: 'interactive.public',
   redirectUrl: 'io.identityserver.demo:/oauthredirect',
   scopes: ['openid', 'profile', 'offline_access'],
 };
@@ -33,7 +34,7 @@ if (authState.refreshToken) {
 ```
 
 <details>
-  <summary>Example server configuration</summary>
+  <summary>Example server configuration (for your own server)</summary>
 
 ```
 var client = new Client

@@ -1,13 +1,13 @@
 # Microsoft
 
-1. Supplying "issuer" fails, because Microsoft returns `issuer` with the literal string `https://login.microsoftonline.com/{tenantid}/v2.0` when `https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration` is queried.. We need to manually specify `serviceConfiguration`.
+1. Use `serviceConfiguration`, not `issuer`. The `common` discovery document (`https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration`) publishes the template issuer `https://login.microsoftonline.com/{tenantid}/v2.0`, which never matches a real tenant.
 
-2. `REDIRECT_URL` varies based on platform:
+2. The redirect URL differs per platform:
 
    - iOS: msauth.com.example.app://auth/
    - Android: com.example.app://msauth/`<SIGNATURE_HASH>`/
 
-3. Microsoft does not have. revocationEndpoint.
+3. Microsoft has no revocation endpoint, so `revoke` does not work.
 
 ```js
 const config = {

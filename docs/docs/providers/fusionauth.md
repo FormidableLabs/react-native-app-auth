@@ -1,12 +1,12 @@
 # FusionAuth
 
-FusionAuth does not specify a revocation endpoint so revoke functionality doesn't work. Other than that, full functionality is available.
+FusionAuth does not publish a revocation endpoint, so `revoke` does not work. Everything else does.
 
 - [Install FusionAuth](https://fusionauth.io/docs/v1/tech/installation-guide).
 - Create an application in the admin screen. Note the client id.
-- Set the redirect_uri for the application to be a value like `fusionauth.demo:/oauthredirect` where `fusionauth.demo` is a scheme you've registered in your application.
+- Set the application's redirect URL to a value like `fusionauth.demo:/callback`, where `fusionauth.demo` is a scheme your app registers.
 
-Use the following configuration (replacing the `clientId` with your application id and `fusionAuth.demo` with your scheme):
+Use this configuration, with your application ID as `clientId` and your scheme in place of `fusionauth.demo`:
 
 ```js
 const config = {
@@ -27,4 +27,6 @@ if (authState.refreshToken) {
 }
 ```
 
-Check out a full tutorial here: https://fusionauth.io/blog/2020/08/19/securing-react-native-with-oauth
+The example issuer is a local server on plain `http://`. On Android, that needs `dangerouslyAllowInsecureHttpRequests: true`; on iOS, an App Transport Security exception. Use `https://` outside local testing.
+
+FusionAuth has a [full tutorial](https://fusionauth.io/blog/2020/08/19/securing-react-native-with-oauth).
