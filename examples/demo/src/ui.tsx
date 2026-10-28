@@ -3,25 +3,21 @@
 import React from 'react';
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import {radius, space, type, useColors} from './theme';
 
-// Pass `insets` from react-native-safe-area-context when the app has it (examples/demo does).
-// Without them, iOS keeps the content inside the safe area itself, and on Android, which draws
-// edge to edge, the top padding clears the status bar.
+// `insets` come from useSafeAreaInsets() in react-native-safe-area-context.
 export function Screen({
   children,
   insets,
 }: {
   children: React.ReactNode;
-  insets?: {top: number; bottom: number};
+  insets: {top: number; bottom: number; left: number; right: number};
 }) {
   const colors = useColors();
   return (
@@ -29,14 +25,14 @@ export function Screen({
       style={{backgroundColor: colors.background}}
       contentContainerStyle={[
         styles.screen,
-        insets
-          ? {
-              paddingTop: insets.top + space.lg,
-              paddingBottom: insets.bottom + space.xxl,
-            }
-          : styles.screenFallback,
+        {
+          paddingTop: insets.top + space.lg,
+          paddingBottom: insets.bottom + space.xxl,
+          paddingLeft: insets.left + space.lg,
+          paddingRight: insets.right + space.lg,
+        },
       ]}
-      contentInsetAdjustmentBehavior={insets ? 'never' : 'automatic'}>
+      contentInsetAdjustmentBehavior="never">
       {children}
     </ScrollView>
   );
@@ -221,14 +217,7 @@ export function Button({
 }
 
 const styles = StyleSheet.create({
-  screen: {gap: space.xl, padding: space.lg},
-  screenFallback: {
-    paddingTop:
-      Platform.OS === 'android'
-        ? (StatusBar.currentHeight ?? 0) + space.lg
-        : space.lg,
-    paddingBottom: space.xxl * 2,
-  },
+  screen: {gap: space.xl},
   header: {gap: space.xs, paddingTop: space.sm},
   status: {flexDirection: 'row', alignItems: 'center', gap: space.sm},
   dot: {width: 8, height: 8, borderRadius: 4},
