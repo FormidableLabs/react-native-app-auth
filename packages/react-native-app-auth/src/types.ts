@@ -271,7 +271,8 @@ export type ErrorCode =
   | AppAuthErrorCode;
 
 export interface AppAuthError extends Error {
-  code: ErrorCode;
+  /** One of the codes in `ErrorCode`, or any other `error` string the provider returned. */
+  code: ErrorCode | (string & {});
   nativeError?: string;
 }
 

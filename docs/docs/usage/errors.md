@@ -6,7 +6,7 @@ sidebar_position: 9
 
 A rejected call rejects with an `Error` that has:
 
-- **code** - (`string`) one of the codes below
+- **code** - (`string`) one of the codes below, or a code your provider returned
 - **message** - (`string`) a description of what went wrong
 - **nativeError** - (`string`, optional) the underlying platform error, when there is one
 
@@ -34,7 +34,7 @@ Provider errors:
 - OAuth access token [error codes](https://tools.ietf.org/html/rfc6749#section-5.2)
 - OpenID Connect registration [error codes](https://openid.net/specs/openid-connect-registration-1_0.html#RegistrationError)
 
-The provider's `error` value becomes the code as it is, so a provider-specific code can appear too.
+The provider's `error` value becomes the code as it is, so any string your provider returns can appear, for example `mfa_required`. In TypeScript, `code` is `ErrorCode | (string & {})`: the `ErrorCode` union lists the codes the library knows, so your editor suggests them, and comparing with any other string compiles.
 
 Library errors:
 

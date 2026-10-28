@@ -206,8 +206,8 @@ const supportedCodes: AppAuthError['code'][] = [
   'account_selection_required',
   'invalid_client_metadata',
 ];
-// @ts-expect-error not a code this library rejects with
-const unknownCode: AppAuthError['code'] = 'not_a_code';
+// A provider can return any `error` string, so the code is not limited to the known ones.
+const providerCode: AppAuthError['code'] = 'mfa_required';
 
 // isAppAuthError narrows a caught value; the OpenID Connect codes compare without a cast.
 export function narrowsACaughtValue(error: unknown): boolean {
@@ -219,6 +219,30 @@ export function narrowsACaughtValue(error: unknown): boolean {
   // @ts-expect-error not narrowed: unknown has no code
   error.code;
   return false;
+}
+
+// Codes the library does not list still compare, and the known codes still narrow in a switch.
+// (TypeScript keeps `string & {}` in a case branch, so the check is on the known part.)
+export function comparesProviderCodes(error: unknown): string {
+  if (!isAppAuthError(error)) return 'other';
+  if (error.code === 'invalid_request_uri' || error.code === 'use_dpop_nonce') return 'retry';
+  switch (error.code) {
+    case 'user_cancelled':
+    case 'flow_cancelled': {
+      type _known = Expect<
+        Equal<Extract<typeof error.code, ErrorCode>, 'user_cancelled' | 'flow_cancelled'>
+      >;
+      return 'cancelled';
+    }
+    default:
+      return error.code;
+  }
+}
+
+export function codeIsWiderThanErrorCode(error: AppAuthError): ErrorCode {
+  // @ts-expect-error a provider code is not one of the known codes
+  const known: ErrorCode = error.code;
+  return known;
 }
 
 const timeouts: number[] = [SECOND_IN_MS, DEFAULT_TIMEOUT_IOS, DEFAULT_TIMEOUT_ANDROID];
@@ -247,4 +271,4 @@ export type PublicTypes = [
   RevokeConfiguration,
   ServiceConfiguration,
 ];
-export { bad, supportedCodes, unknownCode, timeouts };
+export { bad, supportedCodes, providerCode, timeouts };
