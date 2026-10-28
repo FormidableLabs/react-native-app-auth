@@ -67,6 +67,101 @@ export class AppDelegatePatchError extends Error {
   }
 }
 
+class UnreadableSwift extends Error {
+  constructor(readonly what: string) {
+    super(what);
+  }
+}
+
+// Reads the comment or string literal that starts at `i` as Swift's lexer does, and returns the index
+// of its last character, or null when neither starts there. `//` runs to the end of the line, and
+// `/* */` comments nest. Only single-line strings are read: a form the scan does not model (a
+// multi-line or raw string, a string inside an interpolation) or an unterminated string throws.
+const readCommentOrString = (contents: string, i: number): { comment: boolean; end: number } | null => {
+  if (contents.startsWith('//', i)) {
+    const lineEnd = contents.indexOf('\n', i);
+    return { comment: true, end: (lineEnd === -1 ? contents.length : lineEnd) - 1 };
+  }
+  if (contents.startsWith('/*', i)) {
+    let depth = 0;
+    for (let j = i; j < contents.length; j++) {
+      if (contents.startsWith('/*', j)) {
+        depth++;
+        j++;
+      } else if (contents.startsWith('*/', j)) {
+        depth--;
+        j++;
+        if (depth === 0) {
+          return { comment: true, end: j };
+        }
+      }
+    }
+    return { comment: true, end: contents.length - 1 };
+  }
+  if (contents[i] === '#' && /^#+"/.test(contents.slice(i))) {
+    throw new UnreadableSwift('a raw string literal');
+  }
+  if (contents[i] !== '"') {
+    return null;
+  }
+  if (contents.startsWith('"""', i)) {
+    throw new UnreadableSwift('a multi-line string literal');
+  }
+  i++;
+  while (contents[i] !== '"') {
+    if (i >= contents.length || contents[i] === '\n') {
+      throw new UnreadableSwift('an unterminated string literal');
+    }
+    if (contents[i] === '\\' && contents[i + 1] === '(') {
+      // Interpolation: skip to its closing parenthesis; a string inside it is not read.
+      let parens = 0;
+      for (i++; i < contents.length; i++) {
+        if (contents[i] === '"') {
+          throw new UnreadableSwift('a string inside an interpolation');
+        }
+        if (contents[i] === '\n') {
+          throw new UnreadableSwift('an unterminated string literal');
+        }
+        if (contents[i] === '(') {
+          parens++;
+        } else if (contents[i] === ')' && --parens === 0) {
+          break;
+        }
+      }
+      i++;
+    } else {
+      i += contents[i] === '\\' ? 2 : 1;
+    }
+  }
+  return { comment: false, end: i };
+};
+
+// The contents with each comment character replaced by a space (line breaks kept), so offsets stay
+// valid and a method that is only commented out is not found. The scan stops at a string it cannot
+// read: from `unreadFrom` on, the text is left as it is, and `unreadable` names the string.
+const withoutComments = (contents: string): { code: string; unreadFrom: number; unreadable?: string } => {
+  let code = '';
+  for (let i = 0; i < contents.length; i++) {
+    let token: ReturnType<typeof readCommentOrString>;
+    try {
+      token = readCommentOrString(contents, i);
+    } catch (error) {
+      if (!(error instanceof UnreadableSwift)) {
+        throw error;
+      }
+      return { code: code + contents.slice(i), unreadFrom: i, unreadable: error.what };
+    }
+    if (!token) {
+      code += contents[i];
+      continue;
+    }
+    const text = contents.slice(i, token.end + 1);
+    code += token.comment ? text.replace(/[^\n]/g, ' ') : text;
+    i = token.end;
+  }
+  return { code, unreadFrom: contents.length };
+};
+
 // Index of the brace that closes the AppDelegate class, skipping comments and single-line string
 // literals, or -1 when there is no Expo AppDelegate class. Anything the scan cannot read for certain
 // (a multi-line or raw string, a string inside an interpolation, no balanced end) throws, so the
@@ -85,48 +180,17 @@ const findAppDelegateClassEnd = (contents: string): number => {
 
   let depth = 0;
   for (let i = declaration.index + declaration[0].length - 1; i < contents.length; i++) {
-    const char = contents[i];
-    if (char === '/' && contents[i + 1] === '/') {
-      const lineEnd = contents.indexOf('\n', i);
-      i = lineEnd === -1 ? contents.length : lineEnd;
-    } else if (char === '/' && contents[i + 1] === '*') {
-      const commentEnd = contents.indexOf('*/', i + 2);
-      i = commentEnd === -1 ? contents.length : commentEnd + 1;
-    } else if (char === '#' && /^#+"/.test(contents.slice(i))) {
-      throw unreadable('a raw string literal');
-    } else if (char === '"') {
-      if (contents.startsWith('"""', i)) {
-        throw unreadable('a multi-line string literal');
-      }
-      i++;
-      while (contents[i] !== '"') {
-        if (i >= contents.length || contents[i] === '\n') {
-          throw unreadable('an unterminated string literal');
-        }
-        if (contents[i] === '\\' && contents[i + 1] === '(') {
-          // Interpolation: skip to its closing parenthesis; a string inside it is not read.
-          let parens = 0;
-          for (i++; i < contents.length; i++) {
-            if (contents[i] === '"') {
-              throw unreadable('a string inside an interpolation');
-            }
-            if (contents[i] === '\n') {
-              throw unreadable('an unterminated string literal');
-            }
-            if (contents[i] === '(') {
-              parens++;
-            } else if (contents[i] === ')' && --parens === 0) {
-              break;
-            }
-          }
-          i++;
-        } else {
-          i += contents[i] === '\\' ? 2 : 1;
-        }
-      }
-    } else if (char === '{') {
+    let token: ReturnType<typeof readCommentOrString>;
+    try {
+      token = readCommentOrString(contents, i);
+    } catch (error) {
+      throw error instanceof UnreadableSwift ? unreadable(error.what) : error;
+    }
+    if (token) {
+      i = token.end;
+    } else if (contents[i] === '{') {
       depth++;
-    } else if (char === '}') {
+    } else if (contents[i] === '}') {
       depth--;
       if (depth === 0) {
         return i;
@@ -149,23 +213,41 @@ const appendToAppDelegateClass = (contents: string, member: string, description:
 };
 
 // Patches an existing override in place with its own parameter name, or adds the override when the
-// class has none. A method that only the loose pattern finds is left to the developer.
+// class has none. A method that only the loose pattern finds is left to the developer. Overrides are
+// looked for with comments taken out, so one that is only commented out counts as absent.
 const patchOrAddMethod = (
   contents: string,
   method: { name: string; pattern: RegExp; loosePattern: RegExp; override: string; parameter: string },
   block: (parameter: string) => string,
-  isPatched: (contents: string, parameter: string) => boolean
+  marker: (parameter: string) => string
 ): string => {
-  const existing = method.pattern.exec(contents);
+  const { code, unreadFrom, unreadable } = withoutComments(contents);
+  // Past a string the scan cannot read, a match may be live code or a comment, so do not guess.
+  const readable = (index: number, length: number): number => {
+    if (index !== -1 && index + length > unreadFrom) {
+      throw new AppDelegatePatchError(
+        `could not tell whether ${method.name} is commented out (AppDelegate.swift holds ${unreadable})`,
+        [method.name]
+      );
+    }
+    return index;
+  };
+
+  const existing = method.pattern.exec(code);
+  if (existing) {
+    readable(existing.index, existing[0].length);
+  }
   const parameter = existing?.[1] ?? method.parameter;
-  if (isPatched(contents, parameter)) {
+  if (readable(code.indexOf(marker(parameter)), marker(parameter).length) !== -1) {
     return contents;
   }
   if (existing) {
     const end = existing.index + existing[0].length;
     return `${contents.slice(0, end)}\n    ${block(parameter)}\n${contents.slice(end)}`;
   }
-  if (method.loosePattern.test(contents)) {
+  const loose = method.loosePattern.exec(code);
+  if (loose) {
+    readable(loose.index, loose[0].length);
     throw new AppDelegatePatchError(`could not patch the existing ${method.name}`, [method.name]);
   }
   return appendToAppDelegateClass(contents, method.override, method.name);
@@ -212,7 +294,7 @@ export const applyExpoAppDelegatePatch = (contents: string): string => {
       parameter: 'url',
     },
     appAuthResumeBlock,
-    (current, url) => current.includes(`resumeExternalUserAgentFlow(with: ${url})`)
+    url => `resumeExternalUserAgentFlow(with: ${url})`
   );
 
   contents = patchOrAddMethod(
@@ -225,7 +307,7 @@ export const applyExpoAppDelegatePatch = (contents: string): string => {
       parameter: 'userActivity',
     },
     appAuthUserActivityBlock,
-    current => current.includes('resumeExternalUserAgentFlow(with: webpageURL)')
+    () => 'resumeExternalUserAgentFlow(with: webpageURL)'
   );
 
   return contents;

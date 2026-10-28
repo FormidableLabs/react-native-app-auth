@@ -413,3 +413,95 @@ describe('finding an existing URL or user-activity override', () => {
     );
   });
 });
+
+const commentedOpenUrl = [
+  '  /*',
+  '  public override func application(',
+  '    _ app: UIApplication,',
+  '    open url: URL,',
+  '    options: [UIApplication.OpenURLOptionsKey: Any] = [:]',
+  '  ) -> Bool {',
+  '    return super.application(app, open: url, options: options)',
+  '  }',
+  '  */',
+].join('\n');
+const continueLines = [
+  'public override func application(',
+  '  _ application: UIApplication,',
+  '  continue userActivity: NSUserActivity,',
+  '  restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void',
+  ') -> Bool {',
+  '  return super.application(application, continue: userActivity, restorationHandler: restorationHandler)',
+  '}',
+];
+const blockCommentedContinue = ['  /*', ...continueLines.map(line => `  ${line}`), '  */'].join('\n');
+const lineCommentedContinue = continueLines.map(line => `  // ${line}`).join('\n');
+
+// Patches `body` into the SDK 58 class and checks that the comment is left as it is, that one live
+// override of each method is in the class, and that a second patch changes nothing.
+const expectLiveOverrides = (body: string, comment: string): string => {
+  const result = applyExpoAppDelegatePatch(withAppDelegateBody(body));
+  expect(result).toContain(comment);
+  const live = result.replace(comment, '');
+  expect(matches(live, OPEN_URL_METHODS)).toBe(1);
+  expect(matches(live, CONTINUE_METHODS)).toBe(1);
+  expect(live).toContain('resumeExternalUserAgentFlow(with: url)');
+  expect(live).toContain('resumeExternalUserAgentFlow(with: webpageURL)');
+  expect(result.endsWith(`}\n\n${reactNativeDelegate}\n`)).toBe(true);
+  expect(applyExpoAppDelegatePatch(result)).toBe(result);
+  return result;
+};
+
+describe('comments around the URL and user-activity overrides', () => {
+  it('reads a nested block comment to its end and adds the overrides after it', () => {
+    const comment = ['  /*', '  func old() {', '    /* note */', '    work()', '  }', '  */'].join('\n');
+
+    const result = expectLiveOverrides(comment, comment);
+
+    expect(result.indexOf('open url: URL')).toBeGreaterThan(result.indexOf(comment) + comment.length);
+  });
+
+  it('adds the open-url override when the class has it only in a block comment', () => {
+    expectLiveOverrides(commentedOpenUrl, commentedOpenUrl);
+  });
+
+  it('adds the user-activity override when the class has it only in a block comment', () => {
+    expectLiveOverrides(blockCommentedContinue, blockCommentedContinue);
+  });
+
+  it('adds the user-activity override when the class has it only in line comments', () => {
+    expectLiveOverrides(lineCommentedContinue, lineCommentedContinue);
+  });
+
+  it('does not read comment markers inside a string literal as a comment', () => {
+    const liveOpenUrl = `  let opener = "/* not a comment"
+  public override func application(
+    _ app: UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    return super.application(app, open: url, options: options)
+  }
+  let closer = "*/"`;
+
+    const result = expectLiveOverrides(`${liveOpenUrl}\n${lineCommentedContinue}`, lineCommentedContinue);
+
+    // The live open-url override is patched in place, not added a second time.
+    expect(result).toMatch(/open url: URL,\n {4}options: \[UIApplication.OpenURLOptionsKey: Any\] = \[:\]\n {2}\) -> Bool \{\n {4}if let authorizationFlowManagerDelegate/);
+  });
+
+  it('throws rather than guessing when an override follows a string the scan cannot read', () => {
+    const liveOverrides = [commentedOpenUrl, blockCommentedContinue]
+      .map(comment => comment.replace('  /*\n', '').replace('\n  */', ''))
+      .join('\n');
+
+    expectManualSetupError(
+      withAppDelegateBody(`  let banner = """
+  /*
+  """
+${liveOverrides}`),
+      'could not tell whether application(_:open:options:) is commented out (AppDelegate.swift holds a multi-line string literal)',
+      ['application(_:open:options:)']
+    );
+  });
+});
