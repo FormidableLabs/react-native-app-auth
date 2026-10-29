@@ -281,6 +281,12 @@ export const applyExpoAppDelegatePatch = (contents: string): string => {
         reactNativeFactoryPattern,
         match => `${match}\n\n${indent}${APP_AUTH_DELEGATE_PROPERTY}`
       );
+    } else if (APP_DELEGATE_CLASS_PATTERN.test(contents)) {
+      // The overrides below read the property, so going on without it would only fail in Xcode.
+      throw new AppDelegatePatchError(
+        'could not find `var reactNativeFactory` to add the authorizationFlowManagerDelegate property after',
+        [OPEN_URL_METHOD, USER_ACTIVITY_METHOD]
+      );
     }
   }
 

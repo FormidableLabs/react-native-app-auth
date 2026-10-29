@@ -283,6 +283,26 @@ describe('applyExpoAppDelegatePatch', () => {
       applyExpoAppDelegatePatch(expo58AppDelegate.replace('class AppDelegate: ExpoAppDelegate', 'class AppDelegate: UIResponder'))
     ).toThrow('could not find the Expo AppDelegate class');
   });
+
+  it('fails instead of adding overrides that read a delegate property it could not place', () => {
+    expectManualSetupError(
+      expo58AppDelegate.replace('  var reactNativeFactory: RCTReactNativeFactory?\n', ''),
+      'could not find `var reactNativeFactory`',
+      BOTH_METHODS
+    );
+  });
+
+  it('needs no reactNativeFactory anchor when the delegate property is already there', () => {
+    const result = applyExpoAppDelegatePatch(
+      expo58AppDelegate.replace(
+        '  var reactNativeFactory: RCTReactNativeFactory?\n',
+        '  public weak var authorizationFlowManagerDelegate: RNAppAuthAuthorizationFlowManagerDelegate?\n'
+      )
+    );
+
+    expect(result.match(/\bvar\s+authorizationFlowManagerDelegate\b/g)).toHaveLength(1);
+    expect(appDelegateClass(result)).toContain('continue userActivity: NSUserActivity');
+  });
 });
 
 const withAppDelegateBody = (body: string): string =>
