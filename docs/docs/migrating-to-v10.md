@@ -343,7 +343,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Revoke errors and result
 
-- **What changed:** a network failure rejects with `Error('Failed to revoke token')` whose `cause` is the original error. `revoke` is typed `Promise<Response>` and resolves the `Response` even on HTTP errors, as before.
+- **What changed:** a failure to send the revocation request rejects with `Error('Failed to revoke token')` whose `cause` is the original error. A discovery failure rejects with the original error, not wrapped. `revoke` is typed `Promise<Response>` and resolves the `Response` even on HTTP errors, as before.
 - **Who is affected:** apps that inspect revoke errors.
 - **What to do:** check `response.ok`.
 

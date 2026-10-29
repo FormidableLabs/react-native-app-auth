@@ -49,8 +49,8 @@ public enum Settlement {
 }
 
 /// What the RFC 9207 issuer check expects. `required` is true when discovery advertised
-/// `authorization_response_iss_parameter_supported`; `expectedIssuer` is the discovered issuer, or
-/// the configured one when the app passed endpoints instead.
+/// `authorization_response_iss_parameter_supported`; `expectedIssuer` is the discovered issuer.
+/// Endpoints the app passed get `none`: the check needs a discovered issuer.
 public struct IssuerPolicy: Equatable {
   public let expectedIssuer: String?
   public let required: Bool
