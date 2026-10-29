@@ -406,6 +406,39 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(core.openBackgroundWork, 0)
   }
 
+  // A refresh or registration started as the app goes to the background must not be suspended
+  // mid-discovery, so its background work begins before discovery (as in 9.x).
+  func testBackgroundWorkBeginsBeforeDiscovery() {
+    platform.deferDiscovery = true
+    let refresh = Probe("refresh")
+    let register = Probe("register")
+    core.refresh(refreshRequest(), reply: refresh.settle)
+    core.register(RegisterRequest(issuer: "https://issuer.example", redirectUrls: ["x:/cb"]), reply: register.settle)
+    XCTAssertEqual(platform.discoveries.count, 2)
+    XCTAssertEqual(platform.begunWork, ["refresh", "register"])
+    XCTAssertEqual(core.openBackgroundWork, 2)
+
+    platform.runPendingDiscoveries()
+    platform.refreshes[0].done(.success("refreshed"))
+    platform.registrations[0].done(.success("registered"))
+    XCTAssertEqual(platform.endedWork, [1, 2])
+    XCTAssertEqual(refresh.outcome, "result")
+    XCTAssertEqual(register.outcome, "result")
+    XCTAssertEqual(core.openBackgroundWork, 0)
+  }
+
+  func testInvalidateDuringDiscoveryEndsTheCallsWork() {
+    platform.deferDiscovery = true
+    let refresh = Probe("refresh")
+    core.refresh(refreshRequest(), reply: refresh.settle)
+    core.invalidate()
+    XCTAssertEqual(platform.endedWork, [1])
+    platform.runPendingDiscoveries()
+    XCTAssertEqual(platform.refreshes.count, 0)
+    XCTAssertEqual(refresh.settlements, 0)
+    XCTAssertEqual(platform.endedWork, [1])
+  }
+
   // MARK: - Configuration errors
 
   func testADiscoveryFailureRejectsTheCall() {
@@ -417,7 +450,10 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(refresh.code, "service_configuration_fetch_error")
     XCTAssertEqual(core.flowState, .settled)
     XCTAssertEqual(platform.launches.count, 0)
-    XCTAssertEqual(platform.begunWork, [])
+    // The refresh's background work covered the discovery and ends with it.
+    XCTAssertEqual(platform.begunWork, ["refresh"])
+    XCTAssertEqual(platform.endedWork, [1])
+    XCTAssertEqual(core.openBackgroundWork, 0)
   }
 
   func testUnusableEndpointsRejectConfigurationError() {

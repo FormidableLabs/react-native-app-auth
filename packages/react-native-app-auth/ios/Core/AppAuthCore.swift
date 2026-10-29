@@ -51,13 +51,13 @@ public final class AppAuthCore {
 
   public func register(_ request: RegisterRequest, reply: @escaping Reply) {
     let connection = ConnectionOptions.of(.register, request.connection)
-    configuration(request.issuer, request.serviceConfiguration, connection) { [weak self] result in
-      switch result {
-      case .failed(let failure):
-        reply(.rejected(failure))
-      case .found(let configuration):
-        self?.network("register", reply) { platform, done in
-          platform.register(configuration, request: request, connection: connection, done: done)
+    network("register", reply) { [weak self] done in
+      self?.configuration(request.issuer, request.serviceConfiguration, connection) { result in
+        switch result {
+        case .failed(let failure):
+          done(.rejected(failure))
+        case .found(let configuration):
+          self?.platform.register(configuration, request: request, connection: connection, done: done)
         }
       }
     }
@@ -65,13 +65,13 @@ public final class AppAuthCore {
 
   public func refresh(_ request: RefreshRequest, reply: @escaping Reply) {
     let connection = ConnectionOptions.of(.token, request.connection)
-    configuration(request.issuer, request.serviceConfiguration, connection) { [weak self] result in
-      switch result {
-      case .failed(let failure):
-        reply(.rejected(failure))
-      case .found(let configuration):
-        self?.network("refresh", reply) { platform, done in
-          platform.refresh(configuration, request: request, connection: connection, done: done)
+    network("refresh", reply) { [weak self] done in
+      self?.configuration(request.issuer, request.serviceConfiguration, connection) { result in
+        switch result {
+        case .failed(let failure):
+          done(.rejected(failure))
+        case .found(let configuration):
+          self?.platform.refresh(configuration, request: request, connection: connection, done: done)
         }
       }
     }
@@ -219,14 +219,16 @@ public final class AppAuthCore {
     }
   }
 
-  /// One network call with its own background work, which ends when the call does.
+  /// One call with its own background work, which begins before discovery (as in 9.x), so a call
+  /// started as the app goes to the background is not suspended mid-discovery, and ends when the
+  /// call settles.
   private func network(
-    _ name: String, _ reply: @escaping Reply, _ call: (Platform, @escaping (Settlement) -> Void) -> Void
+    _ name: String, _ reply: @escaping Reply, _ call: (@escaping (Settlement) -> Void) -> Void
   ) {
     guard !invalidated else { return }
     let work = platform.beginBackgroundWork(name)
     backgroundWork.insert(work)
-    call(platform) { [weak self] settlement in
+    call { [weak self] settlement in
       guard let self, !self.invalidated else { return }
       self.endWork(work)
       reply(settlement)
