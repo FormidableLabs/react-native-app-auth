@@ -139,6 +139,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** apps with a customized AppDelegate.
 - **What to do:** if prebuild fails, add the code from [Manual setup](./usage/manual-setup#define-openurl-callback-in-appdelegate) by hand.
 
+### The plugin refuses an `http` or `https` redirect scheme
+
+- **What changed:** prebuild fails when the first entry of `redirectUrls` has an `http` or `https` scheme, or none. 9.x registered `https` as a custom scheme, so Android offered the app for every https link.
+- **Who is affected:** Expo apps whose first redirect URL is a web URL.
+- **What to do:** put a custom-scheme redirect URL first, or set up an https (App Links) redirect by hand as in [Manual setup](./usage/manual-setup#several-schemes-or-an-https-app-links-redirect).
+
 ## Authorize and the browser
 
 ### Auth Tab by default on Android

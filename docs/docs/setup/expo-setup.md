@@ -187,4 +187,4 @@ The plugin adds this line after your existing placeholders and keeps them.
 
 - Expo SDK 57 or later. Earlier SDKs need the 8.x release line.
 - Development builds only. Expo Go is not supported, because sign-in needs native configuration.
-- The plugin registers one redirect scheme. For several schemes or an https redirect on Android, see [Manual setup](./manual-setup#several-schemes-or-an-https-app-links-redirect); in an Expo app that means writing your own config plugin.
+- The plugin registers one custom redirect scheme. It refuses a first redirect URL with an `http` or `https` scheme, or with none. For several schemes or an https redirect on Android, see [Manual setup](./manual-setup#several-schemes-or-an-https-app-links-redirect); in an Expo app that means writing your own config plugin.
