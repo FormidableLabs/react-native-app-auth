@@ -353,6 +353,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** apps that set `includeBasicAuth` without a secret.
 - **What to do:** pass `clientSecret`, or drop `includeBasicAuth`.
 
+### Revoke refuses `http://` without the flag
+
+- **What changed:** `revoke` rejects with `configuration_error`, before sending anything, when the issuer or the revocation endpoint (configured or discovered) is `http://` and `dangerouslyAllowInsecureHttpRequests` is not `true`, on both platforms. Other schemes are always refused. 9.x sent the token, and with `includeBasicAuth` the client secret, to any URL.
+- **Who is affected:** apps that revoke against a plain `http://` server, usually a local test server.
+- **What to do:** pass `dangerouslyAllowInsecureHttpRequests: true` in development only, also on iOS.
+
 ### Revoke errors and result
 
 - **What changed:** a failure to send the revocation request rejects with `Error('Failed to revoke token')` whose `cause` is the original error. A discovery failure rejects with the original error, not wrapped. `revoke` is typed `Promise<Response>` and resolves the `Response` even on HTTP errors, as before.

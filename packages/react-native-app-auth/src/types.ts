@@ -297,8 +297,9 @@ export interface AppAuthError extends Error {
  *   resumePendingAuthorize(config?: ResumePendingAuthorizeConfiguration & { skipCodeExchange?: false }): Promise<AuthorizeTokenResult | null>;
  *   resumePendingAuthorize(config?: ResumePendingAuthorizeConfiguration): Promise<AuthorizeResult | null>;
  *   refresh(config: AnyAuthConfiguration, refreshConfig: RefreshConfiguration): Promise<RefreshResult>;
- *   revoke(config: BaseAuthConfiguration & { clientSecret?: string }, revokeConfig: RevokeConfiguration): Promise<Response>;
- *                                                                                  // 10.0: typed as it behaves (was Promise<void>)
+ *   revoke(config: BaseAuthConfiguration & { clientSecret?: string; dangerouslyAllowInsecureHttpRequests?: boolean },
+ *          revokeConfig: RevokeConfiguration): Promise<Response>;                  // 10.0: typed as it behaves (was Promise<void>);
+ *                                                                                  // http only with the flag
  *   logout(config: EndSessionConfiguration, logoutConfig: LogoutConfiguration): Promise<EndSessionResult>;
  *   cancel(): Promise<boolean>;                                                    // 10.0: new
  *

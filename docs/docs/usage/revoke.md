@@ -25,7 +25,9 @@ if (!response.ok) {
 }
 ```
 
-`revoke` reads `issuer` or `serviceConfiguration`, `clientId` and `clientSecret` from the config, so you can pass the config you use for `authorize`.
+`revoke` reads `issuer` or `serviceConfiguration`, `clientId`, `clientSecret` and `dangerouslyAllowInsecureHttpRequests` from the config, so you can pass the config you use for `authorize`.
+
+`revoke` sends nothing to a plain `http://` issuer or revocation endpoint, configured or discovered, unless `dangerouslyAllowInsecureHttpRequests` is `true`. This applies on iOS too, where the native calls leave `http://` to App Transport Security. Without the flag it rejects with `configuration_error` before sending anything; schemes other than `http` and `https` are always refused. Only the first URL is checked: `fetch` follows redirects, and React Native offers no way to stop it.
 
 #### `revokeConfig`
 

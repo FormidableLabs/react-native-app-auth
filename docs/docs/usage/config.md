@@ -82,7 +82,7 @@ These options and behaviours apply to one platform only.
 
 - **iosCustomBrowser** - (`'safari' | 'chrome' | 'opera' | 'firefox'`) opens the sign-in in that browser app instead of `ASWebAuthenticationSession`. It needs the [URL forwarding setup](./manual-setup#define-openurl-callback-in-appdelegate), and for Chrome, Opera and Firefox an `LSApplicationQueriesSchemes` entry ([custom browsers](./manual-setup#custom-browsers)).
 - **iosPrefersEphemeralSession** - (`boolean`, default `false`) asks for a private browser session that shares no cookies with Safari.
-- `dangerouslyAllowInsecureHttpRequests` has no effect. To allow plain `http://` on iOS, add an [`NSExceptionAllowsInsecureHTTPLoads`](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity) exception to your App Transport Security settings.
+- `dangerouslyAllowInsecureHttpRequests` has no effect, except on [`revoke`](./revoke), which runs in JavaScript. To allow plain `http://` on iOS, add an [`NSExceptionAllowsInsecureHTTPLoads`](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity) exception to your App Transport Security settings.
 - `additionalParameters` are not sent with the code exchange, and there is no option for exchange-only parameters.
 
 ## Android browser options

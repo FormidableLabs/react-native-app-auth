@@ -1,6 +1,6 @@
 import invariant from 'invariant';
 import { encodeBase64 } from './base64';
-import type { BaseAuthConfiguration, RevokeConfiguration } from './types';
+import type { AppAuthError, BaseAuthConfiguration, RevokeConfiguration } from './types';
 import {
   validateClientId,
   validateIssuerOrServiceConfigurationRevocationEndpoint,
@@ -21,13 +21,32 @@ const encodeFormComponent = (value: string): string =>
     )
     .replace(/%20/g, '+');
 
+// The rule the native calls apply to every URL (Android's HttpConnectionBuilder, with the same
+// messages): https always, http only with dangerouslyAllowInsecureHttpRequests, nothing else. React
+// Native's fetch follows redirects and has no option to stop it, so only the first URL is checked.
+const assertAllowedScheme = (url: string, allowInsecureHttp: boolean): void => {
+  const scheme = url.includes(':') ? url.split(':')[0]!.toLowerCase() : '';
+  let message: string | undefined;
+  if (scheme === 'http' && !allowInsecureHttp) {
+    message = 'Only https connections are permitted; set dangerouslyAllowInsecureHttpRequests to allow http';
+  } else if (scheme !== 'https' && scheme !== 'http') {
+    message = 'Only http and https connections are permitted';
+  }
+  if (message) {
+    const error = new Error(message) as AppAuthError;
+    error.code = 'configuration_error';
+    throw error;
+  }
+};
+
 export const revoke = async (
   {
     clientId,
     issuer,
     serviceConfiguration,
     clientSecret,
-  }: BaseAuthConfiguration & { clientSecret?: string },
+    dangerouslyAllowInsecureHttpRequests = false,
+  }: BaseAuthConfiguration & { clientSecret?: string; dangerouslyAllowInsecureHttpRequests?: boolean },
   { tokenToRevoke, sendClientId = false, includeBasicAuth = false }: RevokeConfiguration
 ): Promise<Response> => {
   validateTokenToRevoke(tokenToRevoke);
@@ -43,7 +62,9 @@ export const revoke = async (
   if (serviceConfiguration && serviceConfiguration.revocationEndpoint) {
     revocationEndpoint = serviceConfiguration.revocationEndpoint;
   } else {
-    const response = await fetch(`${issuer}/.well-known/openid-configuration`);
+    const discoveryUrl = `${issuer}/.well-known/openid-configuration`;
+    assertAllowedScheme(discoveryUrl, dangerouslyAllowInsecureHttpRequests);
+    const response = await fetch(discoveryUrl);
     const openidConfig: { revocation_endpoint?: string } = await response.json();
 
     invariant(
@@ -53,6 +74,7 @@ export const revoke = async (
 
     revocationEndpoint = openidConfig.revocation_endpoint;
   }
+  assertAllowedScheme(revocationEndpoint, dangerouslyAllowInsecureHttpRequests);
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/x-www-form-urlencoded',

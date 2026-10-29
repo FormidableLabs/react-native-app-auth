@@ -188,6 +188,82 @@ describe('revoke', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  describe('the https rule, as for the native calls', () => {
+    const insecureMessage =
+      'Only https connections are permitted; set dangerouslyAllowInsecureHttpRequests to allow http';
+    const discovered = (revocationEndpoint: string) =>
+      fetchMock.mockResolvedValueOnce({
+        json: jest.fn().mockResolvedValue({ revocation_endpoint: revocationEndpoint }),
+      });
+
+    it.each(['http://fixture.example/revoke', 'HTTP://fixture.example/revoke'])(
+      'rejects the configured endpoint %s without sending the token',
+      async revocationEndpoint => {
+        const call = revoke(
+          unchecked({ ...config, serviceConfiguration: { revocationEndpoint }, clientSecret: 's' }),
+          { tokenToRevoke: 'fixture-token', includeBasicAuth: true }
+        );
+        await expect(call).rejects.toMatchObject({ code: 'configuration_error', message: insecureMessage });
+        expect(fetch).not.toHaveBeenCalled();
+      }
+    );
+
+    it('rejects an http issuer before fetching its discovery document', async () => {
+      const call = revoke(
+        { clientId: config.clientId, issuer: 'http://fixture.example' },
+        { tokenToRevoke: 'fixture-token' }
+      );
+      await expect(call).rejects.toMatchObject({ code: 'configuration_error', message: insecureMessage });
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('rejects an http endpoint from an https discovery document without sending the token', async () => {
+      discovered('http://fixture.example/revoke');
+      const call = revoke(
+        { clientId: config.clientId, issuer: 'https://fixture.example' },
+        { tokenToRevoke: 'fixture-token' }
+      );
+      await expect(call).rejects.toMatchObject({ code: 'configuration_error', message: insecureMessage });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['ftp://fixture.example/revoke', 'file:///revoke', 'fixture.example/revoke'])(
+      'rejects the endpoint %s even with dangerouslyAllowInsecureHttpRequests',
+      async revocationEndpoint => {
+        const call = revoke(
+          unchecked({ ...config, serviceConfiguration: { revocationEndpoint }, dangerouslyAllowInsecureHttpRequests: true }),
+          { tokenToRevoke: 'fixture-token' }
+        );
+        await expect(call).rejects.toMatchObject({
+          code: 'configuration_error',
+          message: 'Only http and https connections are permitted',
+        });
+        expect(fetch).not.toHaveBeenCalled();
+      }
+    );
+
+    it('allows http for the issuer and the endpoint with dangerouslyAllowInsecureHttpRequests', async () => {
+      discovered('http://fixture.example/revoke');
+      await revoke(
+        { clientId: config.clientId, issuer: 'http://fixture.example', dangerouslyAllowInsecureHttpRequests: true },
+        { tokenToRevoke: 'fixture-token' }
+      );
+      expect(fetch).toHaveBeenNthCalledWith(1, 'http://fixture.example/.well-known/openid-configuration');
+      expect(fetch).toHaveBeenNthCalledWith(2, 'http://fixture.example/revoke', expect.objectContaining({ method: 'POST' }));
+    });
+
+    it('ignores an http issuer when the endpoint is configured', async () => {
+      await revoke({ ...config, issuer: 'http://fixture.example' }, { tokenToRevoke: 'fixture-token' });
+      expect(fetch).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'POST' }));
+    });
+
+    it('accepts an https scheme in any case', async () => {
+      const upper = 'HTTPS://fixture.example/revoke';
+      await revoke(unchecked({ ...config, serviceConfiguration: { revocationEndpoint: upper } }), { tokenToRevoke: 't' });
+      expect(fetch).toHaveBeenCalledWith(upper, expect.anything());
+    });
+  });
+
   it('rejects a missing issuer and endpoint before making a request', async () => {
     await expect(
       revoke(unchecked({ clientId: config.clientId }), { tokenToRevoke: 'fixture-token' })

@@ -143,6 +143,11 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     { tokenToRevoke: 'access-token', sendClientId: true, includeBasicAuth: true }
   );
   const status: number = response.status;
+  // revoke follows the native https rule, so it takes the same flag.
+  await revoke(
+    { issuer: 'http://localhost:9010', clientId: 'client-id', dangerouslyAllowInsecureHttpRequests: true },
+    { tokenToRevoke: 'access-token' }
+  );
 
   // clientId is not needed to log out; the browser options are typed.
   const ended = await logout(
