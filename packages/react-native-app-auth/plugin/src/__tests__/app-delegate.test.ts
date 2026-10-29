@@ -292,6 +292,27 @@ describe('applyExpoAppDelegatePatch', () => {
     );
   });
 
+  it('adds the delegate property when it is only commented out', () => {
+    const result = applyExpoAppDelegatePatch(
+      expo58AppDelegate.replace(
+        '  var reactNativeFactory: RCTReactNativeFactory?\n',
+        '  var reactNativeFactory: RCTReactNativeFactory?\n  // public weak var authorizationFlowManagerDelegate: RNAppAuthAuthorizationFlowManagerDelegate?\n'
+      )
+    );
+
+    expect(result).toMatch(/^\s*public weak var authorizationFlowManagerDelegate: RNAppAuthAuthorizationFlowManagerDelegate\?$/m);
+  });
+
+  it('adds the delegate property after a private reactNativeFactory', () => {
+    const result = applyExpoAppDelegatePatch(
+      expo58AppDelegate.replace('  var reactNativeFactory: RCTReactNativeFactory?\n', '  private var reactNativeFactory: RCTReactNativeFactory?\n')
+    );
+
+    expect(result).toMatch(
+      /private var reactNativeFactory: RCTReactNativeFactory\?\s+public weak var authorizationFlowManagerDelegate: RNAppAuthAuthorizationFlowManagerDelegate\?/
+    );
+  });
+
   it('needs no reactNativeFactory anchor when the delegate property is already there', () => {
     const result = applyExpoAppDelegatePatch(
       expo58AppDelegate.replace(

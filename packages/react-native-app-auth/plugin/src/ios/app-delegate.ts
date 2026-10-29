@@ -271,9 +271,10 @@ export const applyExpoAppDelegatePatch = (contents: string): string => {
     }
   );
 
-  if (!APP_AUTH_DELEGATE_PROPERTY_PATTERN.test(contents)) {
+  // A property that is only commented out counts as absent, as the overrides do.
+  if (!APP_AUTH_DELEGATE_PROPERTY_PATTERN.test(withoutComments(contents).code)) {
     const reactNativeFactoryPattern =
-      /^(\s*)(?:public\s+)?var\s+reactNativeFactory\s*:\s*RCTReactNativeFactory\?\s*$/m;
+      /^(\s*)(?:(?:public|internal|fileprivate|private)\s+)?var\s+reactNativeFactory\s*:\s*RCTReactNativeFactory\?\s*$/m;
     const factoryMatch = contents.match(reactNativeFactoryPattern);
     if (factoryMatch) {
       const indent = factoryMatch[1];
