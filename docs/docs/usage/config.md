@@ -63,6 +63,7 @@ With `serviceConfiguration`, the authorization response's `iss` parameter is not
   - **token** - (`{ [name: string]: string }`) token requests: the code exchange and refresh.
   - **register** - (`{ [name: string]: string }`) registration requests.
 - **additionalHeaders** - (`{ [name: string]: string }`) headers for every request the call makes. When both options set the same header, `customHeaders` wins.
+- Header names must be HTTP tokens (letters, digits and ``!#$%&'*+-.^_`|~``), and values must not contain control characters other than tab. The call throws a config error otherwise.
 - **connectionTimeoutSeconds** - (`number`) the request timeout in seconds. Must be a positive number. When absent, the platform default applies: 60 seconds on iOS, 15 seconds on Android.
 
 ## Platform differences

@@ -61,6 +61,19 @@ class ConnectionsTest {
   }
 
   @Test
+  fun aHeaderTheConnectionRefusesFailsTheCallInsteadOfCrashing() {
+    // setRequestProperty throws IllegalArgumentException for a CR or LF (Android's OkHttp-based
+    // connection also for other control and non-ASCII characters); JS validation stops most of
+    // these, and the builder turns the rest into the IOException AppAuth's tasks catch.
+    for (headers in listOf(mapOf("X-Test" to "a\r\nInjected: 1"), mapOf("X-Test\nInjected" to "a"))) {
+      val builder = HttpConnectionBuilder(ConnectionOptions(headers, 1000, allowInsecureHttp = false))
+      val error = assertThrows(IOException::class.java) { builder.open("https://issuer.example/token") }
+      assertTrue(error.cause is IllegalArgumentException)
+      assertFalse(error.message, error.message!!.contains("Injected: 1"))
+    }
+  }
+
+  @Test
   fun insecureModeKeepsTlsVerification() {
     // The 9.x trust-all socket factory and hostname verifier are gone.
     val connection =

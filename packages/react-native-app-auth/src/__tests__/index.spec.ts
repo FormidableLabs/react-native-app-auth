@@ -498,6 +498,67 @@ describe('AppAuth', () => {
       }).toThrow('Config error: connectionTimeoutSeconds must be a number');
     });
 
+    describe('header names and values', () => {
+      // Android's HttpURLConnection throws IllegalArgumentException for these, outside what
+      // AppAuth's background tasks catch; iOS would hand them to URLSession.
+      const badNames = ['Bad Name', 'X-Colon:', '', 'X-Ünicode', 'X-Line\r\nInjected', 'X(paren)'];
+      const badValues = ['a\r\nInjected: 1', 'a\rb', 'a\nb', 'a\u0000b', 'a\u0001b', 'a\u001fb', 'a\u007fb', 'a\u0085b'];
+
+      it.each(badNames)('rejects the customHeaders name %j', name => {
+        expect(() => {
+          authorize({ ...config, customHeaders: { token: { [name]: 'value' } } });
+        }).toThrow('Config error: header names must be HTTP tokens (RFC 9110)');
+      });
+
+      it.each(badValues)('rejects the customHeaders value %j', value => {
+        expect(() => {
+          authorize({ ...config, customHeaders: { authorize: { 'X-Ok': value } } });
+        }).toThrow('Config error: the value of header "X-Ok" contains a control character');
+      });
+
+      it.each(badNames)('rejects the additionalHeaders name %j', name => {
+        expect(() => {
+          authorize({ ...config, additionalHeaders: { [name]: 'value' } });
+        }).toThrow('Config error: header names must be HTTP tokens (RFC 9110)');
+      });
+
+      it.each(badValues)('rejects the additionalHeaders value %j', value => {
+        expect(() => {
+          authorize({ ...config, additionalHeaders: { 'X-Ok': value } });
+        }).toThrow('Config error: the value of header "X-Ok" contains a control character');
+      });
+
+      it('does not echo the header value in the error', () => {
+        expect(() => {
+          authorize({ ...config, additionalHeaders: { Authorization: 'Bearer secret\n' } });
+        }).toThrow(expect.objectContaining({ message: expect.not.stringContaining('secret') }));
+      });
+
+      it('accepts every token character in names, and tab, spaces and non-ASCII text in values', () => {
+        const customHeaders = { token: { "!#$%&'*+-.^_`|~09AZaz": 'a\tb c', 'X-Tenant': 'café' } };
+        const additionalHeaders = { 'X-Request-Id': ' padded\t' };
+        authorize({ ...config, customHeaders, additionalHeaders });
+        expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ customHeaders, additionalHeaders }));
+      });
+
+      it('checks the headers of register and refresh too', () => {
+        expect(() => {
+          register({ ...registerConfig, additionalHeaders: { 'X-Ok': 'a\nb' } });
+        }).toThrow('contains a control character');
+        expect(() => {
+          register({ ...registerConfig, customHeaders: { register: { 'Bad Name': 'v' } } });
+        }).toThrow('header names must be HTTP tokens');
+        expect(() => {
+          refresh({ ...config, customHeaders: { token: { 'X-Ok': 'a\rb' } } }, { refreshToken });
+        }).toThrow('contains a control character');
+        expect(() => {
+          refresh({ ...config, additionalHeaders: { 'Bad:Name': 'v' } }, { refreshToken });
+        }).toThrow('header names must be HTTP tokens');
+        expect(mockRegister).not.toHaveBeenCalled();
+        expect(mockRefresh).not.toHaveBeenCalled();
+      });
+    });
+
     it('calls the native wrapper with the correct args on iOS', () => {
       authorize(config);
       expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest());

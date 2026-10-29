@@ -78,7 +78,14 @@ class HttpConnectionBuilder(val options: ConnectionOptions) : ConnectionBuilder 
     connection.readTimeout = options.timeoutMillis
     connection.instanceFollowRedirects = false
     for ((name, value) in options.headers) {
-      connection.setRequestProperty(name, value)
+      // A control character in a name or value (on Android also non-ASCII) throws
+      // IllegalArgumentException; turn it into an IOException for the reason above. The message
+      // leaves out the platform's, which can quote the value.
+      try {
+        connection.setRequestProperty(name, value)
+      } catch (error: IllegalArgumentException) {
+        throw IOException("The connection refused the header \"$name\" or its value", error)
+      }
     }
     return connection
   }
