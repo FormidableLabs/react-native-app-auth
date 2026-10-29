@@ -177,6 +177,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** apps that pass their own `state`.
 - **What to do:** generate a new `state` for every sign-in. Never reuse a fixed value.
 
+### Built-in parameters cannot be set in `additionalParameters`
+
+- **What changed:** `authorize` rejects `client_id`, `redirect_uri`, `response_type`, `scope`, `code_challenge` and `code_challenge_method` in `additionalParameters` before opening the browser. iOS sent them a second time; Android already refused them.
+- **Who is affected:** apps that pass one of these keys in `additionalParameters`.
+- **What to do:** set them through `clientId`, `redirectUrl` and `scopes`, and leave PKCE to `usePKCE`.
+
 ### Options belong to each call
 
 - **What changed:** headers, timeouts, the insecure flag, the client secret and `clientAuthMethod` apply only to the call they are passed to. A `refresh` during an `authorize` no longer changes that authorize's code exchange.

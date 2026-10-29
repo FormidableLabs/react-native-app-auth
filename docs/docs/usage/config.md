@@ -52,6 +52,7 @@ With `serviceConfiguration`, the authorization response's `iss` parameter is not
 - **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the authorization request. Values must be strings. For example, `{ prompt: 'login' }` adds `prompt=login`.
   If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it
   must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored.
+  `authorize` rejects `client_id`, `redirect_uri`, `response_type`, `scope`, `code_challenge` and `code_challenge_method` here: the library sends them from the config.
 - **useNonce** - (`boolean`, default `true`) sends a `nonce`. Set `false` for providers that reject it. To choose the nonce yourself, pass it as `additionalParameters.nonce`.
 - **usePKCE** - (`boolean`, default `true`) sends a PKCE code challenge. Set `false` for providers that reject it.
 - **skipCodeExchange** - (`boolean`, default `false`) returns the authorization code instead of exchanging it for tokens, for apps that exchange the code on their own server.

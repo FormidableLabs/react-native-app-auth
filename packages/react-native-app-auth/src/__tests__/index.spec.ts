@@ -498,6 +498,30 @@ describe('AppAuth', () => {
       }).toThrow('Config error: connectionTimeoutSeconds must be a number');
     });
 
+    describe('reserved additionalParameters', () => {
+      // The library sends these itself. iOS would send a second copy (AppAuth appends) and Android's
+      // AppAuth builder throws, so both platforms reject them before the native call.
+      it.each(['client_id', 'redirect_uri', 'response_type', 'scope', 'code_challenge', 'code_challenge_method'])(
+        'rejects %s on both platforms',
+        key => {
+          for (const platform of ['ios', 'android']) {
+            require('react-native').Platform.OS = platform;
+            expect(() => {
+              authorize({ ...config, additionalParameters: { prompt: 'login', [key]: 'x' } });
+            }).toThrow(`Config error: additionalParameters cannot set "${key}"; the library sends it`);
+          }
+          require('react-native').Platform.OS = 'ios';
+          expect(mockAuthorize).not.toHaveBeenCalled();
+        }
+      );
+
+      it('keeps the documented state and nonce overrides and other parameters', () => {
+        const additionalParameters = { state: 'app-state', nonce: 'app-nonce', prompt: 'login' as const, claims: '{}', Client_ID: 'x' };
+        authorize({ ...config, additionalParameters });
+        expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ additionalParameters }));
+      });
+    });
+
     describe('header names and values', () => {
       // Android's HttpURLConnection throws IllegalArgumentException for these, outside what
       // AppAuth's background tasks catch; iOS would hand them to URLSession.

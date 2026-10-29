@@ -133,6 +133,29 @@ export const validateAdditionalHeaders = (headers: unknown): void => {
   validateHeaderEntries(headers);
 };
 
+// Parameters the library sends itself. `state` and `nonce` are documented overrides and stay allowed.
+const reservedAuthorizationParameters = [
+  'client_id',
+  'redirect_uri',
+  'response_type',
+  'scope',
+  'code_challenge',
+  'code_challenge_method',
+];
+
+export const validateAuthorizationParameters = (parameters: unknown): void => {
+  if (!parameters || typeof parameters !== 'object') {
+    return;
+  }
+
+  Object.keys(parameters).forEach(key => {
+    invariant(
+      !reservedAuthorizationParameters.includes(key),
+      `Config error: additionalParameters cannot set "${key}"; the library sends it`
+    );
+  });
+};
+
 export const validateConnectionTimeoutSeconds = (timeout: unknown): void => {
   if (!timeout) {
     return;

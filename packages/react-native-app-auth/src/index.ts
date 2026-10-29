@@ -29,6 +29,7 @@ import type {
 } from './types';
 import {
   validateAdditionalHeaders,
+  validateAuthorizationParameters,
   validateClientId,
   validateConnectionTimeoutSeconds,
   validateHeaders,
@@ -165,6 +166,7 @@ export function authorize(config: AnyAuthConfiguration): Promise<AuthorizeResult
   validateHeaders(config.customHeaders);
   validateAdditionalHeaders(config.additionalHeaders);
   validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
+  validateAuthorizationParameters(config.additionalParameters);
 
   return callNative(module => module.authorize(request));
 }
