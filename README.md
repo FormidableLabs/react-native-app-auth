@@ -74,7 +74,6 @@ These providers have no discovery, so you configure the authorization and token 
 - [Strava](https://developers.strava.com/docs/authentication) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/strava))
 - [Spotify](https://developer.spotify.com/documentation/general/guides/authorization-guide/) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/spotify))
 - [Unsplash](https://unsplash.com/documentation) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/unsplash))
-- [Imgur](https://apidocs.imgur.com) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/imgur))
 
 ## Why AppAuth
 
