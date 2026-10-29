@@ -1,7 +1,6 @@
 package com.rnappauth.protocol
 
 import android.net.Uri
-import com.rnappauth.browser.BrowserAllowList
 import com.rnappauth.core.ServiceConfig
 import com.rnappauth.flow.IssuerPolicy
 import com.rnappauth.requests.AuthorizeRequest
@@ -20,10 +19,12 @@ import net.openid.appauth.EndSessionRequest
 import net.openid.appauth.RegistrationRequest
 import net.openid.appauth.ResponseTypeValues
 import net.openid.appauth.TokenRequest
+import net.openid.appauth.browser.BrowserMatcher
 
 /** Builds AppAuth's request and configuration objects from parsed requests, as 9.x built them. */
 object AppAuthRequests {
   private const val ISS_PARAMETER_SUPPORTED = "authorization_response_iss_parameter_supported"
+  private val NO_BROWSER = BrowserMatcher { false }
 
   /** Endpoints passed by the app. The issuer check needs a discovered issuer, so it does not apply. */
   fun configuration(endpoints: ServiceConfigurationRequest): ServiceConfig {
@@ -129,10 +130,14 @@ object AppAuthRequests {
       else -> ClientSecretBasic(clientSecret)
     }
 
-  /** The AppAuth configuration for one call: its connection, its browsers, its insecure mode. */
-  fun appAuthConfiguration(connection: ConnectionOptions, browsers: List<String>?): AppAuthConfiguration =
+  /**
+   * The AppAuth configuration for one token or registration call: its connection and its insecure
+   * mode. The library opens browsers itself, so the call needs none; matching no browser keeps
+   * `AuthorizationService` from binding the Custom Tabs service on every call.
+   */
+  fun appAuthConfiguration(connection: ConnectionOptions): AppAuthConfiguration =
     AppAuthConfiguration.Builder()
-      .setBrowserMatcher(BrowserAllowList.matcher(browsers))
+      .setBrowserMatcher(NO_BROWSER)
       .setConnectionBuilder(HttpConnectionBuilder(connection))
       .setSkipIssuerHttpsCheck(connection.allowInsecureHttp)
       .build()

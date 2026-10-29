@@ -134,6 +134,9 @@ class BrowserLauncher(
     check(activity != null && !activity.isFinishing && !activity.isDestroyed) {
       "No foreground activity available to open the browser"
     }
+    check(Foreground.allowsLaunch()) {
+      "The app is in the background, so the browser cannot open; start the flow while the app is on screen"
+    }
     activity.startActivity(RNAppAuthActivity.launchIntent(activity, launch))
     return LaunchOutcome.Started
   }

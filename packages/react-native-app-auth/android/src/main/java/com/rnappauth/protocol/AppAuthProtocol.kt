@@ -56,7 +56,7 @@ class AppAuthProtocol(private val context: Context) {
     try {
       val response = (delivery.outcome as RedirectOutcome.Redirect).response as AuthorizationResponse
       val request = response.createTokenExchangeRequest(options.additionalParameters)
-      service = AuthorizationService(context, AppAuthRequests.appAuthConfiguration(options.connection, null))
+      service = AuthorizationService(context, AppAuthRequests.appAuthConfiguration(options.connection))
       perform(
         service,
         request,
@@ -75,7 +75,7 @@ class AppAuthProtocol(private val context: Context) {
     var service: AuthorizationService? = null
     try {
       val tokenRequest = AppAuthRequests.refresh(configuration, request)
-      service = AuthorizationService(context, AppAuthRequests.appAuthConfiguration(connection, request.androidAllowCustomBrowsers))
+      service = AuthorizationService(context, AppAuthRequests.appAuthConfiguration(connection))
       perform(
         service,
         tokenRequest,
@@ -94,7 +94,7 @@ class AppAuthProtocol(private val context: Context) {
     var service: AuthorizationService? = null
     try {
       val registration = AppAuthRequests.registration(configuration, request)
-      service = AuthorizationService(context, AppAuthRequests.appAuthConfiguration(connection, null))
+      service = AuthorizationService(context, AppAuthRequests.appAuthConfiguration(connection))
       val owned = service
       owned.performRegistrationRequest(registration) { response, error ->
         owned.dispose()
