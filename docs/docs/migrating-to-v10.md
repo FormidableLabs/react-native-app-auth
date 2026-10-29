@@ -247,7 +247,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### `clientId` not needed for logout
 
-- **What changed:** `EndSessionConfiguration` no longer requires `clientId`, and logout's browser options are typed.
+- **What changed:** `EndSessionConfiguration` no longer requires `clientId`, and logout's browser options are typed. A `clientId` you still pass is accepted and not sent.
 - **Who is affected:** TypeScript apps.
 - **What to do:** nothing.
 
@@ -366,8 +366,8 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 ### The config type selects the result
 
 - **What changed:** `AuthConfiguration` resolves `AuthorizeTokenResult`, which has no `authorizationCode`. A config with `skipCodeExchange: true` is a `CodeAuthConfiguration` and resolves `AuthorizeCodeResult`. `AnyAuthConfiguration` resolves the `AuthorizeResult` union, which you narrow with `'authorizationCode' in result`. A 9.x config typed `AuthConfiguration` with `skipCodeExchange: true` no longer compiles.
-- **Who is affected:** TypeScript apps that skip the exchange or read `authorizationCode`.
-- **What to do:** type such configs as `CodeAuthConfiguration`.
+- **Who is affected:** TypeScript apps that skip the exchange or read `authorizationCode`. This includes a config declared without a type: in `const config = { ..., skipCodeExchange: true }` TypeScript widens the flag to `boolean`, so `authorize(config)` resolves the union and `result.authorizationCode` no longer compiles.
+- **What to do:** type such configs as `CodeAuthConfiguration`, or keep the literal with `skipCodeExchange: true as const`.
 
 ### Other type changes
 

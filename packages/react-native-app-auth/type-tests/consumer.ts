@@ -104,6 +104,13 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
   // @ts-expect-error the code result carries no refresh token
   code.refreshToken;
 
+  // An untyped config widens `skipCodeExchange: true` to boolean, so it resolves the union; declaring
+  // the config or keeping the literal resolves the code.
+  const untyped = { ...options, skipCodeExchange: true };
+  const fromUntyped = await authorize(untyped);
+  const literal = { ...options, skipCodeExchange: true as const };
+  const fromLiteral = await authorize(literal);
+
   // A runtime boolean or an AnyAuthConfiguration: the union, which has to be narrowed.
   const either = await authorize({ ...options, skipCodeExchange });
   const anyConfig: AnyAuthConfiguration = { ...options, skipCodeExchange };
@@ -148,6 +155,11 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     },
     { idToken: 'id-token', postLogoutRedirectUrl: 'com.example.app:/logout' }
   );
+  // A 9.x inline logout config with a clientId still compiles.
+  await logout(
+    { issuer, clientId: 'client-id' },
+    { idToken: 'id-token', postLogoutRedirectUrl: 'com.example.app:/logout' }
+  );
 
   // cancel() takes nothing and says whether a flow was cancelled.
   const cancelled = await cancel();
@@ -164,6 +176,8 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     Expect<Equal<typeof inlineCode, AuthorizeCodeResult>>,
     Expect<Equal<typeof either, AuthorizeResult>>,
     Expect<Equal<typeof fromAnyConfig, AuthorizeResult>>,
+    Expect<Equal<typeof fromUntyped, AuthorizeResult>>,
+    Expect<Equal<typeof fromLiteral, AuthorizeCodeResult>>,
     Expect<Equal<typeof resumed, AuthorizeTokenResult | null>>,
     Expect<Equal<typeof resumedFromConfig, AuthorizeTokenResult | null>>,
     Expect<Equal<typeof resumedCode, AuthorizeCodeResult | null>>,

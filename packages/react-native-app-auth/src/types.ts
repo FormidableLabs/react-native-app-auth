@@ -122,6 +122,8 @@ export type AnyAuthConfiguration = AuthOptions & { skipCodeExchange?: boolean };
 /** 10.0: `clientId` is no longer required (9.x required it and never used it). Browser options
  *  that the runtime already honoured are now typed. */
 export type EndSessionConfiguration = BaseConfiguration & {
+  /** Accepted so 9.x logout configs still compile; logout does not send it. */
+  clientId?: string;
   additionalParameters?: { [name: string]: string };
   dangerouslyAllowInsecureHttpRequests?: boolean;
   iosPrefersEphemeralSession?: boolean;
