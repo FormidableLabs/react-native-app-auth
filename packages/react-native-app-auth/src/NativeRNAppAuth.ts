@@ -39,6 +39,7 @@ export type NativeAuthorizeResult = {
   authorizationCode?: string;
   state?: string;
   codeVerifier?: string;
+  nonce?: string;
 };
 
 export type NativeRefreshResult = {

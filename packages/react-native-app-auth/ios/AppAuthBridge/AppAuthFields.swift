@@ -45,7 +45,7 @@ extension AuthorizationFields {
       authorizationCode: response.authorizationCode, state: response.state, scope: response.scope,
       accessToken: response.accessToken, accessTokenExpirationDate: response.accessTokenExpirationDate,
       idToken: response.idToken, tokenType: response.tokenType, additionalParameters: response.additionalParameters,
-      codeVerifier: response.request.codeVerifier)
+      codeVerifier: response.request.codeVerifier, nonce: response.request.nonce)
   }
 }
 

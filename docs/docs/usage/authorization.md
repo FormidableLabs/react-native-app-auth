@@ -41,6 +41,7 @@ With `skipCodeExchange: true`, `authorize` resolves an `AuthorizeCodeResult` ins
 - **scopes** - (`string[]`) the requested scopes
 - **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response
 - **codeVerifier** - (`string`, optional) the PKCE code verifier, present when PKCE was used
+- **nonce** - (`string`, optional) the nonce sent with the request, present when one was sent (`useNonce`, the default, or `additionalParameters.nonce`). The server that exchanges the code must check that the ID token's `nonce` claim equals it.
 - **accessToken**, **accessTokenExpirationDate**, **idToken**, **tokenType** - (optional) only when the provider returned tokens with the authorization response (hybrid flows)
 
 In TypeScript the config type selects the result type:
@@ -132,6 +133,6 @@ if (result) {
 
 Call it before you start any new `authorize()`. A new authorize or logout discards a waiting result, and Android logs a warning when it does.
 
-Pass the same configuration as the interrupted `authorize`. The library does not save the client secret or the exchange options with the browser result, so your app supplies them again. `additionalParameters`, `clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`, `customHeaders` and `connectionTimeoutSeconds` mean the same as in `authorize`. With `skipCodeExchange: true`, recovery returns the authorization code and the original PKCE verifier without exchanging the code.
+Pass the same configuration as the interrupted `authorize`. The library does not save the client secret or the exchange options with the browser result, so your app supplies them again. `additionalParameters`, `clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`, `customHeaders` and `connectionTimeoutSeconds` mean the same as in `authorize`. With `skipCodeExchange: true`, recovery returns the authorization code, the original PKCE verifier and nonce without exchanging the code.
 
 A waiting result is claimed once: later calls resolve `null`, even after a failed exchange. If recovery fails, start a new sign-in. A running `authorize()` receives its own result; `resumePendingAuthorize` does not touch it.

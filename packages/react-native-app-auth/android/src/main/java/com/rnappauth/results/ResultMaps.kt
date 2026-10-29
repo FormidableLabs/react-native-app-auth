@@ -30,6 +30,7 @@ data class AuthorizationFields(
   val tokenType: String?,
   val additionalParameters: Map<String, String>?,
   val codeVerifier: String?,
+  val nonce: String?,
 )
 
 /** The fields of an AppAuth RegistrationResponse. The two dates are epoch seconds (RFC 7591). */
@@ -73,6 +74,7 @@ object ResultMaps {
       put("scopes", scopes(authorization.scope))
       put("additionalParameters", flat(authorization.additionalParameters))
       if (!authorization.codeVerifier.isNullOrEmpty()) put("codeVerifier", authorization.codeVerifier)
+      if (!authorization.nonce.isNullOrEmpty()) put("nonce", authorization.nonce)
       putIfPresent("accessToken", authorization.accessToken)
       putIfPresent("accessTokenExpirationDate", authorization.accessTokenExpirationTime?.let(::formatMillis))
       putIfPresent("idToken", authorization.idToken)

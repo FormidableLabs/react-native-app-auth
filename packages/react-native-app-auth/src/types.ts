@@ -170,6 +170,10 @@ export interface AuthorizeCodeResult {
   additionalParameters?: { [name: string]: string };
   /** Present when PKCE was used. */
   codeVerifier?: string;
+  /** The nonce sent with the request; present when one was sent (`useNonce`, the default, or
+   *  `additionalParameters.nonce`). The server that exchanges the code checks the ID token's `nonce`
+   *  against it. */
+  nonce?: string;
   /** Only when the provider returned tokens on the front channel (hybrid flows). */
   accessToken?: string;
   accessTokenExpirationDate?: string;

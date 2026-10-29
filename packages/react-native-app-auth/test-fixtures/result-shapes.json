@@ -32,6 +32,7 @@
         "scopes": { "type": "string[]", "ios": "always", "android": "always" },
         "additionalParameters": { "type": "map", "ios": "always", "android": "always" },
         "codeVerifier": { "type": "string", "ios": "only when PKCE was used (verifier non-nil)", "android": "only when PKCE was used (non-empty)" },
+        "nonce": { "type": "string", "ios": "absent", "android": "absent", "10.0": "only when a nonce was sent (non-empty), as codeVerifier" },
         "accessToken": { "type": "string", "ios": "always; \"\" if nil", "android": "always; null if absent", "10.0": "optional (front-channel tokens only)" },
         "accessTokenExpirationDate": { "type": "string(date)", "ios": "always; \"\" if nil", "android": "KEY IS accessTokenExpirationTime, omitted if null", "10.0": "accessTokenExpirationDate on both, optional" },
         "idToken": { "type": "string", "ios": "always; \"\" if nil", "android": "always; null if absent", "10.0": "optional" },

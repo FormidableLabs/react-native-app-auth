@@ -28,6 +28,7 @@ fun AuthorizationResponse.fields(): AuthorizationFields =
     tokenType = tokenType,
     additionalParameters = additionalParameters,
     codeVerifier = request.codeVerifier,
+    nonce = request.nonce,
   )
 
 fun RegistrationResponse.fields(): RegistrationFields =

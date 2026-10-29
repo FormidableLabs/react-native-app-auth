@@ -29,6 +29,7 @@ class ResultMapsTest {
       tokenType = "Bearer",
       additionalParameters = mapOf("session_state" to "s"),
       codeVerifier = "verifier",
+      nonce = "nonce",
     )
   private val registration =
     RegistrationFields(
@@ -60,7 +61,7 @@ class ResultMapsTest {
   @Test
   fun absentValuesOmitTheirKeys() {
     val emptyToken = TokenFields(null, null, null, null, null, null)
-    val emptyAuthorization = AuthorizationFields(null, null, null, null, null, null, null, null, null)
+    val emptyAuthorization = AuthorizationFields(null, null, null, null, null, null, null, null, null, null)
     assertEquals(
       mapOf("authorizeAdditionalParameters" to emptyMap<String, String>(), "tokenAdditionalParameters" to emptyMap<String, String>(), "scopes" to emptyList<String>()),
       ResultMaps.authorizeTokens(emptyToken, emptyAuthorization),
@@ -97,6 +98,15 @@ class ResultMapsTest {
   fun codeVerifierOnlyWhenPkceWasUsed() {
     assertFalse("codeVerifier" in ResultMaps.authorizeCode(authorization.copy(codeVerifier = null)))
     assertFalse("codeVerifier" in ResultMaps.authorizeCode(authorization.copy(codeVerifier = "")))
+  }
+
+  @Test
+  fun nonceOnlyWhenOneWasSent() {
+    // As codeVerifier: a backend that exchanges the code checks the ID token's nonce against it.
+    assertEquals("nonce", ResultMaps.authorizeCode(authorization)["nonce"])
+    assertFalse("nonce" in ResultMaps.authorizeCode(authorization.copy(nonce = null)))
+    assertFalse("nonce" in ResultMaps.authorizeCode(authorization.copy(nonce = "")))
+    assertFalse("nonce" in ResultMaps.authorizeTokens(token, authorization))
   }
 
   // ---- Registration dates (#1131, V5) ----

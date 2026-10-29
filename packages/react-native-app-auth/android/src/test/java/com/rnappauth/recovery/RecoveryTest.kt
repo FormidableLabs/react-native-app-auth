@@ -68,7 +68,7 @@ class RecoveryTest {
    * Its `state` is the one the last launch sent, which is what a live flow expects.
    */
   private fun response(pkce: Boolean = true, state: String = platform.launches.lastOrNull()?.state ?: "state"): Delivery {
-    val fields = AuthorizationFields("fixture-code", state, "profile", null, null, null, null, emptyMap(), if (pkce) VERIFIER else null)
+    val fields = AuthorizationFields("fixture-code", state, "profile", null, null, null, null, emptyMap(), if (pkce) VERIFIER else null, null)
     return Delivery(
       Any(),
       state,

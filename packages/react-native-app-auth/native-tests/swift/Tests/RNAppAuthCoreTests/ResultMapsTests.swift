@@ -13,7 +13,8 @@ final class ResultMapsTests: XCTestCase {
     additionalParameters: ["token_extra": "t"])
   static let authorization = AuthorizationFields(
     authorizationCode: "code", state: "state", scope: "openid profile", accessToken: "front", accessTokenExpirationDate: date,
-    idToken: "front-id", tokenType: "Bearer", additionalParameters: ["session_state": "s"], codeVerifier: "verifier")
+    idToken: "front-id", tokenType: "Bearer", additionalParameters: ["session_state": "s"], codeVerifier: "verifier",
+    nonce: "nonce")
   static let registration = RegistrationFields(
     clientId: "client", clientIdIssuedAt: date, clientSecret: "secret", clientSecretExpiresAt: date,
     registrationAccessToken: "rat", registrationClientUri: "https://issuer.example/register/client",
@@ -61,6 +62,12 @@ final class ResultMapsTests: XCTestCase {
     XCTAssertEqual(code["state"] as? String, "state")
     XCTAssertEqual(code["codeVerifier"] as? String, "verifier")
     XCTAssertNil(ResultMaps.authorizeCode(AuthorizationFields(codeVerifier: ""))["codeVerifier"])
+    // The nonce follows the verifier's rule: only when one was sent, so a backend that exchanges the
+    // code can check the ID token's nonce (OIDC Core 3.1.3.7).
+    XCTAssertEqual(code["nonce"] as? String, "nonce")
+    XCTAssertNil(ResultMaps.authorizeCode(AuthorizationFields(nonce: ""))["nonce"])
+    XCTAssertNil(ResultMaps.authorizeCode(AuthorizationFields(nonce: nil))["nonce"])
+    XCTAssertNil(ResultMaps.authorizeTokens(Self.token, Self.authorization)["nonce"])
     XCTAssertNil(code["accessTokenExpirationTime"])
   }
 

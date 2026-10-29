@@ -101,6 +101,7 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
   const code = await authorize(codeConfig);
   const inlineCode = await authorize({ ...config, skipCodeExchange: true });
   const verifier: string | undefined = code.codeVerifier;
+  const nonce: string | undefined = code.nonce;
   // @ts-expect-error the code result carries no refresh token
   code.refreshToken;
 
@@ -196,7 +197,7 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     Expect<Equal<typeof ended, EndSessionResult>>,
     Expect<Equal<typeof cancelled, boolean>>,
   ];
-  return [verifier, status, nextRefreshToken, authorizeParameters, tokenParameters];
+  return [verifier, nonce, status, nextRefreshToken, authorizeParameters, tokenParameters];
 }
 
 // A hand-built result, as in a test mock, needs both maps.

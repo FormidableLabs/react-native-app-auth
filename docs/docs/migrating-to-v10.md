@@ -321,6 +321,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** Android apps reading front-channel tokens.
 - **What to do:** read `accessTokenExpirationDate`.
 
+### Skip-exchange result carries the nonce
+
+- **What changed:** with `skipCodeExchange: true`, the result includes the `nonce` that was sent, on both platforms (9.x never returned it).
+- **Who is affected:** apps that exchange the code on their own server.
+- **What to do:** send `nonce` to the server with the code and verifier, and check it against the ID token's `nonce` claim.
+
 ### Registration dates
 
 - **What changed:** `clientIdIssuedAt` and `clientSecretExpiresAt` are correct dates (Android 9.x produced 1970 dates). A secret that never expires leaves `clientSecretExpiresAt` out.

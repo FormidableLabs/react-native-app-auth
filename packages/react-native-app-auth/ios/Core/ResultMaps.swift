@@ -39,11 +39,12 @@ public struct AuthorizationFields {
   public var tokenType: String?
   public var additionalParameters: [String: Any]?
   public var codeVerifier: String?
+  public var nonce: String?
 
   public init(
     authorizationCode: String? = nil, state: String? = nil, scope: String? = nil, accessToken: String? = nil,
     accessTokenExpirationDate: Date? = nil, idToken: String? = nil, tokenType: String? = nil,
-    additionalParameters: [String: Any]? = nil, codeVerifier: String? = nil
+    additionalParameters: [String: Any]? = nil, codeVerifier: String? = nil, nonce: String? = nil
   ) {
     self.authorizationCode = authorizationCode
     self.state = state
@@ -54,6 +55,7 @@ public struct AuthorizationFields {
     self.tokenType = tokenType
     self.additionalParameters = additionalParameters
     self.codeVerifier = codeVerifier
+    self.nonce = nonce
   }
 }
 
@@ -120,6 +122,7 @@ public enum ResultMaps {
     map["scopes"] = scopes(authorization.scope)
     map["additionalParameters"] = flat(authorization.additionalParameters)
     if let verifier = authorization.codeVerifier, !verifier.isEmpty { map["codeVerifier"] = verifier }
+    if let nonce = authorization.nonce, !nonce.isEmpty { map["nonce"] = nonce }
     map["accessToken"] = authorization.accessToken
     map["accessTokenExpirationDate"] = authorization.accessTokenExpirationDate.map(format)
     map["idToken"] = authorization.idToken
