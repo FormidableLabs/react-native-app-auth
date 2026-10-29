@@ -29,8 +29,9 @@ import net.openid.appauth.browser.BrowserSelector
  * Auth Tab can take it, and starts RNAppAuthActivity with the launch, which opens the browser and
  * reports back through [BrowserResultSink]. A failure rejects the flow; none reaches the app.
  *
- * Everything runs on the main thread. [shouldLaunch] is asked last, right before the activity
- * starts, and records the request's `state` for the flow.
+ * Everything runs on the main thread. [shouldLaunch] is asked once every check of the request has
+ * passed and records the request's `state` for the flow; the foreground checks follow it, right
+ * before the activity starts.
  */
 class BrowserLauncher(
   private val context: Context,

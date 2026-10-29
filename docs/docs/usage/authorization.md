@@ -110,7 +110,7 @@ In both cases the call rejects with `authentication_error` and the code is never
 
 On Android the library opens the browser from its own activity. By default it uses an Auth Tab where the browser supports one, and a Custom Tab otherwise; see the [Android browser options](./config#android-browser-options). If the browser step ends without a result, the call rejects: with `user_cancelled` when the browser had opened, otherwise with `authentication_failed`.
 
-Start `authorize` and `logout` while the app is on screen. Android 10 and later do not let an app in the background open the browser, so on Android a call made then (from a timer or a push handler, say) rejects at once with `authentication_failed` or `end_session_failed`, on every API level.
+Start `authorize` and `logout` while the app is on screen. Android 10 and later do not let an app in the background open the browser, so on Android a call made then (from a timer or a push handler, say) rejects with `authentication_failed` or `end_session_failed` instead of opening a browser, on every API level.
 
 With a full browser app (`chrome`, `firefox` or `samsung` in `androidAllowCustomBrowsers`), the user can switch back to your app before finishing. The library counts that as closing the browser: the call rejects with `user_cancelled`, and a redirect that arrives later is ignored, not kept for `resumePendingAuthorize()`. A Custom Tab or an Auth Tab does not have this problem, so prefer the `…CustomTab` names.
 
