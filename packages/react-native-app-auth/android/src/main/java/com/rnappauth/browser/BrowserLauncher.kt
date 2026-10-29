@@ -30,7 +30,7 @@ import net.openid.appauth.browser.BrowserSelector
  * reports back through [BrowserResultSink]. A failure rejects the flow; none reaches the app.
  *
  * Everything runs on the main thread. [shouldLaunch] is asked once every check of the request has
- * passed and records the request's `state` for the flow; the foreground checks follow it, right
+ * passed and records the request's `state` for the flow; the activity check follows it, right
  * before the activity starts.
  */
 class BrowserLauncher(
@@ -134,9 +134,6 @@ class BrowserLauncher(
     val activity = currentActivity()
     check(activity != null && !activity.isFinishing && !activity.isDestroyed) {
       "No foreground activity available to open the browser"
-    }
-    check(Foreground.allowsLaunch()) {
-      "The app is in the background, so the browser cannot open; start the flow while the app is on screen"
     }
     activity.startActivity(RNAppAuthActivity.launchIntent(activity, launch))
     return LaunchOutcome.Started

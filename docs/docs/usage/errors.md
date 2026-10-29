@@ -43,7 +43,7 @@ The provider's `error` value becomes the code as it is, so any string your provi
 Library errors:
 
 - `service_configuration_fetch_error` - could not fetch the discovery document, including, on Android, an `http://` issuer without `dangerouslyAllowInsecureHttpRequests`. An `http://` endpoint in `serviceConfiguration` without the flag fails with the call's own code instead (`token_exchange_failed`, `token_refresh_failed` or `registration_failed`)
-- `authentication_failed` - the authorization could not start or failed without a provider error, for example no window to present the sign-in on, or on Android an app in the background
+- `authentication_failed` - the authorization could not start or failed without a provider error, for example no window to present the sign-in on
 - `authentication_error` - the authorization response failed a check: a missing or mismatched `state`, a failed [`iss` check](./authorization#the-iss-check), or on Android an Auth Tab verification failure or timeout
 - `token_exchange_failed` - could not exchange the authorization code, including an ID token that failed validation
 - `token_refresh_failed` - could not exchange the refresh token for new tokens

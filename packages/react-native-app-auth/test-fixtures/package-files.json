@@ -18,7 +18,6 @@
     "android/src/main/java/com/rnappauth/browser/BrowserPath.kt",
     "android/src/main/java/com/rnappauth/browser/BrowserResultSink.kt",
     "android/src/main/java/com/rnappauth/browser/CustomTabsWarmup.kt",
-    "android/src/main/java/com/rnappauth/browser/Foreground.kt",
     "android/src/main/java/com/rnappauth/browser/RedirectParsing.kt",
     "android/src/main/java/com/rnappauth/browser/RedirectReceivers.kt",
     "android/src/main/java/com/rnappauth/core/AppAuthCore.kt",
