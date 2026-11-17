@@ -30,6 +30,6 @@ const result = await authorize({
 ## Links
 
 - [Documentation](https://commerce.nearform.com/open-source/react-native-app-auth/)
-- [Migrating from 9.x to 10.0](https://commerce.nearform.com/open-source/react-native-app-auth/docs/migrating-to-v10)
+- [Migrating from 9.x to 10.0](https://github.com/FormidableLabs/react-native-app-auth/blob/main/docs/docs/migrating-to-v10.md)
 - [GitHub repository](https://github.com/FormidableLabs/react-native-app-auth)
 - [MIT licence](https://github.com/FormidableLabs/react-native-app-auth/blob/main/LICENSE)

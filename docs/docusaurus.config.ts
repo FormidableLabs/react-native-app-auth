@@ -20,6 +20,17 @@ const config: Config = {
       {
         docs: {
           sidebarPath: './sidebars.ts',
+          lastVersion: '9.x',
+          versions: {
+            current: {
+              label: '10.0 (next)',
+              path: 'next',
+              banner: 'unreleased',
+            },
+            '9.x': {
+              label: '9.x',
+            },
+          },
         },
         theme: {
           customCss: './src/css/custom.css',
@@ -77,6 +88,10 @@ const config: Config = {
           sidebarId: 'sidebar',
           position: 'left',
           label: 'Documentation',
+        },
+        {
+          type: 'docsVersionDropdown',
+          position: 'right',
         },
         {
           href: 'https://github.com/FormidableLabs/react-native-app-auth',

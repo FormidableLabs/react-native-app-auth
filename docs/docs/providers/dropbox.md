@@ -5,8 +5,8 @@ Dropbox provides an OAuth 2.0 endpoint for logging in with a Dropbox user's cred
 Notes:
 
 - Dropbox has no OpenID Connect discovery endpoint, so the config uses `serviceConfiguration`.
-- Dropbox requires a [client secret](/docs/client-secrets).
-- Dropbox access tokens expire after a few hours. `token_access_type: 'offline'` asks Dropbox for a refresh token, which you pass to [`refresh`](/docs/usage/refresh) to get a new access token.
+- Dropbox requires a [client secret](../client-secrets).
+- Dropbox access tokens expire after a few hours. `token_access_type: 'offline'` asks Dropbox for a refresh token, which you pass to [`refresh`](../usage/refresh) to get a new access token.
 
 ```js
 const config = {

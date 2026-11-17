@@ -21,7 +21,7 @@ Supported floors: React Native 0.86+, iOS 15.1+, Android API 24+, Expo SDK 57+ (
   - `src/__tests__/`, `plugin/src/__tests__/`, `plugin.fixture-coverage.spec.ts`: Jest tests.
 - `examples/demo/`: bare React Native app (workspace `rnaa-demo`) that links the library from the workspace.
 - `examples/expo-cng/`: Expo app using Continuous Native Generation. It is not a workspace and has its own Yarn version. It links the library in place with `portal:`.
-- `docs/`: the documentation site.
+- `docs/`: the documentation site (Docusaurus, versioned). `docs/docs/` is the next major, served at `/docs/next/`. `docs/versioned_docs/version-9.x/` is the published 9.x docs, served as the default at `/docs/`; put 9.x doc fixes there.
 - `.changeset/`: pending release notes.
 
 ## Commands

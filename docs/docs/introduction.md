@@ -58,5 +58,5 @@ Next steps:
 
 - [Configuration](./usage/config): every option.
 - [Authorization](./usage/authorization): the result, cancelling, and Android recovery.
-- [Providers](/docs/category/providers): example configs for common providers.
+- [Providers](./category/providers): example configs for common providers.
 - [Token storage](./token-storage): where to keep the tokens.

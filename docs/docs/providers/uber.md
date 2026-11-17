@@ -5,7 +5,7 @@ Uber provides an OAuth 2.0 endpoint for logging in with a Uber user's credential
 Notes:
 
 - Uber does not provide an OIDC discovery endpoint, so `serviceConfiguration` is used instead.
-- Uber OAuth requires a [client secret](/docs/client-secrets).
+- Uber OAuth requires a [client secret](../client-secrets).
 
 ```js
 const config = {

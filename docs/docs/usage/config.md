@@ -20,7 +20,7 @@ const config: AuthConfiguration = {
 const result = await authorize(config);
 ```
 
-See the [provider examples](/docs/category/providers) for real values.
+See the [provider examples](../category/providers) for real values.
 
 In TypeScript, declare a config as `AuthConfiguration`. A config with `skipCodeExchange: true` is a `CodeAuthConfiguration`, and one whose flag is only known at runtime is an `AnyAuthConfiguration`. The type decides what `authorize` returns (see [Authorization](./authorization#result)).
 
@@ -29,7 +29,7 @@ Each call keeps its own options. Headers, the timeout, the insecure flag, the cl
 ## Required
 
 - **clientId** - (`string`) your client ID at the provider.
-- **redirectUrl** - (`string`) the URL the provider sends the user back to. Its scheme must be registered in your app (see [Expo setup](./expo-setup) or [Manual setup](./manual-setup)). Some [providers](/docs/category/providers) need a trailing slash.
+- **redirectUrl** - (`string`) the URL the provider sends the user back to. Its scheme must be registered in your app (see [Expo setup](./expo-setup) or [Manual setup](./manual-setup)). Some [providers](../category/providers) need a trailing slash.
 - **scopes** - (`string[]`) the scopes to request, for example `['openid', 'profile', 'offline_access']`. Pass `[]` if your provider ignores scopes.
 - **issuer** or **serviceConfiguration** - at least one of them; see below.
 
@@ -47,7 +47,7 @@ With `serviceConfiguration`, the authorization response's `iss` parameter is not
 
 ## Request options
 
-- **clientSecret** - (`string`) the client secret, for providers that require one. Read [client secrets](/docs/client-secrets) first.
+- **clientSecret** - (`string`) the client secret, for providers that require one. Read [client secrets](../client-secrets) first.
 - **clientAuthMethod** - (`'basic' | 'post'`, default `'basic'`) how the client secret reaches the token endpoint, for the code exchange and for refresh. `basic` sends it in an HTTP Basic `Authorization` header (`client_secret_basic`); `post` sends it in the request body (`client_secret_post`).
 - **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the authorization request. Values must be strings. For example, `{ prompt: 'login' }` adds `prompt=login`.
   If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it

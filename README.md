@@ -47,7 +47,7 @@ const result = await authorize({
 
 ## Tested OpenID Connect providers
 
-These providers support [discovery](https://openid.net/specs/openid-connect-discovery-1_0.html), so an `issuer` is enough. For a provider not listed here, start with [Any OpenID Connect provider](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/generic-oidc).
+These providers support [discovery](https://openid.net/specs/openid-connect-discovery-1_0.html), so an `issuer` is enough. For a provider not listed here, start with [Any OpenID Connect provider](https://github.com/FormidableLabs/react-native-app-auth/blob/main/docs/docs/providers/generic-oidc.md).
 
 - [Duende IdentityServer and IdentityServer4](https://duendesoftware.com/products/identityserver) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/identity-server-4))
 - [FusionAuth](https://fusionauth.io) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/fusionauth))

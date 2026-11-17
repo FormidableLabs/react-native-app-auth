@@ -1,6 +1,6 @@
 # AWS Cognito
 
-First, set up a user pool in [the AWS console](https://eu-west-1.console.aws.amazon.com/cognito). In the details of the new user pool, go to `App clients` and create a client **without** a client secret (an app cannot keep one; see [client secrets](/docs/client-secrets)). Its alphanumeric ID is your `<CLIENT_ID>`.
+First, set up a user pool in [the AWS console](https://eu-west-1.console.aws.amazon.com/cognito). In the details of the new user pool, go to `App clients` and create a client **without** a client secret (an app cannot keep one; see [client secrets](../client-secrets)). Its alphanumeric ID is your `<CLIENT_ID>`.
 
 Next, set up a domain name: in the pool's left menu, under **App Integration** > **Domain Name**. You choose the prefix. For example, the prefix `app-auth-test` in the region `eu-west-1` gives `https://app-auth-test.auth.eu-west-1.amazoncognito.com`. This is your `<YOUR_DOMAIN_NAME>`.
 

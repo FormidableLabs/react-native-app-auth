@@ -5,7 +5,7 @@ Fitbit provides an OAuth 2.0 endpoint for logging in with a Fitbit user's creden
 Notes:
 
 - Fitbit does not provide an OIDC discovery endpoint, so `serviceConfiguration` is used instead.
-- Fitbit OAuth requires a [client secret](/docs/client-secrets).
+- Fitbit OAuth requires a [client secret](../client-secrets).
 
 ```js
 const config = {
