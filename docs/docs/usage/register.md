@@ -27,10 +27,11 @@ const registerResult = await register(registerConfig);
 - **tokenEndpointAuthMethod** - (`string`) the `token_endpoint_auth_method` to register: how the client will authenticate at the token endpoint. Match it with `clientAuthMethod` in later calls (`client_secret_post` → `'post'`).
 - **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the registration request, such as `client_name`. Values must be strings.
 
-The library leaves out `responseTypes`, `grantTypes`, `subjectType` and `tokenEndpointAuthMethod` when you do not set them. The provider then applies its defaults; the registration spec's are `['code']`, `['authorization_code']` and `'client_secret_basic'`.
 - **customHeaders** - (`object`) as in the [configuration](./config#network-options); `register` holds the registration request's headers.
 - **additionalHeaders**, **connectionTimeoutSeconds** - as in the [configuration](./config#network-options).
 - **dangerouslyAllowInsecureHttpRequests** - (`boolean`) Android only, as in the [configuration](./config#platform-differences).
+
+The library leaves out `responseTypes`, `grantTypes`, `subjectType` and `tokenEndpointAuthMethod` when you do not set them. The provider then applies its defaults; the registration spec's are `['code']`, `['authorization_code']` and `'client_secret_basic'`.
 
 #### registerResult
 

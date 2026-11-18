@@ -46,7 +46,7 @@ const result = await authorize({
 });
 ```
 
-## Tested OpenID Connect providers
+## OpenID Connect providers
 
 These providers support [discovery](https://openid.net/specs/openid-connect-discovery-1_0.html), so an `issuer` is enough. For a provider not listed here, start with [Any OpenID Connect provider](https://github.com/FormidableLabs/react-native-app-auth/blob/main/docs/docs/providers/generic-oidc.md).
 
@@ -61,7 +61,7 @@ These providers support [discovery](https://openid.net/specs/openid-connect-disc
 - [AWS Cognito](https://aws.amazon.com/cognito/) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/aws-cognito))
 - [Asgardeo](https://asgardeo.io) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/asgardeo))
 
-## Tested OAuth 2.0 providers
+## OAuth 2.0 providers
 
 These providers have no discovery, so you configure the authorization and token endpoints yourself.
 

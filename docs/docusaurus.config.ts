@@ -3,7 +3,7 @@ import { Config } from '@docusaurus/types';
 
 const config: Config = {
   title: 'React Native App Auth',
-  tagline: 'React native bridge for AppAuth - an SDK for communicating with OAuth2 providers.',
+  tagline: 'Sign in with OAuth 2.0 and OpenID Connect from React Native, using AppAuth',
   favicon: 'img/nearform-icon.svg',
   url: 'https://commerce.nearform.com/',
   baseUrl: '/open-source/react-native-app-auth',
