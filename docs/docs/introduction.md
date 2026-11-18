@@ -13,7 +13,9 @@ react-native-app-auth signs users in to any OAuth 2.0 or OpenID Connect provider
 - iOS 15.1 or later, Android API 24 or later
 - Expo: SDK 57 or later, with a development build. Expo Go does not include this native module.
 
-For older apps, use the 8.x release line. Upgrading from 9.x? Read the [migration guide](./migrating-to-v10).
+React Native 0.85 or earlier, or Expo SDK 56 or earlier: use the 8.x release line. 9.x has the same minimums as 10.0.
+
+Upgrading from 9.x? Read the [migration guide](./migrating-to-v10).
 
 ## Install
 
