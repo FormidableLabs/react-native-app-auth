@@ -55,6 +55,7 @@ body {
   --ifm-navbar-link-color: #ffffff;
   --ifm-footer-background-color: #000e38;
   --ifm-footer-padding-vertical: 1rem;
+  --ifm-background-color: #ffffff;
 }
 
 [data-theme='dark'] {
