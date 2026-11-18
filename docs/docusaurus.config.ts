@@ -71,6 +71,12 @@ const config: Config = {
     metadata: [
       { name: 'viewport', content: 'width=device-width, initial-scale=1, maximum-scale=1' },
     ],
+    announcementBar: {
+      id: 'v10-prerelease',
+      content:
+        '10.0 is in prerelease. <a href="/open-source/react-native-app-auth/docs/next/migrating-to-v10">Read the 9.x to 10.0 migration guide</a>.',
+      isCloseable: true,
+    },
     docs: {
       sidebar: {
         hideable: true,

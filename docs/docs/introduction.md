@@ -5,6 +5,12 @@ slug: /
 
 # Introduction
 
+:::info[Upgrading from 9.x?]
+
+Read the [migration guide](./migrating-to-v10). It lists every change an app can notice in 10.0, and what to do.
+
+:::
+
 react-native-app-auth signs users in to any OAuth 2.0 or OpenID Connect provider from a React Native or Expo app. It wraps [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) and [AppAuth-Android](https://github.com/openid/AppAuth-Android), which open the sign-in page in the system browser and use PKCE by default.
 
 ## Requirements
@@ -14,8 +20,6 @@ react-native-app-auth signs users in to any OAuth 2.0 or OpenID Connect provider
 - Expo: SDK 57 or later, with a development build. Expo Go does not include this native module.
 
 React Native 0.85 or earlier, or Expo SDK 56 or earlier: use the 8.x release line. 9.x has the same minimums as 10.0.
-
-Upgrading from 9.x? Read the [migration guide](./migrating-to-v10).
 
 ## Install
 

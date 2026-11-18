@@ -5,9 +5,13 @@ slug: /usage/manual-setup
 
 # Manual Setup
 
-This page sets up the iOS and Android projects by hand, for React Native apps without Expo. Using Expo? Follow [Expo setup](./expo-setup) instead.
+:::info[Upgrading from 9.x?]
 
-Upgrading from 9.x? Read the [migration guide](../migrating-to-v10) too.
+Read the [migration guide](../migrating-to-v10) too.
+
+:::
+
+This page sets up the iOS and Android projects by hand, for React Native apps without Expo. Using Expo? Follow [Expo setup](./expo-setup) instead.
 
 ## iOS Setup
 

@@ -5,14 +5,18 @@ slug: /usage/expo-setup
 
 # Expo Setup
 
+:::info[Upgrading from 9.x?]
+
+Read the [migration guide](../migrating-to-v10) too.
+
+:::
+
 The library ships an Expo config plugin. It sets up the redirect URL scheme on iOS and Android when you run `npx expo prebuild`.
 
 You need:
 
 - Expo SDK 57 or later
 - a development build (Continuous Native Generation). Expo Go does not include this native module.
-
-Upgrading from 9.x? Read the [migration guide](../migrating-to-v10) too.
 
 ## 1. Install the library
 

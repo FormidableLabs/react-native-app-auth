@@ -2,7 +2,7 @@
 
 # react-native-app-auth
 
-react-native-app-auth signs users in to any OAuth 2.0 or OpenID Connect provider from bare React Native and Expo apps. It is a bridge to [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) and [AppAuth-Android](https://github.com/openid/AppAuth-Android), which do the protocol work natively, including PKCE and ID token validation, with the same rules on both platforms. Refresh, revoke, logout and dynamic client registration are included, and an Expo config plugin sets up both platforms.
+react-native-app-auth signs users in to any OAuth 2.0 or OpenID Connect provider from bare React Native and Expo apps. It is a bridge to [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) and [AppAuth-Android](https://github.com/openid/AppAuth-Android), which do the protocol work natively, including PKCE and ID token validation, with the same rules on both platforms. Refresh, revoke, logout and dynamic client registration are included, and an Expo config plugin sets up both platforms. Upgrading from 9.x? Read the [migration guide](https://github.com/FormidableLabs/react-native-app-auth/blob/main/docs/docs/migrating-to-v10.md).
 
 ## Requirements
 
@@ -30,6 +30,5 @@ const result = await authorize({
 ## Links
 
 - [Documentation](https://commerce.nearform.com/open-source/react-native-app-auth/)
-- [Migrating from 9.x to 10.0](https://github.com/FormidableLabs/react-native-app-auth/blob/main/docs/docs/migrating-to-v10.md)
 - [GitHub repository](https://github.com/FormidableLabs/react-native-app-auth)
 - [MIT licence](https://github.com/FormidableLabs/react-native-app-auth/blob/main/LICENSE)
