@@ -33,4 +33,6 @@ const nextRefreshToken = result.refreshToken ?? '<REFRESH_TOKEN>';
 - **refreshToken** - (`string`, optional) absent when the provider did not issue a new refresh token. Keep the one you sent.
 - **tokenType** - (`string`) the token type
 
+The refresh request also sends the config's `scopes` and `additionalParameters`, on both platforms.
+
 With a `clientSecret`, `clientAuthMethod` decides how it is sent: in the Authorization header for `basic` (the default), or in the request body for `post`. It is never sent both ways.

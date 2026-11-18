@@ -108,7 +108,7 @@ In both cases the call rejects with `authentication_error` and the code is never
 
 ## Platform differences
 
-- On Android, the authorize call's `additionalParameters` are also sent with the code exchange. On iOS they are not.
+- On Android, the authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales` and `response_mode`. On iOS they are not.
 - On iOS with `iosCustomBrowser`, see [Cancelling a flow](#cancelling-a-flow) for what `cancel()` can do.
 
 ### Android browser

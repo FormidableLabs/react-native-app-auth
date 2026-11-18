@@ -195,6 +195,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** apps that set a header option for one platform only.
 - **What to do:** check those headers are fine on the other platform.
 
+### Header names and values are checked
+
+- **What changed:** `authorize`, `refresh` and `register` check `customHeaders` and `additionalHeaders` before any request; `prefetchConfiguration` and `resumePendingAuthorize` check `customHeaders`. A header name that is not an HTTP token, or a value with a control character other than tab, fails the call with a plain `Error` without a `code`. On Android, such a header crashed the app. A header the Android connection still refuses, such as one with a non-ASCII value, now fails the call instead.
+- **Who is affected:** apps that build header names or values from user input or other loose data.
+- **What to do:** send valid header names and values.
+
 ### Timeout defaults
 
 - **What changed:** an absent `connectionTimeoutSeconds` means the platform default, 15 seconds on Android and 60 on iOS (9.x could send 0, meaning no timeout). Android's code exchange now honours the timeout.
@@ -293,7 +299,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 - **What changed:** `isAppAuthError` narrows a caught value, and the error-code types are exported. New codes: `configuration_error`, `authentication_in_progress`, `user_cancelled`, `flow_cancelled`; the authorization codes add `invalid_request`, `login_required`, `interaction_required`, `consent_required` and `account_selection_required`. Argument checks in JavaScript throw a plain `Error` without a `code`.
 - **Who is affected:** TypeScript apps.
-- **What to do:** narrow with `isAppAuthError(error)`. See [Error messages](./usage/errors).
+- **What to do:** narrow with `isAppAuthError(error)`. See [Errors](./usage/errors).
 
 ### Native error details
 
@@ -401,4 +407,8 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ## Known issue
 
+:::warning[AppAuth-iOS crash on a parameter without a value]
+
 AppAuth-iOS 3.0 can crash on a redirect whose query has a parameter without a value (`?flag`). This is upstream behaviour, unchanged by 10.0, and compliant providers do not send such redirects.
+
+:::

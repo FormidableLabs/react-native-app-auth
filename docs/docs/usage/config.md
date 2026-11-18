@@ -49,7 +49,7 @@ With `serviceConfiguration`, the authorization response's `iss` parameter is not
 
 - **clientSecret** - (`string`) the client secret, for providers that require one. Read [client secrets](../client-secrets) first.
 - **clientAuthMethod** - (`'basic' | 'post'`, default `'basic'`) how the client secret reaches the token endpoint, for the code exchange and for refresh. `basic` sends it in an HTTP Basic `Authorization` header (`client_secret_basic`); `post` sends it in the request body (`client_secret_post`).
-- **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the authorization request. Values must be strings. For example, `{ prompt: 'login' }` adds `prompt=login`.
+- **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the authorization request. Values must be strings. For example, `{ prompt: 'login' }` adds `prompt=login`. `refresh` sends them with the refresh request, on both platforms.
   If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it
   must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored.
   `authorize` rejects `client_id`, `redirect_uri`, `response_type`, `scope`, `code_challenge` and `code_challenge_method` here: the library sends them from the config.
@@ -70,7 +70,7 @@ Anyone can extract a `clientSecret` from the app binary. Read [client secrets](.
   - **token** - (`{ [name: string]: string }`) token requests: the code exchange and refresh.
   - **register** - (`{ [name: string]: string }`) registration requests.
 - **additionalHeaders** - (`{ [name: string]: string }`) headers for every request the call makes. When both options set the same header, `customHeaders` wins.
-- Header names must be HTTP tokens (letters, digits and ``!#$%&'*+-.^_`|~``), and values must not contain control characters other than tab. The call throws a config error otherwise.
+- Header names must be HTTP tokens (letters, digits and ``!#$%&'*+-.^_`|~``), and values must not contain control characters other than tab. Otherwise the call fails with a plain `Error` without a `code` (see [Errors](./errors)) before it sends any request.
 - **connectionTimeoutSeconds** - (`number`) the request timeout in seconds. Must be a positive number. When absent, the platform default applies: 60 seconds on iOS, 15 seconds on Android.
 
 ## Platform differences
@@ -81,7 +81,7 @@ These options and behaviours apply to one platform only.
 
 - **dangerouslyAllowInsecureHttpRequests** - (`boolean`, default `false`) allows plain `http://` URLs, for testing against a local server. It does not relax TLS: `https://` URLs are always verified. For a development server with a self-signed certificate, use a [network security config](https://developer.android.com/privacy-and-security/security-config).
 - **warmAndPrefetchChrome** - (`boolean`, default `false`) lets [`prefetchConfiguration`](./prefetch) also warm up the browser.
-- `additionalParameters` are also sent with the code exchange.
+- The authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales` and `response_mode`, which go to the browser only.
 - Endpoints passed to `prefetchConfiguration` together with an `issuer` are remembered for that issuer, unless a discovered configuration is already cached for it. A later call that passes only that `issuer` uses those endpoints, so its `iss` is not checked either.
 - The browser options are in [Android browser options](#android-browser-options) below.
 
@@ -96,7 +96,7 @@ On plain `http://`, anyone on the network can read and change the requests, incl
 - **iosCustomBrowser** - (`'safari' | 'chrome' | 'opera' | 'firefox'`) opens the sign-in in that browser app instead of `ASWebAuthenticationSession`. It needs the [URL forwarding setup](./manual-setup#define-openurl-callback-in-appdelegate), and for Chrome, Opera and Firefox an `LSApplicationQueriesSchemes` entry ([custom browsers](./manual-setup#custom-browsers)).
 - **iosPrefersEphemeralSession** - (`boolean`, default `false`) asks for a private browser session that shares no cookies with Safari.
 - `dangerouslyAllowInsecureHttpRequests` has no effect, except on [`revoke`](./revoke), which runs in JavaScript. To allow plain `http://` on iOS, add an [`NSExceptionAllowsInsecureHTTPLoads`](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity) exception to your App Transport Security settings.
-- `additionalParameters` are not sent with the code exchange, and there is no option for exchange-only parameters.
+- The authorize call's `additionalParameters` are not sent with the code exchange, and there is no option for exchange-only parameters.
 
 ## Android browser options
 

@@ -21,11 +21,13 @@ const registerResult = await register(registerConfig);
 
 - **issuer** or **serviceConfiguration** with a `registrationEndpoint` - as in the [configuration](./config#provider-endpoints)
 - **redirectUrls** - (`string[]`) Required. Every redirect URL your client will use.
-- **responseTypes** - (`string[]`, default `['code']`) the [OAuth 2.0 response types](https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html) your client will use.
-- **grantTypes** - (`string[]`, default `['authorization_code']`) the [OAuth 2.0 grant types](https://oauth.net/2/grant-types/) your client will use.
+- **responseTypes** - (`string[]`) the [OAuth 2.0 response types](https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html) your client will use.
+- **grantTypes** - (`string[]`) the [OAuth 2.0 grant types](https://oauth.net/2/grant-types/) your client will use.
 - **subjectType** - (`string`) the [subject type](https://openid.net/specs/openid-connect-core-1_0.html#SubjectIDTypes) to request.
-- **tokenEndpointAuthMethod** - (`string`, default `'client_secret_basic'`) the `token_endpoint_auth_method` to register: how the client will authenticate at the token endpoint. Match it with `clientAuthMethod` in later calls (`client_secret_post` → `'post'`).
+- **tokenEndpointAuthMethod** - (`string`) the `token_endpoint_auth_method` to register: how the client will authenticate at the token endpoint. Match it with `clientAuthMethod` in later calls (`client_secret_post` → `'post'`).
 - **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the registration request, such as `client_name`. Values must be strings.
+
+The library leaves out `responseTypes`, `grantTypes`, `subjectType` and `tokenEndpointAuthMethod` when you do not set them. The provider then applies its defaults; the registration spec's are `['code']`, `['authorization_code']` and `'client_secret_basic'`.
 - **customHeaders** - (`object`) as in the [configuration](./config#network-options); `register` holds the registration request's headers.
 - **additionalHeaders**, **connectionTimeoutSeconds** - as in the [configuration](./config#network-options).
 - **dangerouslyAllowInsecureHttpRequests** - (`boolean`) Android only, as in the [configuration](./config#platform-differences).
