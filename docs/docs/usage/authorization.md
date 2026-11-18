@@ -91,7 +91,11 @@ A user who closes the browser makes the call reject with `user_cancelled`.
 
 Each sign-in sends its own `state`, and the redirect must carry the same value. A redirect for an earlier sign-in is ignored. Both platforms read the redirect's `state` as form-urlencoded, so `+` is a space.
 
+:::warning[Your own `state`]
+
 If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored. A reused `state` lets a late redirect of an earlier sign-in complete a newer one.
+
+:::
 
 ## The `iss` check
 
@@ -111,7 +115,11 @@ In both cases the call rejects with `authentication_error` and the code is never
 
 On Android the library opens the browser from its own activity. By default it uses an Auth Tab where the browser supports one, and a Custom Tab otherwise; see the [Android browser options](./config#android-browser-options). If the browser step ends without a result, the call rejects: with `user_cancelled` when the browser had opened, otherwise with `authentication_failed`.
 
+:::warning[Start sign-in while the app is on screen]
+
 Start `authorize` and `logout` while the app is on screen. Android 10 and later do not let an app in the background open the browser, and do not tell the app, so a call made then (from a timer or a push handler, say) opens nothing and waits until you call `cancel()`.
+
+:::
 
 With a full browser app (`chrome`, `firefox` or `samsung` in `androidAllowCustomBrowsers`), the user can switch back to your app before finishing. The library counts that as closing the browser: the call rejects with `user_cancelled`, and a redirect that arrives later is ignored, not kept for `resumePendingAuthorize()`. A Custom Tab or an Auth Tab does not have this problem, so prefer the `…CustomTab` names.
 
@@ -131,7 +139,11 @@ if (result) {
 }
 ```
 
+:::warning[Resume before you sign in again]
+
 Call it before you start any new `authorize()`. A new authorize or logout discards a waiting result, and Android logs a warning when it does.
+
+:::
 
 Pass the same configuration as the interrupted `authorize`. The library does not save the client secret or the exchange options with the browser result, so your app supplies them again. `additionalParameters`, `clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`, `customHeaders` and `connectionTimeoutSeconds` mean the same as in `authorize`. With `skipCodeExchange: true`, recovery returns the authorization code, the original PKCE verifier and nonce without exchanging the code.
 

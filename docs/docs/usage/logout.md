@@ -31,7 +31,11 @@ const result = await logout(config, {
 
 The `postLogoutRedirectUrl` comes back to your app like the sign-in redirect, so its scheme must be one your app registers, and your provider must allow it as a post-logout redirect.
 
+:::warning[Use the same browser session as `authorize`]
+
 Pass the same `iosPrefersEphemeralSession` and `androidPrefersEphemeralSession` values as you passed to `authorize`. A private (ephemeral) browser session does not share cookies with a normal one, so a logout in one cannot end the provider session of the other.
+
+:::
 
 #### `result`
 

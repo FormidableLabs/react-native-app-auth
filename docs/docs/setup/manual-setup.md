@@ -62,7 +62,11 @@ With the default browser (`ASWebAuthenticationSession`), the redirect goes strai
 - `iosCustomBrowser` (Safari, Chrome, Firefox or Opera). If the AppDelegate does not adopt the protocol (step 1), such a call rejects with `configuration_error`. If it does, but a scene app does not forward URLs (step 2a), the call waits until [`cancel()`](./authorization#cancelling-a-flow) or until the user closes the browser.
 - a universal-link redirect, or a provider app that hands the sign-in back to your app through a link while a flow is waiting.
 
-If you use neither, you can skip this step. Adding it does no harm.
+:::tip[Skip this step if you use neither]
+
+Adding it does no harm.
+
+:::
 
 #### 1. Adopt the protocol in the AppDelegate
 
@@ -162,7 +166,11 @@ func application(
 
 `resumeExternalUserAgentFlow(with:)` returns `true` only for the redirect of the flow that is waiting: the URL must carry exactly one `state` query parameter, equal to that flow's state. The query is read as form-urlencoded, so `+` is a space. For any other URL, or when no flow is waiting, it returns `false` and changes nothing, so pass the URL on to your own handling. A wrong-state redirect does not end the flow; it keeps waiting.
 
+:::warning[Your own `state`]
+
 If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored.
+
+:::
 
 ### Custom browsers
 
@@ -191,7 +199,13 @@ While the other browser is in front, your app (and its JavaScript) is suspended,
 
 ### Mac Catalyst
 
-Mac Catalyst builds need a deployment target of 15.2 or later. Custom browsers are not available on Mac Catalyst. Catalyst builds are compiled in testing but not run, so test sign-in in your Catalyst app yourself.
+Mac Catalyst builds need a deployment target of 15.2 or later. Custom browsers are not available on Mac Catalyst.
+
+:::warning[Test sign-in on Mac Catalyst yourself]
+
+Catalyst builds are compiled in testing but not run.
+
+:::
 
 ## Android Setup
 
@@ -214,7 +228,11 @@ android {
 The scheme is the beginning of your OAuth redirect URL, up to the scheme separator (`:`) character. For example, if your redirect URL
 is `com.myapp://oauth`, the URL scheme is `com.myapp`. The scheme must be in lowercase.
 
+:::warning[No default scheme]
+
 The library has no default for this placeholder. If you neither set it nor re-declare the redirect activity (below), the manifest merge fails with a missing `appAuthRedirectScheme` placeholder.
+
+:::
 
 If your app also uses [React Navigation deep linking](https://reactnavigation.org/docs/deep-linking/#set-up-with-bare-react-native-projects), make this scheme (and the scheme in the config's `redirectUrl`) different from the scheme in your deep-linking intent filter. For example, if the scheme in your intent filter is `com.myapp`, use `com.myapp.auth` for the redirect, [as seen here](https://github.com/FormidableLabs/react-native-app-auth/issues/494#issuecomment-797394994).
 
@@ -265,10 +283,14 @@ Before it opens a browser, authorize and logout check that an activity in your a
 
 By default, sign-in and logout open in an [Auth Tab](https://developer.chrome.com/docs/android/custom-tabs/guide-auth-tab) when the browser supports it (Chrome 137 or later), and in a Custom Tab otherwise. See the [Android browser options](./config#android-browser-options) to choose the browser.
 
-To test the Custom Tabs path on a device whose Chrome supports the Auth Tab, a debug build of your app reads this switch (release builds ignore it):
+:::tip[Test the Custom Tabs path]
+
+On a device whose Chrome supports the Auth Tab, a debug build of your app reads this switch. Release builds ignore it.
 
 ```sh
 adb shell settings put global rnappauth_force_custom_tabs 1
 ```
 
 Set it back to `0` when you are done.
+
+:::

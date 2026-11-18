@@ -56,7 +56,9 @@ Make the scheme different from the one your deep links use (React Navigation, Ex
 
 ### iOS scenes on SDK 57
 
-SDK 58 apps skip this step. On SDK 57, an app that uses iOS scenes also needs `expo-build-properties` with `enableSceneSupport`:
+:::note[SDK 58 and later: skip this section]
+
+On SDK 57, an app that uses iOS scenes also needs `expo-build-properties` with `enableSceneSupport`:
 
 ```bash
 npx expo install expo-build-properties
@@ -88,6 +90,8 @@ List `react-native-app-auth` **before** `expo-build-properties` in the plugins a
 ```
 
 The SDK 57 scene delegate then forwards URLs to the patched AppDelegate.
+
+:::
 
 ## 3. Generate the native projects
 
@@ -123,7 +127,11 @@ try {
 }
 ```
 
-On Android, also call [`resumePendingAuthorize()`](./authorization#resuming-an-interrupted-sign-in-android) at startup, before any `authorize()` and with the same config. It finishes a sign-in that was interrupted when Android stopped your app's process.
+:::info[Android: resume an interrupted sign-in]
+
+Also call [`resumePendingAuthorize()`](./authorization#resuming-an-interrupted-sign-in-android) at startup, before any `authorize()` and with the same config. It finishes a sign-in that was interrupted when Android stopped your app's process.
+
+:::
 
 ## Check the result
 
