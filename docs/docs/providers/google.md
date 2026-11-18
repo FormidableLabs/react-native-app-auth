@@ -31,7 +31,7 @@ if (authState.refreshToken) {
 
 Register the redirect scheme in `android/app/build.gradle` (see [Android setup](../usage/manual-setup#android-setup)). With Expo, put the redirect URL in the plugin's `redirectUrls` instead.
 
-```
+```groovy
 android {
   defaultConfig {
     manifestPlaceholders = [

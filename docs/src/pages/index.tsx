@@ -32,7 +32,7 @@ export default function Home(): JSX.Element {
       <LandingFeatures
         cta={{
           link: '/open-source/react-native-app-auth/docs/category/providers',
-          text: 'Explore tested providers',
+          text: 'Explore provider examples',
         }}
         heading="OAuth"
         description="Works with OpenID Connect providers and with OAuth 2.0 providers that follow the spec."

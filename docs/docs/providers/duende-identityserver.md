@@ -40,7 +40,7 @@ if (authState.refreshToken) {
 <details>
   <summary>Example client configuration on your own server</summary>
 
-```
+```csharp
 var client = new Client
 {
   ClientId = "native.code",
