@@ -485,8 +485,8 @@
       }
     },
     {
-      "id": "authorize/zero-timeout",
-      "note": "0 is falsy, so validation skips the number check, and it is not undefined, so it is sent: 0 s on iOS, 0 ms on Android (9.x sent the same values).",
+      "id": "authorize/fractional-timeout",
+      "note": "Seconds may be fractional: 0.5 s on iOS, 500 ms on Android. 0, negative, NaN and Infinity are rejected in JS before native code (9.x sent 0 as is).",
       "method": "authorize",
       "nativeMethod": "authorize",
       "platforms": [
@@ -502,12 +502,12 @@
             "openid",
             "profile"
           ],
-          "connectionTimeoutSeconds": 0
+          "connectionTimeoutSeconds": 0.5
         }
       ],
       "request": {
         "issuer": "https://issuer.example",
-        "connectionTimeoutSeconds": 0,
+        "connectionTimeoutSeconds": 0.5,
         "dangerouslyAllowInsecureHttpRequests": false,
         "clientId": "client-id",
         "redirectUrl": "com.example.app:/oauthredirect",

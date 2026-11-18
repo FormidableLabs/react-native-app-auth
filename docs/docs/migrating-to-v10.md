@@ -197,15 +197,15 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Header names and values are checked
 
-- **What changed:** `authorize`, `refresh` and `register` check `customHeaders` and `additionalHeaders` before any request; `prefetchConfiguration` and `resumePendingAuthorize` check `customHeaders`. A header name that is not an HTTP token, or a value with a control character other than tab, fails the call with a plain `Error` without a `code`. On Android, such a header crashed the app. A header the Android connection still refuses, such as one with a non-ASCII value, now fails the call instead.
+- **What changed:** `authorize`, `refresh`, `register` and `prefetchConfiguration` check `customHeaders` and `additionalHeaders` before any request; `resumePendingAuthorize` checks `customHeaders`, its only header option. A header name that is not an HTTP token, or a value with a control character other than tab, fails the call with a plain `Error` without a `code`. On Android, such a header crashed the app. A header the Android connection still refuses, such as one with a non-ASCII value, now fails the call instead.
 - **Who is affected:** apps that build header names or values from user input or other loose data.
 - **What to do:** send valid header names and values.
 
 ### Timeout defaults
 
-- **What changed:** an absent `connectionTimeoutSeconds` means the platform default, 15 seconds on Android and 60 on iOS (9.x could send 0, meaning no timeout). Android's code exchange now honours the timeout.
-- **Who is affected:** apps against slow providers.
-- **What to do:** set `connectionTimeoutSeconds` if the defaults are too short.
+- **What changed:** an absent `connectionTimeoutSeconds` means the platform default, 15 seconds on Android and 60 on iOS (9.x could send 0, meaning no timeout). Android's code exchange now honours the timeout. A `connectionTimeoutSeconds` of `0`, a negative number, `NaN` or `Infinity` now fails the call with a plain `Error` without a `code` before any request; 9.x accepted them.
+- **Who is affected:** apps against slow providers, and apps that pass `0` or a negative number.
+- **What to do:** set `connectionTimeoutSeconds` if the defaults are too short. Pass a number greater than 0, or leave it out for the default.
 
 ### Android insecure mode allows `http://` only
 

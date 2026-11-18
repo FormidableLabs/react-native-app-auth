@@ -156,12 +156,17 @@ export const validateAuthorizationParameters = (parameters: unknown): void => {
   });
 };
 
+// null means unset, as in 9.x; 0, NaN and Infinity are rejected (9.x let them through).
 export const validateConnectionTimeoutSeconds = (timeout: unknown): void => {
-  if (!timeout) {
+  if (timeout == null) {
     return;
   }
 
   invariant(typeof timeout === 'number', 'Config error: connectionTimeoutSeconds must be a number');
+  invariant(
+    Number.isFinite(timeout) && timeout > 0,
+    'Config error: connectionTimeoutSeconds must be a finite number greater than 0'
+  );
 };
 
 const isStringArray = (value: unknown): boolean =>

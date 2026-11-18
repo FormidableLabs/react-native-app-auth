@@ -120,6 +120,7 @@ export const prefetchConfiguration = async (config: AnyAuthConfiguration): Promi
   validateClientId(config.clientId);
   validateRedirectUrl(config.redirectUrl);
   validateHeaders(config.customHeaders);
+  validateAdditionalHeaders(config.additionalHeaders);
   validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
 
   // A synchronous throw (no native module) rejects, as in 9.x; only the native promise maps to false.
