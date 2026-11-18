@@ -8,6 +8,12 @@ Then set the redirect in your [API settings](https://www.strava.com/settings/api
 
 Find the client ID and secret on the app page and use them in your config:
 
+:::warning[Client secret in the app]
+
+This example puts a `clientSecret` in the app, where anyone can extract it. Read [client secrets](../client-secrets) for safer options.
+
+:::
+
 ```js
 const config = {
   clientId: '<client_id>',

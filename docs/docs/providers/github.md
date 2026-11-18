@@ -10,6 +10,12 @@ Notes:
 - GitHub answers the token request with form data unless asked for JSON, hence the `Accept` header.
 - The library's `revoke` does not work for GitHub: GitHub revokes tokens with its own REST API ([`DELETE /applications/{client_id}/token`](https://docs.github.com/en/rest/apps/oauth-applications#delete-an-app-token)), authenticated with the client ID and secret. Call it from your backend.
 
+:::warning[Client secret in the app]
+
+This example puts a `clientSecret` in the app, where anyone can extract it. Read [client secrets](../client-secrets) for safer options.
+
+:::
+
 ```js
 const config = {
   redirectUrl: 'com.myapp://oauthredirect',

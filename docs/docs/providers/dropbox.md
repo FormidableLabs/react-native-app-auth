@@ -8,6 +8,12 @@ Notes:
 - Dropbox requires a [client secret](../client-secrets).
 - Dropbox access tokens expire after a few hours. `token_access_type: 'offline'` asks Dropbox for a refresh token, which you pass to [`refresh`](../usage/refresh) to get a new access token.
 
+:::warning[Client secret in the app]
+
+This example puts a `clientSecret` in the app, where anyone can extract it. Read [client secrets](../client-secrets) for safer options.
+
+:::
+
 ```js
 const config = {
   clientId: 'your-client-id-generated-by-dropbox',

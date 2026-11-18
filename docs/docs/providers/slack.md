@@ -16,6 +16,12 @@ Once you have an app, go "Add features and functionality" => "Permissions". Here
 2. Scopes
    Under "Scopes", add the scopes you want to request from the user, e.g, "emoji:read"
 
+:::warning[Client secret in the app]
+
+This example puts a `clientSecret` in the app, where anyone can extract it. Read [client secrets](../client-secrets) for safer options.
+
+:::
+
 ```js
 const config = {
   clientId: '<client_id>', // found under App Credentials

@@ -6,6 +6,12 @@ Open your app, go to settings and add a redirect URL, for example `com.myapp:/oa
 
 Note: on iOS, the Spotify redirect only works with a single `/` after the scheme.
 
+:::warning[Client secret in the app]
+
+This example puts a `clientSecret` in the app, where anyone can extract it. Read [client secrets](../client-secrets) for safer options.
+
+:::
+
 ```js
 const config = {
   clientId: '<client_id>', // available on the app page

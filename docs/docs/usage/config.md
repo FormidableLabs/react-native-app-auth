@@ -57,6 +57,12 @@ With `serviceConfiguration`, the authorization response's `iss` parameter is not
 - **usePKCE** - (`boolean`, default `true`) sends a PKCE code challenge. Set `false` for providers that reject it.
 - **skipCodeExchange** - (`boolean`, default `false`) returns the authorization code instead of exchanging it for tokens, for apps that exchange the code on their own server.
 
+:::warning[A client secret in your app is not secret]
+
+Anyone can extract a `clientSecret` from the app binary. Read [client secrets](../client-secrets) for safer options.
+
+:::
+
 ## Network options
 
 - **customHeaders** - (`object`) headers for the requests to one kind of endpoint:
@@ -73,11 +79,17 @@ These options and behaviours apply to one platform only.
 
 **Android**
 
-- **dangerouslyAllowInsecureHttpRequests** - (`boolean`, default `false`) allows plain `http://` URLs, for testing against a local server. :warning: Do not use it in production. It does not relax TLS: `https://` URLs are always verified. For a development server with a self-signed certificate, use a [network security config](https://developer.android.com/privacy-and-security/security-config).
+- **dangerouslyAllowInsecureHttpRequests** - (`boolean`, default `false`) allows plain `http://` URLs, for testing against a local server. It does not relax TLS: `https://` URLs are always verified. For a development server with a self-signed certificate, use a [network security config](https://developer.android.com/privacy-and-security/security-config).
 - **warmAndPrefetchChrome** - (`boolean`, default `false`) lets [`prefetchConfiguration`](./prefetch) also warm up the browser.
 - `additionalParameters` are also sent with the code exchange.
 - Endpoints passed to `prefetchConfiguration` together with an `issuer` are remembered for that issuer, unless a discovered configuration is already cached for it. A later call that passes only that `issuer` uses those endpoints, so its `iss` is not checked either.
 - The browser options are in [Android browser options](#android-browser-options) below.
+
+:::danger[Never ship `dangerouslyAllowInsecureHttpRequests`]
+
+On plain `http://`, anyone on the network can read and change the requests, including codes and tokens. Use the flag only against a local test server.
+
+:::
 
 **iOS**
 

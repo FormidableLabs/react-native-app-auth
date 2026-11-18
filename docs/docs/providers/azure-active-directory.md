@@ -6,7 +6,11 @@ Azure Active Directory has two OAuth endpoints, [v1 and v2](https://docs.microso
 
 The main difference between v1 and v2 is that v1 uses _resources_ and v2 uses _scopes_ for access management.
 
-V1 [does not specify a revocation endpoint](https://docs.microsoft.com/en-us/azure/active-directory/active-directory-configurable-token-lifetimes#access-tokens) because the access token are not revokable. Therefore `revoke` functionality doesn't work.
+:::note
+
+V1 [does not specify a revocation endpoint](https://docs.microsoft.com/en-us/azure/active-directory/active-directory-configurable-token-lifetimes#access-tokens), because its access tokens cannot be revoked. `revoke` does not work.
+
+:::
 
 See the [Azure docs on requesting an access token](https://docs.microsoft.com/en-us/azure/active-directory/develop/active-directory-protocols-oauth-code#request-an-authorization-code) for more info on additional parameters.
 

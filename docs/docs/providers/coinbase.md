@@ -4,6 +4,12 @@ Create a new OAuth application in the [console](https://www.coinbase.com/oauth/a
 
 Note the client ID and the client secret. The secret is shown only once; if you lose it, you have to create the application again.
 
+:::warning[Client secret in the app]
+
+This example puts a `clientSecret` in the app, where anyone can extract it. Read [client secrets](../client-secrets) for safer options.
+
+:::
+
 ```js
 const config = {
   clientId: '<your-client-id>',

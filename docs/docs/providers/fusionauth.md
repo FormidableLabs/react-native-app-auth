@@ -1,6 +1,10 @@
 # FusionAuth
 
+:::note
+
 FusionAuth does not publish a revocation endpoint, so `revoke` does not work. Everything else does.
+
+:::
 
 - [Install FusionAuth](https://fusionauth.io/docs/v1/tech/installation-guide).
 - Create an application in the admin screen. Note the client id.
@@ -27,6 +31,10 @@ if (authState.refreshToken) {
 }
 ```
 
+:::warning[Local `http://` issuer]
+
 The example issuer is a local server on plain `http://`. On Android, that needs `dangerouslyAllowInsecureHttpRequests: true`; on iOS, an App Transport Security exception. Use `https://` outside local testing.
+
+:::
 
 FusionAuth has a [full tutorial](https://fusionauth.io/blog/2020/08/19/securing-react-native-with-oauth).

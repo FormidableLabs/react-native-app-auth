@@ -5,7 +5,11 @@ slug: /client-secrets
 
 # Client Secrets
 
+:::danger[A secret in your app is not secret]
+
 Avoid putting a static client secret in your app. Anyone can extract it from the app binary and then pretend to be your app. The AppAuth authors [give the same advice](https://github.com/openid/AppAuth-Android#utilizing-client-secrets-dangerous).
+
+:::
 
 Better options, in order:
 
