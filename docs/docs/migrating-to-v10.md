@@ -179,7 +179,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Built-in parameters cannot be set in `additionalParameters`
 
-- **What changed:** `authorize` rejects `client_id`, `redirect_uri`, `response_type`, `scope`, `code_challenge` and `code_challenge_method` in `additionalParameters` before opening the browser. iOS sent them a second time; Android already refused them.
+- **What changed:** `authorize` rejects `client_id`, `redirect_uri`, `response_type`, `scope`, `code_challenge` and `code_challenge_method` in `additionalParameters` before opening the browser. iOS sent them a second time; Android already refused them. `state` and `nonce` stay allowed as overrides.
 - **Who is affected:** apps that pass one of these keys in `additionalParameters`.
 - **What to do:** set them through `clientId`, `redirectUrl` and `scopes`, and leave PKCE to `usePKCE`.
 
@@ -259,7 +259,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### iOS logout checks its input and response
 
-- **What changed:** a `postLogoutRedirectUrl` that is not a URL, or a value of the wrong type, rejects with `configuration_error` instead of crashing, and a response with a different `state` rejects with `end_session_failed`. A missing `idToken` or `postLogoutRedirectUrl` is caught in JavaScript first, which throws a plain `Error` without a `code`, as on Android.
+- **What changed:** a `postLogoutRedirectUrl` that is not a URL, or a value of the wrong type, rejects with `configuration_error` instead of crashing, and a response with a different `state` rejects with `end_session_failed`. As in 9.x, a missing `idToken` or `postLogoutRedirectUrl` is caught in JavaScript first, which throws a plain `Error` without a `code`.
 - **Who is affected:** nobody negatively.
 - **What to do:** nothing.
 
@@ -273,7 +273,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### `user_cancelled` and `flow_cancelled`
 
-- **What changed:** closing the browser rejects with `user_cancelled` on both platforms (9.x: `authentication_failed` on iOS, `authentication_error` on Android). `cancel()` rejects the flow with `flow_cancelled`. On iOS, a failure to present the sign-in sheet is `authentication_failed` or `end_session_failed`, not a cancellation.
+- **What changed:** closing the browser rejects with `user_cancelled` on both platforms (9.x: for sign-in, `authentication_failed` on iOS and `authentication_error` on Android; for logout, `end_session_failed` on both). `cancel()` rejects the flow with `flow_cancelled`. On iOS, a failure to present the sign-in sheet is `authentication_failed` or `end_session_failed`, not a cancellation.
 - **Who is affected:** apps that detect cancellation by code or message.
 - **What to do:** check `error.code === 'user_cancelled'`.
 
@@ -401,7 +401,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Other type changes
 
-- **What changed:** `revoke` is `Promise<Response>` and `prefetchConfiguration` is `Promise<boolean>` (both `Promise<void>`). `authorizeAdditionalParameters` and `tokenAdditionalParameters` are no longer optional in `AuthorizeTokenResult`: both are always present, an empty object at least. New exports: `cancel`, `isAppAuthError`, `AuthorizeTokenResult`, `AuthorizeCodeResult`, `CodeAuthConfiguration`, `AnyAuthConfiguration` and the error-code types.
+- **What changed:** `revoke` is `Promise<Response>` and `prefetchConfiguration` is `Promise<boolean>` (both `Promise<void>`). `authorizeAdditionalParameters` and `tokenAdditionalParameters` are no longer optional in `AuthorizeTokenResult`: both are always present, an empty object at least. `AppAuthError.code` is typed `ErrorCode | (string & {})`, because a provider can return any `error` string. New exports: `cancel`, `isAppAuthError`, `AuthorizeTokenResult`, `AuthorizeCodeResult`, `CodeAuthConfiguration`, `AnyAuthConfiguration` and the error-code types.
 - **Who is affected:** TypeScript apps, and test mocks that build an `AuthorizeTokenResult`.
 - **What to do:** nothing usually; add both maps (`{}` will do) to such mocks.
 
