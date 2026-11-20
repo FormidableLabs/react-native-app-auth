@@ -222,17 +222,20 @@ final class ErrorMappingTests: XCTestCase {
     }
   }
 
-  /// Every code the iOS core can reject with, besides a provider's OAuth error, is in the fixture's
-  /// list for 10.0.
-  func testEveryCodeIsAFixtureCode() throws {
+  /// The codes the iOS core can reject with, besides a provider's OAuth error, are exactly the
+  /// fixture codes whose platforms list iOS.
+  func testTheIOSCodesAreTheFixtureCodesForIOS() throws {
     let shapes = try XCTUnwrap(loadFixtureJSON("result-shapes.json") as? [String: Any])
-    let codes = try XCTUnwrap((shapes["errors"] as? [String: Any])?["codes"] as? [String: Any])
-    let ios: [String] = [
+    let codes = try XCTUnwrap((shapes["errors"] as? [String: Any])?["codes"] as? [String: [String: Any]])
+    let fixtureIOS = Set(try codes.compactMap { code, row in
+      try XCTUnwrap(row["platforms"] as? [String], code).contains("ios") ? code : nil
+    })
+    let ios: Set<String> = [
       ErrorCode.inProgress, ErrorCode.userCancelled, ErrorCode.flowCancelled, ErrorCode.browserNotFound,
       ErrorCode.authenticationError, ErrorCode.authenticationFailed, ErrorCode.endSessionFailed, ErrorCode.configurationError,
       ErrorMapping.serviceConfigurationFetchError, ErrorMapping.tokenExchangeFailed, ErrorMapping.tokenRefreshFailed,
       ErrorMapping.registrationFailed,
     ]
-    for code in ios { XCTAssertNotNil(codes[code], code) }
+    XCTAssertEqual(ios.sorted(), fixtureIOS.sorted())
   }
 }

@@ -262,6 +262,7 @@ export type AppAuthErrorCode =
   | 'browser_not_found'
   | 'end_session_failed'
   | 'authentication_error'
+  /** Android only: an unexpected native error. */
   | 'run_time_exception'
   /** 10.0: typed (Android has raised it since 7.x). */
   | 'configuration_error'

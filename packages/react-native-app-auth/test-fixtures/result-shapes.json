@@ -83,20 +83,21 @@
   "errors": {
     "shape": "Promise rejection with code (string, see below), message (string) and, when the native error has a cause, error.nativeError (string). iOS: message is the OAuth error_description when present, else localizedDescription; nativeError is NSUnderlyingErrorKey's localizedDescription. Android: message is ex.getLocalizedMessage() (else ex.error); nativeError is cause.getLocalizedMessage(). The JS adapter lifts userInfo.nativeError to error.nativeError. Unchanged in 10.0.",
     "oauthPassthrough": "When the provider returned an OAuth error, its error value is the code on both platforms: authorization errors (invalid_request, unauthorized_client, access_denied, unsupported_response_type, invalid_scope, server_error, temporarily_unavailable), token errors (invalid_request, invalid_client, invalid_grant, unauthorized_client, unsupported_grant_type, invalid_scope), registration errors (invalid_request, invalid_redirect_uri, invalid_client_metadata). iOS maps AppAuth error domains to these strings; Android passes AuthorizationException.error through. Precedence on a redirect: an error parameter wins over a state check (both platforms today, kept).",
+    "platforms": "Each code's platforms list names the platforms whose native module rejects with it in 10.0. ResultMapsTests (Swift) checks the iOS list.",
     "codes": {
-      "service_configuration_fetch_error": { "when": "discovery failed", "ios": "yes", "android": "yes", "10.0": "both" },
-      "authentication_failed": { "when": "authorize failed for a non-OAuth reason", "ios": "default for authorize: no presenter, session could not start, USER CANCEL, URL mismatch", "android": "launch threw a non-ActivityNotFound exception", "10.0": "both; user cancel moves to user_cancelled" },
-      "authentication_error": { "when": "authorize completed without a usable result", "ios": "never", "android": "default for authorize: null data, USER CANCEL, state mismatch", "10.0": "both: state mismatch or absence, iss failure, Auth Tab verification failed/timed out, unknown result code; user cancel moves to user_cancelled" },
-      "token_exchange_failed": { "when": "code exchange failed for a non-OAuth reason", "ios": "yes", "android": "yes", "10.0": "both" },
-      "token_refresh_failed": { "when": "refresh failed for a non-OAuth reason", "ios": "yes", "android": "yes", "10.0": "both" },
-      "registration_failed": { "when": "registration failed for a non-OAuth reason", "ios": "yes", "android": "yes", "10.0": "both" },
-      "end_session_failed": { "when": "logout failed: no presenter/activity, state mismatch, nil user agent", "ios": "yes", "android": "yes", "10.0": "both; user cancel moves to user_cancelled" },
-      "browser_not_found": { "when": "no browser could handle the intent", "ios": "never", "android": "ActivityNotFoundException on any browser launch", "10.0": "Android; iOS when a custom browser is requested and not installed" },
-      "run_time_exception": { "when": "unexpected exception", "ios": "never", "android": "yes", "10.0": "both, last resort" },
-      "configuration_error": { "when": "serviceConfiguration could not be converted", "ios": "never (JS validates)", "android": "prefetch and register", "10.0": "both, from the native parsers, for any malformed request" },
-      "authentication_in_progress": { "when": "an interactive flow is already in flight (I3)", "ios": "never (second call corrupts the first)", "android": "authorize only", "10.0": "both, authorize and logout" },
-      "user_cancelled": { "when": "the person dismissed the browser or sheet", "ios": "n/a (authentication_failed today)", "android": "n/a (authentication_error today)", "10.0": "both" },
-      "flow_cancelled": { "when": "cancel() ended the flow", "ios": "n/a", "android": "n/a", "10.0": "both" }
+      "service_configuration_fetch_error": { "when": "discovery failed", "ios": "yes", "android": "yes", "10.0": "both", "platforms": ["ios", "android"] },
+      "authentication_failed": { "when": "authorize failed for a non-OAuth reason", "ios": "default for authorize: no presenter, session could not start, USER CANCEL, URL mismatch", "android": "launch threw a non-ActivityNotFound exception", "10.0": "both; user cancel moves to user_cancelled", "platforms": ["ios", "android"] },
+      "authentication_error": { "when": "authorize completed without a usable result", "ios": "never", "android": "default for authorize: null data, USER CANCEL, state mismatch", "10.0": "both: state mismatch or absence, iss failure, Auth Tab verification failed/timed out, unknown result code; user cancel moves to user_cancelled", "platforms": ["ios", "android"] },
+      "token_exchange_failed": { "when": "code exchange failed for a non-OAuth reason", "ios": "yes", "android": "yes", "10.0": "both", "platforms": ["ios", "android"] },
+      "token_refresh_failed": { "when": "refresh failed for a non-OAuth reason", "ios": "yes", "android": "yes", "10.0": "both", "platforms": ["ios", "android"] },
+      "registration_failed": { "when": "registration failed for a non-OAuth reason", "ios": "yes", "android": "yes", "10.0": "both", "platforms": ["ios", "android"] },
+      "end_session_failed": { "when": "logout failed: no presenter/activity, state mismatch, nil user agent", "ios": "yes", "android": "yes", "10.0": "both; user cancel moves to user_cancelled", "platforms": ["ios", "android"] },
+      "browser_not_found": { "when": "no browser could handle the intent", "ios": "never", "android": "ActivityNotFoundException on any browser launch", "10.0": "Android; iOS when a custom browser is requested and not installed", "platforms": ["ios", "android"] },
+      "run_time_exception": { "when": "unexpected exception", "ios": "never", "android": "yes", "10.0": "Android only, last resort; iOS falls back to the call's own code", "platforms": ["android"] },
+      "configuration_error": { "when": "serviceConfiguration could not be converted", "ios": "never (JS validates)", "android": "prefetch and register", "10.0": "both, from the native parsers, for any malformed request", "platforms": ["ios", "android"] },
+      "authentication_in_progress": { "when": "an interactive flow is already in flight (I3)", "ios": "never (second call corrupts the first)", "android": "authorize only", "10.0": "both, authorize and logout", "platforms": ["ios", "android"] },
+      "user_cancelled": { "when": "the person dismissed the browser or sheet", "ios": "n/a (authentication_failed today)", "android": "n/a (authentication_error today)", "10.0": "both", "platforms": ["ios", "android"] },
+      "flow_cancelled": { "when": "cancel() ended the flow", "ios": "n/a", "android": "n/a", "10.0": "both", "platforms": ["ios", "android"] }
     }
   },
   "divergences": [

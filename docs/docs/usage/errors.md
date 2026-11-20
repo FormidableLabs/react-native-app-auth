@@ -54,4 +54,4 @@ Library errors:
 - `authentication_in_progress` - an authorize or logout is already in flight
 - `user_cancelled` - the user closed the sign-in or logout browser
 - `flow_cancelled` - your app cancelled the flow with [`cancel()`](./authorization#cancelling-a-flow)
-- `run_time_exception` - an unexpected native error
+- `run_time_exception` - Android only: an unexpected native error
