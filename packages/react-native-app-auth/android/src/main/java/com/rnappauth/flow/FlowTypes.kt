@@ -1,7 +1,7 @@
 package com.rnappauth.flow
 
 /** States of an interactive flow, as named in test-fixtures/flow-sequences.json. */
-enum class FlowState {
+internal enum class FlowState {
   Idle,
   Launching,
   AwaitingRedirect,
@@ -11,7 +11,7 @@ enum class FlowState {
   Settled,
 }
 
-enum class FlowKind {
+internal enum class FlowKind {
   Authorize,
   Logout,
 }
@@ -20,7 +20,7 @@ enum class FlowKind {
  * A promise rejection: [code] is the JS error code, [nativeError] the message of the native cause
  * that JS exposes as `error.nativeError`.
  */
-class Failure(
+internal class Failure(
   val code: String,
   val message: String?,
   val cause: Throwable? = null,
@@ -28,7 +28,7 @@ class Failure(
 )
 
 /** How a flow ends: resolved with [Success.value] or rejected with [Failure]. */
-sealed interface Settlement {
+internal sealed interface Settlement {
   class Success(val value: Any?) : Settlement
 
   class Rejected(val failure: Failure) : Settlement
@@ -39,14 +39,14 @@ sealed interface Settlement {
  * `authorization_response_iss_parameter_supported`; [expectedIssuer] is the discovered issuer. With
  * explicit endpoints there is no discovery and the policy is [NONE], so nothing is checked.
  */
-data class IssuerPolicy(val expectedIssuer: String?, val required: Boolean) {
+internal data class IssuerPolicy(val expectedIssuer: String?, val required: Boolean) {
   companion object {
     val NONE = IssuerPolicy(expectedIssuer = null, required = false)
   }
 }
 
 /** An error the provider or the browser step reported. [code] is the OAuth error or a code of ours; null takes the flow's fallback code. */
-class RedirectError(
+internal class RedirectError(
   val code: String?,
   val message: String?,
   val cause: Throwable? = null,
@@ -54,7 +54,7 @@ class RedirectError(
 )
 
 /** A result of the browser step, classified before it reaches the coordinator. */
-sealed interface RedirectOutcome {
+internal sealed interface RedirectOutcome {
   /**
    * The provider redirected back. [error] is its error parameter, which wins over the state check.
    * [state] is the redirect's `state`; the live flow compares it with the state it sent (I4).
@@ -88,7 +88,7 @@ sealed interface RedirectOutcome {
  * live flow takes only a delivery addressed to its own launch. A delivery that is not
  * [recoverable] (a cancel, or any logout result) is never kept for recovery.
  */
-class Delivery(
+internal class Delivery(
   val token: Any,
   val launchState: String?,
   val kind: FlowKind,
@@ -97,7 +97,7 @@ class Delivery(
 )
 
 /** Why a flow could not open the browser. */
-sealed interface LaunchFailure {
+internal sealed interface LaunchFailure {
   class BrowserNotFound(val message: String?) : LaunchFailure
 
   class StartFailed(val message: String?, val cause: Throwable? = null) : LaunchFailure
@@ -107,7 +107,7 @@ sealed interface LaunchFailure {
 }
 
 /** Work the coordinator asks its owner to do, outside the coordinator's lock. */
-sealed interface FlowCommand<C> {
+internal sealed interface FlowCommand<C> {
   /** Resolve the configuration and open the browser for [flow]. */
   class Launch<C>(val flow: Flow<C>) : FlowCommand<C>
 
@@ -122,7 +122,7 @@ sealed interface FlowCommand<C> {
  * One interactive flow. [context] is the owner's per-call data (its promise and the options it
  * captured at start); the coordinator never reads it.
  */
-class Flow<C> internal constructor(
+internal class Flow<C> internal constructor(
   val id: Long,
   val kind: FlowKind,
   val skipCodeExchange: Boolean,
@@ -145,7 +145,7 @@ class Flow<C> internal constructor(
   override fun toString(): String = "Flow($id, $kind, $state)"
 }
 
-sealed interface StartResult<C> {
+internal sealed interface StartResult<C> {
   /** [discardedOrphan]: a result kept for recovery was dropped because this flow started. */
   class Started<C>(
     val flow: Flow<C>,
@@ -156,7 +156,7 @@ sealed interface StartResult<C> {
   class Rejected<C>(val failure: Failure) : StartResult<C>
 }
 
-sealed interface ResumeResult<C> {
+internal sealed interface ResumeResult<C> {
   /** Nothing to claim, or a live flow owns the result: resolve `null` (I7). */
   class Nothing<C> : ResumeResult<C>
 
@@ -164,4 +164,4 @@ sealed interface ResumeResult<C> {
 }
 
 /** [state] is the `state` of the cancelled flow's launch, when it had one: the browser step to close. */
-class CancelResult<C>(val cancelled: Boolean, val commands: List<FlowCommand<C>>, val state: String? = null)
+internal class CancelResult<C>(val cancelled: Boolean, val commands: List<FlowCommand<C>>, val state: String? = null)

@@ -14,7 +14,7 @@ import com.rnappauth.protocol.ConnectionOptions
  * - A value of the wrong type throws [IllegalArgumentException], including a map or list entry that
  *   is not a string.
  */
-object RequestParser {
+internal object RequestParser {
   private const val MILLIS_PER_SECOND = 1000.0
 
   const val DEFAULT_TIMEOUT_SECONDS = ConnectionOptions.DEFAULT_TIMEOUT_MILLIS / MILLIS_PER_SECOND

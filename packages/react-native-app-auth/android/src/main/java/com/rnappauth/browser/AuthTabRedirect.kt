@@ -4,7 +4,7 @@ import com.rnappauth.core.AppAuthCore
 import com.rnappauth.flow.Failure
 
 /** How the Auth Tab is told which redirect ends the flow: a custom scheme, or an https host and path. */
-sealed interface AuthTabRedirect {
+internal sealed interface AuthTabRedirect {
   data class Scheme(val scheme: String) : AuthTabRedirect
 
   /** An App Link redirect; the browser verifies the app owns [host] before it returns. */

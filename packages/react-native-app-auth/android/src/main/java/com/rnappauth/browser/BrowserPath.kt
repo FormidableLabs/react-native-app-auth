@@ -3,7 +3,7 @@ package com.rnappauth.browser
 import com.rnappauth.flow.Failure
 
 /** How the browser step runs. */
-enum class BrowserPath {
+internal enum class BrowserPath {
   /** Chrome's Auth Tab: the browser returns the redirect to the activity that launched it. */
   AuthTab,
 
@@ -42,7 +42,7 @@ enum class BrowserPath {
 }
 
 /** What the checks before launch decided: the rejection, or the go-ahead with the Auth Tab's form of the redirect (null on Custom Tabs). */
-sealed interface LaunchCheck {
+internal sealed interface LaunchCheck {
   data class Rejected(val failure: Failure) : LaunchCheck
 
   data class Ready(val authTab: AuthTabRedirect?) : LaunchCheck

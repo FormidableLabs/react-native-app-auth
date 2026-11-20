@@ -19,7 +19,7 @@ import net.openid.appauth.EndSessionResponse
  * Unlike AppAuth, a `state` that does not match is not turned into an error here: the redirect
  * carries its `state` and whether it matched this request, and the coordinator decides (I4).
  */
-object RedirectParsing {
+internal object RedirectParsing {
   private const val STATE = "state"
   private const val ISS = "iss"
 

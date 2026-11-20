@@ -5,7 +5,7 @@ import net.openid.appauth.browser.BrowserMatcher
 import net.openid.appauth.browser.VersionedBrowserMatcher
 
 /** `androidAllowCustomBrowsers`: which browsers AppAuth may pick. */
-object BrowserAllowList {
+internal object BrowserAllowList {
   private val MATCHERS: Map<String, BrowserMatcher> =
     mapOf(
       "chrome" to VersionedBrowserMatcher.CHROME_BROWSER,

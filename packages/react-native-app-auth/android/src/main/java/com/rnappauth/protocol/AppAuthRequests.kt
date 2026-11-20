@@ -22,7 +22,7 @@ import net.openid.appauth.TokenRequest
 import net.openid.appauth.browser.BrowserMatcher
 
 /** Builds AppAuth's request and configuration objects from parsed requests, as 9.x built them. */
-object AppAuthRequests {
+internal object AppAuthRequests {
   private const val ISS_PARAMETER_SUPPORTED = "authorization_response_iss_parameter_supported"
   private val NO_BROWSER = BrowserMatcher { false }
 

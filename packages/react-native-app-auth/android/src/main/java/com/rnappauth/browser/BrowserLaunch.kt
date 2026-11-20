@@ -17,7 +17,7 @@ import net.openid.appauth.EndSessionRequest
  * configuration and the discovery document; [state] is its `state`, the flow's name in browser events.
  * [authTab] is how the Auth Tab takes the redirect, resolved by the launcher; null on Custom Tabs.
  */
-class BrowserLaunch(
+internal class BrowserLaunch(
   val kind: FlowKind,
   val request: String,
   val state: String,

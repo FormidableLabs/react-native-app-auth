@@ -25,7 +25,7 @@ import net.openid.appauth.TokenResponse
  * builds its own AuthorizationService with its own connection options and disposes of it on every
  * path. AppAuth runs the requests on its own background thread and calls back on the main thread.
  */
-class AppAuthProtocol(private val context: Context) {
+internal class AppAuthProtocol(private val context: Context) {
   fun fetchConfiguration(issuer: String, connection: ConnectionOptions, done: (ConfigurationResult) -> Unit) {
     try {
       val discovery =

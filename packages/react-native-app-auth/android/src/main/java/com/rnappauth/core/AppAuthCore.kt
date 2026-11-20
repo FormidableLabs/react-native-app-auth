@@ -25,7 +25,7 @@ import com.rnappauth.requests.ServiceConfigurationRequest
 import java.util.concurrent.ConcurrentHashMap
 
 /** Where a call's result goes: the module adapts it to a React Native promise. */
-fun interface Reply {
+internal fun interface Reply {
   fun settle(settlement: Settlement)
 }
 
@@ -40,7 +40,7 @@ fun interface Reply {
  * Thread safety: methods may be called from any thread. Commands run on the thread of the event
  * that produced them, after the coordinator's lock is released.
  */
-class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>) {
+internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>) {
   /** A flow's per-call data: where it settles, its exchange options, and how it opens its browser. */
   class Call(
     val reply: Reply,

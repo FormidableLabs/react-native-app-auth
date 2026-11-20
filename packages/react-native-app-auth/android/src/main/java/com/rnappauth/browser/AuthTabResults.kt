@@ -5,7 +5,7 @@ import com.rnappauth.flow.RedirectError
 import com.rnappauth.flow.RedirectOutcome
 
 /** What an Auth Tab result means for the flow, by result code. */
-object AuthTabResults {
+internal object AuthTabResults {
   /**
    * [redirect] parses the result URI; it is only called for `RESULT_OK` with a URI. A verification
    * failure or any other code fails the flow with its own fallback code (`authentication_error` for

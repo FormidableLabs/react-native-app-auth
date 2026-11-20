@@ -9,10 +9,10 @@ import java.io.File
 import kotlin.random.Random
 
 /** One event of a sequence: its name and parameters, checked against the fixture's vocabulary. */
-data class FlowEvent(val name: String, val params: Map<String, String> = emptyMap())
+internal data class FlowEvent(val name: String, val params: Map<String, String> = emptyMap())
 
 /** test-fixtures/flow-sequences.json, read strictly: unknown events, parameters or expectations fail. */
-class FlowFixture(val root: JsonObject) {
+internal class FlowFixture(val root: JsonObject) {
   val states: List<String> = root.getAsJsonArray("states").map { it.asString }
   val eventNames: Set<String> = root.getAsJsonObject("events").keySet()
   val expectationKeys: Set<String> = root.getAsJsonObject("expect").keySet()
@@ -101,10 +101,10 @@ class FlowFixture(val root: JsonObject) {
   }
 }
 
-val JsonObject.id: String get() = get("id").asString
+internal val JsonObject.id: String get() = get("id").asString
 
 /** What a run produced, in the fixture's terms. */
-class RunResult(
+internal class RunResult(
   val settled: Probe?,
   val earlierSettled: List<Probe>,
   val secondStart: Probe?,
@@ -121,7 +121,7 @@ class RunResult(
  * and the browser result sink, which offers each recoverable result to the stash before the module
  * sees it.
  */
-class FlowSequenceRunner(private val harness: FlowHarness, private val invariants: Boolean = false) {
+internal class FlowSequenceRunner(private val harness: FlowHarness, private val invariants: Boolean = false) {
   private var calls = 0
   private var intents = 0
   private var attempt = 0

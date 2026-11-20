@@ -7,7 +7,7 @@ import net.openid.appauth.TokenResponse
 
 // Copies AppAuth's response fields into the plain classes ResultMaps reads.
 
-fun TokenResponse.fields(): TokenFields =
+internal fun TokenResponse.fields(): TokenFields =
   TokenFields(
     accessToken = accessToken,
     accessTokenExpirationTime = accessTokenExpirationTime,
@@ -17,7 +17,7 @@ fun TokenResponse.fields(): TokenFields =
     additionalParameters = additionalParameters,
   )
 
-fun AuthorizationResponse.fields(): AuthorizationFields =
+internal fun AuthorizationResponse.fields(): AuthorizationFields =
   AuthorizationFields(
     authorizationCode = authorizationCode,
     state = state,
@@ -31,7 +31,7 @@ fun AuthorizationResponse.fields(): AuthorizationFields =
     nonce = request.nonce,
   )
 
-fun RegistrationResponse.fields(): RegistrationFields =
+internal fun RegistrationResponse.fields(): RegistrationFields =
   RegistrationFields(
     clientId = clientId,
     clientIdIssuedAt = clientIdIssuedAt,
@@ -43,7 +43,7 @@ fun RegistrationResponse.fields(): RegistrationFields =
     additionalParameters = additionalParameters,
   )
 
-fun EndSessionResponse.fields(): EndSessionFields =
+internal fun EndSessionResponse.fields(): EndSessionFields =
   EndSessionFields(
     state = state,
     idTokenHint = request.idTokenHint,

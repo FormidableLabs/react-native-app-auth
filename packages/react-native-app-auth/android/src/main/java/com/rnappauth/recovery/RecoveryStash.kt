@@ -16,7 +16,7 @@ import java.lang.ref.WeakReference
  * [lock] guards this object. The flow coordinator holds it while it decides who owns a result, so
  * ownership and the stash change together.
  */
-class RecoveryStash<T : Any>(private val identity: (T) -> Any) {
+internal class RecoveryStash<T : Any>(private val identity: (T) -> Any) {
   val lock = Any()
 
   private var pending: T? = null

@@ -33,7 +33,7 @@ import net.openid.appauth.browser.BrowserSelector
  * passed and records the request's `state` for the flow; the activity check follows it, right
  * before the activity starts.
  */
-class BrowserLauncher(
+internal class BrowserLauncher(
   private val context: Context,
   private val currentActivity: () -> Activity?,
 ) {

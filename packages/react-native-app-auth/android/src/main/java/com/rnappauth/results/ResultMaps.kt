@@ -10,7 +10,7 @@ import java.util.TimeZone
 // key, `scopes` is always a list, parameter maps are always present and flat (string to string).
 
 /** The fields of an AppAuth TokenResponse. Expiration is epoch milliseconds, as AppAuth stores it. */
-data class TokenFields(
+internal data class TokenFields(
   val accessToken: String?,
   val accessTokenExpirationTime: Long?,
   val idToken: String?,
@@ -20,7 +20,7 @@ data class TokenFields(
 )
 
 /** The fields of an AppAuth AuthorizationResponse and of the request it answers. */
-data class AuthorizationFields(
+internal data class AuthorizationFields(
   val authorizationCode: String?,
   val state: String?,
   val scope: String?,
@@ -34,7 +34,7 @@ data class AuthorizationFields(
 )
 
 /** The fields of an AppAuth RegistrationResponse. The two dates are epoch seconds (RFC 7591). */
-data class RegistrationFields(
+internal data class RegistrationFields(
   val clientId: String?,
   val clientIdIssuedAt: Long?,
   val clientSecret: String?,
@@ -46,13 +46,13 @@ data class RegistrationFields(
 )
 
 /** The fields of an AppAuth EndSessionResponse and of its request. */
-data class EndSessionFields(
+internal data class EndSessionFields(
   val state: String?,
   val idTokenHint: String?,
   val postLogoutRedirectUri: String?,
 )
 
-object ResultMaps {
+internal object ResultMaps {
   /** `authorize` with the code exchanged: result-shapes "authorize(full exchange)". */
   fun authorizeTokens(token: TokenFields, authorization: AuthorizationFields): Map<String, Any> =
     buildMap {

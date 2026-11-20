@@ -3,7 +3,7 @@ package com.rnappauth.flow
 import com.rnappauth.recovery.RecoveryStash
 
 /** Records how a promise settled. Settling twice is recorded, not prevented: I1 is checked on it. */
-class Probe(val label: String) {
+internal class Probe(val label: String) {
   var settlements = 0
     private set
   var value: Any? = null
@@ -45,7 +45,7 @@ class Probe(val label: String) {
  * Per-call options a flow captures at start: headers, timeout, insecure mode, client secret and
  * client authentication. Each call gets distinct values, so a mix-up shows (I6).
  */
-data class CallOptions(
+internal data class CallOptions(
   val headers: Map<String, String>,
   val timeoutSeconds: Double,
   val insecure: Boolean,
@@ -65,7 +65,7 @@ data class CallOptions(
 }
 
 /** Stands in for a delivery's identity: a fresh object per settlement, carrying its code. */
-class FakeIntent(val code: String, private val serial: Int) {
+internal class FakeIntent(val code: String, private val serial: Int) {
   override fun toString(): String = "FakeIntent($code#$serial)"
 }
 
@@ -74,13 +74,13 @@ class FakeIntent(val code: String, private val serial: Int) {
  * of the launch its delivery is addressed to, or of the resume call that claimed it after process
  * death. Null when the harness knows neither.
  */
-class ExchangeRecord(val code: String, val used: CallOptions, val expected: CallOptions?)
+internal class ExchangeRecord(val code: String, val used: CallOptions, val expected: CallOptions?)
 
 /**
  * The system under test as the fixture runner drives it. Two bindings exist: the bare coordinator
  * with fake command sinks ([CoordinatorHarness]) and the module core with a fake platform.
  */
-interface FlowHarness {
+internal interface FlowHarness {
   /** The current process's stash. The browser result sink offers recoverable results to it first. */
   val stash: RecoveryStash<Delivery>
   val state: FlowState
@@ -114,7 +114,7 @@ interface FlowHarness {
 }
 
 /** The coordinator alone; its commands go to fake sinks that record launches and exchanges. */
-class CoordinatorHarness : FlowHarness {
+internal class CoordinatorHarness : FlowHarness {
   class Call(val probe: Probe, val options: CallOptions, val expected: CallOptions)
 
   override var stash = RecoveryStash<Delivery> { it.token }

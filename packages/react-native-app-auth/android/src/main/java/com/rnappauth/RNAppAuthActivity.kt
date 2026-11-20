@@ -46,7 +46,7 @@ import java.lang.ref.WeakReference
  * later for the old launch is ignored: `cancel()`'s close, addressed by its `state`, and the result of
  * its Auth Tab, which arrives under the old launch's key, before or after the new launch's intent.
  */
-class RNAppAuthActivity : ComponentActivity() {
+public class RNAppAuthActivity : ComponentActivity() {
   private val sink = BrowserResultSink.process
 
   private var launch: BrowserLaunch? = null
@@ -238,7 +238,7 @@ class RNAppAuthActivity : ComponentActivity() {
     finish()
   }
 
-  companion object {
+  internal companion object {
     private const val TAG = "RNAppAuth"
     private const val EXTRA_CANCEL = "com.rnappauth.cancel"
     private const val KEY_LAUNCH = "com.rnappauth.launch"

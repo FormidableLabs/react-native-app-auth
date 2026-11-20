@@ -12,7 +12,7 @@ import android.os.Bundle
  * re-declare it with `tools:node="replace"`. It is exported, so an intent without data, which is no
  * redirect, is not forwarded: it would read as a closed browser and cancel the flow.
  */
-class RNAppAuthRedirectActivity : Activity() {
+public class RNAppAuthRedirectActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     intent.data?.let { redirect ->

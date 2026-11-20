@@ -16,7 +16,7 @@ import net.openid.appauth.browser.BrowserSelector
  * (an allow-list of plain browsers) or when the list matches nothing. The Auth Tab is served by the
  * same Custom Tabs service. The module holds one binding at a time and releases it in invalidate().
  */
-class CustomTabsWarmup(private val context: Context) {
+internal class CustomTabsWarmup(private val context: Context) {
   private var connection: CustomTabsServiceConnection? = null
 
   @Synchronized

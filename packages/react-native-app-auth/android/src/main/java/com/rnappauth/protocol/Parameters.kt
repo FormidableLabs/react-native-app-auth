@@ -1,7 +1,7 @@
 package com.rnappauth.protocol
 
 /** How `additionalParameters` are split between AppAuth's builder fields and the request itself. */
-object Parameters {
+internal object Parameters {
   /**
    * Parameters AppAuth's AuthorizationRequest takes through its builder; passing them as additional
    * parameters makes AppAuth throw. They belong to the browser request only.

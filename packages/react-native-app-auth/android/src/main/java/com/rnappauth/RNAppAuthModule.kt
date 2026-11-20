@@ -29,7 +29,7 @@ import com.rnappauth.requests.RequestParser
  * stash for `resumePendingAuthorize()`. No host activity code is needed.
  */
 @ReactModule(name = RNAppAuthModule.NAME)
-class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAppAuthSpec(reactContext) {
+public class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAppAuthSpec(reactContext) {
   private val sink = BrowserResultSink.process
   private val core = AppAuthCore(AndroidPlatform(reactContext) { reactContext.currentActivity }, sink.stash)
 
@@ -115,17 +115,17 @@ class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAppAuthSp
       else -> value
     }
 
-  companion object {
-    const val NAME = NativeRNAppAuthSpec.NAME
+  public companion object {
+    public const val NAME: String = NativeRNAppAuthSpec.NAME
 
     // Apps' MainActivity code from 9.x forwards activity results through this class. Nothing
     // arrives that way any more; the members below keep that code compiling.
 
     @Deprecated("10.0 needs no MainActivity code; nothing is started for a result with this code.")
-    const val AUTHORIZATION_REQUEST_CODE = 52
+    public const val AUTHORIZATION_REQUEST_CODE: Int = 52
 
     @Deprecated("10.0 selects the browser with androidAllowCustomBrowsers.")
-    const val CUSTOM_TAB_PACKAGE_NAME = "com.android.chrome"
+    public const val CUSTOM_TAB_PACKAGE_NAME: String = "com.android.chrome"
 
     /**
      * Does nothing. 9.x needed the host's MainActivity to forward authorization results here; 10.0
@@ -134,6 +134,6 @@ class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAppAuthSp
     @Deprecated("10.0 needs no MainActivity code; remove the onActivityResult override that calls this.")
     @JvmStatic
     @Suppress("UNUSED_PARAMETER")
-    fun stashAuthorizationResult(data: Intent?) = Unit
+    public fun stashAuthorizationResult(data: Intent?): Unit = Unit
   }
 }

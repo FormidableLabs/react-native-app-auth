@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** The endpoints a call talks to, each with its own `customHeaders` entry. */
-enum class Endpoint {
+internal enum class Endpoint {
   Authorize,
   Token,
   Register,
@@ -18,7 +18,7 @@ enum class Endpoint {
  * How one call opens HTTP connections: its headers, its timeout (connect and read), and whether
  * plain `http://` is allowed. Built per call from that call's request and never shared (I6).
  */
-data class ConnectionOptions(
+internal data class ConnectionOptions(
   val headers: Map<String, String>,
   val timeoutMillis: Int,
   val allowInsecureHttp: Boolean,
@@ -59,7 +59,7 @@ data class ConnectionOptions(
  * with `dangerouslyAllowInsecureHttpRequests`. TLS is always verified; the 9.x trust-all mode
  * is gone. Redirects are not followed, as in AppAuth's own builder.
  */
-class HttpConnectionBuilder(val options: ConnectionOptions) : ConnectionBuilder {
+internal class HttpConnectionBuilder(val options: ConnectionOptions) : ConnectionBuilder {
   override fun openConnection(uri: Uri): HttpURLConnection = open(uri.toString())
 
   @Throws(IOException::class)

@@ -8,7 +8,7 @@ package com.rnappauth.browser
  * the same `state` twice. The counter and the current key are saved with the activity, so a recreated
  * activity registers the current key again and receives its result.
  */
-class AuthTabResultKeys(sequence: Int = 0, current: String? = null) {
+internal class AuthTabResultKeys(sequence: Int = 0, current: String? = null) {
   /** How many keys this activity has handed out; saved with it. */
   var sequence: Int = sequence
     private set

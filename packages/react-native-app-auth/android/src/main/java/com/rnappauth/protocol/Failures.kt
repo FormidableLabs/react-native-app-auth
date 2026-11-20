@@ -5,7 +5,7 @@ import com.rnappauth.flow.RedirectError
 import net.openid.appauth.AuthorizationException
 
 /** Maps AppAuth exceptions to rejections, with the codes and messages 9.x used. */
-object Failures {
+internal object Failures {
   const val SERVICE_CONFIGURATION_FETCH_ERROR = "service_configuration_fetch_error"
   const val TOKEN_EXCHANGE_FAILED = "token_exchange_failed"
   const val TOKEN_REFRESH_FAILED = "token_refresh_failed"

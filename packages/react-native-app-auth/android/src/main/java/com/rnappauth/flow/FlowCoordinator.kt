@@ -17,7 +17,7 @@ import com.rnappauth.recovery.RecoveryStash
  *
  * Thread safety: every public method may be called from any thread.
  */
-class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
+internal class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
   private var current: Flow<C>? = null
   private var nextId = 1L
   private var ignored = 0

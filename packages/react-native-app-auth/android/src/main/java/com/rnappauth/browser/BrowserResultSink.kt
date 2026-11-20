@@ -21,7 +21,7 @@ import com.rnappauth.recovery.RecoveryStash
  * Browser events name their flow by the `state` of its request. The activity calls in on the main
  * thread; the listener is set and cleared by the module.
  */
-class BrowserResultSink(
+internal class BrowserResultSink(
   val stash: RecoveryStash<Delivery>,
   private val warn: (String) -> Unit,
 ) {

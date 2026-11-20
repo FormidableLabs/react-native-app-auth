@@ -17,7 +17,7 @@ import com.rnappauth.requests.ServiceConfigurationRequest
  * registrations wait for the test. Like the real connection builder, discovery of an `http://`
  * issuer fails unless the call allows insecure requests.
  */
-class FakePlatform : Platform {
+internal class FakePlatform : Platform {
   /** One launch; [state] is the `state` of the request the platform would have built for it. */
   class Launch(
     val configuration: ServiceConfig,

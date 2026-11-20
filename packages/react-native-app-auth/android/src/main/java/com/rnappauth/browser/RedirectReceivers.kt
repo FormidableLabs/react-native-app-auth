@@ -9,7 +9,7 @@ import com.rnappauth.flow.Failure
  * receiver (the 9.x pattern for several redirect schemes) still has it, and it forwards to an
  * activity that no longer exists, so the redirect would be lost.
  */
-object RedirectReceivers {
+internal object RedirectReceivers {
   const val LEGACY_RECEIVER = "net.openid.appauth.RedirectUriReceiverActivity"
   const val RECEIVER = "com.rnappauth.RNAppAuthRedirectActivity"
 

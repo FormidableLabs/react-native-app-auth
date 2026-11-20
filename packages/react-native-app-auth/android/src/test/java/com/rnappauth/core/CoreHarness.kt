@@ -24,7 +24,7 @@ import com.rnappauth.requests.ResumePendingAuthorizeRequest
  * insecure mode, client secret and authentication method, and each exchange is checked against the
  * call that started its flow, so a call that changed another call's options would show (I6).
  */
-class CoreHarness : FlowHarness {
+internal class CoreHarness : FlowHarness {
   override var stash = RecoveryStash<Delivery> { it.token }
     private set
   private var platform = FakePlatform()

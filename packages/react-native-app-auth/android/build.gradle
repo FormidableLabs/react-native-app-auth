@@ -82,6 +82,8 @@ android {
 
 plugins.withId('org.jetbrains.kotlin.android') {
     kotlin {
+        // Only the classes apps use are public; a new public declaration needs the keyword.
+        explicitApi()
         compilerOptions {
             jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
         }

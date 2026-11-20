@@ -17,14 +17,14 @@ class FlowSequencesTest(private val id: String, private val sequence: JsonObject
   }
 
   companion object {
-    val fixture = FlowFixture.load()
+    internal val fixture = FlowFixture.load()
 
     /**
      * Runs one sequence and checks it. A runner error (a thrown error, a missing key, a harness
      * failure) fails this sequence with its id as the prefix; each sequence is its own test, so
      * the others still run.
      */
-    fun runSequence(fixture: FlowFixture, id: String, sequence: JsonObject, newHarness: () -> FlowHarness) {
+    internal fun runSequence(fixture: FlowFixture, id: String, sequence: JsonObject, newHarness: () -> FlowHarness) {
       val problems =
         try {
           assertTrue("does not run on Android", "android" in fixture.platforms(sequence))
@@ -97,7 +97,7 @@ class FlowRandomSequencesTest {
   }
 
   companion object {
-    fun runRandom(newHarness: () -> FlowHarness) {
+    internal fun runRandom(newHarness: () -> FlowHarness) {
       val randomized = FlowSequencesTest.fixture.randomized
       val count = randomized.get("count").asInt
       val seed = System.getProperty("rnappauth.flowSeed")?.toLong() ?: 20261023L

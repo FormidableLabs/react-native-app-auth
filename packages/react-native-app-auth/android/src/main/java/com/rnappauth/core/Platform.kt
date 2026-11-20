@@ -17,19 +17,19 @@ import com.rnappauth.requests.ServiceConfigurationRequest
  * with what the core needs to know: the authorization endpoint to warm up, and the issuer policy
  * the RFC 9207 check applies to authorize flows that use it.
  */
-class ServiceConfig(
+internal class ServiceConfig(
   val authorizationEndpoint: String?,
   val issuerPolicy: IssuerPolicy,
   val native: Any,
 )
 
-sealed interface ConfigurationResult {
+internal sealed interface ConfigurationResult {
   class Found(val configuration: ServiceConfig) : ConfigurationResult
 
   class Failed(val failure: Failure) : ConfigurationResult
 }
 
-sealed interface LaunchOutcome {
+internal sealed interface LaunchOutcome {
   /** The browser is showing; its result will follow. */
   data object Presented : LaunchOutcome
 
@@ -49,7 +49,7 @@ sealed interface LaunchOutcome {
  * The options the code exchange of one authorize (or resume) call uses, captured when that call
  * starts, so no later call can change them (I6).
  */
-data class ExchangeOptions(
+internal data class ExchangeOptions(
   val connection: ConnectionOptions,
   val clientSecret: String?,
   val clientAuthMethod: String,
@@ -60,7 +60,7 @@ data class ExchangeOptions(
  * What the core needs from Android and AppAuth. Callbacks may arrive on any thread. Every method
  * reports through its callback, also when it fails; none may throw after it returned.
  */
-interface Platform {
+internal interface Platform {
   /** Endpoints passed by the app. Throws [IllegalArgumentException] when they are unusable. */
   fun configurationFrom(endpoints: ServiceConfigurationRequest, issuer: String?): ServiceConfig
 

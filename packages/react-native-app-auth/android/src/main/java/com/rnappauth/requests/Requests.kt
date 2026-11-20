@@ -6,7 +6,7 @@ package com.rnappauth.requests
 // reads are not kept.
 
 /** Endpoints passed instead of discovery. Missing required endpoints are rejected when used. */
-data class ServiceConfigurationRequest(
+internal data class ServiceConfigurationRequest(
   val authorizationEndpoint: String?,
   val tokenEndpoint: String?,
   val registrationEndpoint: String?,
@@ -14,13 +14,13 @@ data class ServiceConfigurationRequest(
 )
 
 /** `customHeaders`: headers per endpoint. */
-data class CustomHeaders(
+internal data class CustomHeaders(
   val authorize: Map<String, String>?,
   val token: Map<String, String>?,
   val register: Map<String, String>?,
 )
 
-data class PrefetchConfigurationRequest(
+internal data class PrefetchConfigurationRequest(
   val issuer: String?,
   val serviceConfiguration: ServiceConfigurationRequest?,
   val customHeaders: CustomHeaders?,
@@ -31,7 +31,7 @@ data class PrefetchConfigurationRequest(
   val androidAllowCustomBrowsers: List<String>?,
 )
 
-data class RegisterRequest(
+internal data class RegisterRequest(
   val issuer: String?,
   val serviceConfiguration: ServiceConfigurationRequest?,
   val customHeaders: CustomHeaders?,
@@ -46,7 +46,7 @@ data class RegisterRequest(
   val additionalParameters: Map<String, String>?,
 )
 
-data class AuthorizeRequest(
+internal data class AuthorizeRequest(
   val issuer: String?,
   val serviceConfiguration: ServiceConfigurationRequest?,
   val customHeaders: CustomHeaders?,
@@ -68,7 +68,7 @@ data class AuthorizeRequest(
   val androidUseAuthTab: Boolean,
 )
 
-data class ResumePendingAuthorizeRequest(
+internal data class ResumePendingAuthorizeRequest(
   val customHeaders: CustomHeaders?,
   val additionalHeaders: Map<String, String>?,
   val connectionTimeoutMillis: Double,
@@ -79,7 +79,7 @@ data class ResumePendingAuthorizeRequest(
   val skipCodeExchange: Boolean,
 )
 
-data class RefreshRequest(
+internal data class RefreshRequest(
   val issuer: String?,
   val serviceConfiguration: ServiceConfigurationRequest?,
   val customHeaders: CustomHeaders?,
@@ -96,7 +96,7 @@ data class RefreshRequest(
   val androidAllowCustomBrowsers: List<String>?,
 )
 
-data class LogoutRequest(
+internal data class LogoutRequest(
   val issuer: String?,
   val serviceConfiguration: ServiceConfigurationRequest?,
   val idToken: String?,
