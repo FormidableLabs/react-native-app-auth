@@ -274,6 +274,10 @@ export function codeIsWiderThanErrorCode(error: AppAuthError): ErrorCode {
 
 const timeouts: number[] = [SECOND_IN_MS, DEFAULT_TIMEOUT_IOS, DEFAULT_TIMEOUT_ANDROID];
 
+const builtIn: BuiltInParameters = { login_hint: 'user@example.com', display: 'page', prompt: 'login' };
+// @ts-expect-error the OIDC parameter is login_hint
+const misspelt: BuiltInParameters = { login_prompt: 'user@example.com' };
+
 // Every public type name is importable; these aliases keep the imports in use.
 export type PublicTypes = [
   AdditionalHeaders,
@@ -298,4 +302,4 @@ export type PublicTypes = [
   RevokeConfiguration,
   ServiceConfiguration,
 ];
-export { bad, mockTokens, supportedCodes, providerCode, timeouts };
+export { bad, builtIn, misspelt, mockTokens, supportedCodes, providerCode, timeouts };

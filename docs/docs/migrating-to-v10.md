@@ -407,9 +407,9 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Other type changes
 
-- **What changed:** `revoke` is `Promise<Response>` and `prefetchConfiguration` is `Promise<boolean>` (both `Promise<void>`). `authorizeAdditionalParameters` and `tokenAdditionalParameters` are no longer optional in `AuthorizeTokenResult`: both are always present, an empty object at least. `AppAuthError.code` is typed `ErrorCode | (string & {})`, because a provider can return any `error` string. New exports: `cancel`, `isAppAuthError`, `AuthorizeTokenResult`, `AuthorizeCodeResult`, `CodeAuthConfiguration`, `AnyAuthConfiguration` and the error-code types.
-- **Who is affected:** TypeScript apps, and test mocks that build an `AuthorizeTokenResult`.
-- **What to do:** nothing usually; add both maps (`{}` will do) to such mocks.
+- **What changed:** `revoke` is `Promise<Response>` and `prefetchConfiguration` is `Promise<boolean>` (both `Promise<void>`). `authorizeAdditionalParameters` and `tokenAdditionalParameters` are no longer optional in `AuthorizeTokenResult`: both are always present, an empty object at least. `AppAuthError.code` is typed `ErrorCode | (string & {})`, because a provider can return any `error` string. New exports: `cancel`, `isAppAuthError`, `AuthorizeTokenResult`, `AuthorizeCodeResult`, `CodeAuthConfiguration`, `AnyAuthConfiguration` and the error-code types. `BuiltInParameters` names `login_hint`; 9.x had the misspelt `login_prompt`.
+- **Who is affected:** TypeScript apps, test mocks that build an `AuthorizeTokenResult`, and code that types `login_prompt` through `BuiltInParameters`.
+- **What to do:** nothing usually; add both maps (`{}` will do) to such mocks, and rename `login_prompt` to `login_hint`.
 
 ## Known issue
 

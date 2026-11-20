@@ -70,7 +70,7 @@ export interface RegistrationResponse {
 
 export interface BuiltInParameters {
   display?: 'page' | 'popup' | 'touch' | 'wap';
-  login_prompt?: string;
+  login_hint?: string;
   prompt?: 'consent' | 'login' | 'none' | 'select_account';
 }
 
