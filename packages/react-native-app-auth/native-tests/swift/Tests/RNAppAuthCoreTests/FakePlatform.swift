@@ -13,6 +13,8 @@ final class FakePlatform: Platform {
   struct Launch {
     let kind: FlowKind
     let configuration: ServiceConfig
+    /// The authorize request it was launched for; nil for logout.
+    var request: AuthorizeRequest? = nil
     let shouldLaunch: (String?) -> Bool
     let done: (LaunchOutcome) -> Void
     let deliver: (Delivery) -> Void
@@ -84,7 +86,8 @@ final class FakePlatform: Platform {
     done: @escaping (LaunchOutcome) -> Void, deliver: @escaping (Delivery) -> Void
   ) {
     authorizeRequests.append(request)
-    launches.append(Launch(kind: .authorize, configuration: configuration, shouldLaunch: shouldLaunch, done: done, deliver: deliver))
+    launches.append(
+      Launch(kind: .authorize, configuration: configuration, request: request, shouldLaunch: shouldLaunch, done: done, deliver: deliver))
   }
 
   func launchEndSession(

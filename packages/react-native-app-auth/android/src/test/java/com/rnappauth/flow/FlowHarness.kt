@@ -69,8 +69,12 @@ class FakeIntent(val code: String, private val serial: Int) {
   override fun toString(): String = "FakeIntent($code#$serial)"
 }
 
-/** One token exchange the system under test ran, with the options it used and the ones expected. */
-class ExchangeRecord(val code: String, val used: CallOptions, val expected: CallOptions)
+/**
+ * One token exchange the system under test ran, with the options it used and the ones expected: those
+ * of the launch its delivery is addressed to, or of the resume call that claimed it after process
+ * death. Null when the harness knows neither.
+ */
+class ExchangeRecord(val code: String, val used: CallOptions, val expected: CallOptions?)
 
 /**
  * The system under test as the fixture runner drives it. Two bindings exist: the bare coordinator
@@ -119,6 +123,8 @@ class CoordinatorHarness : FlowHarness {
   private var ignoredBefore = 0
   private var pendingLaunch: Flow<Call>? = null
   private var pendingExchange: FlowCommand.Exchange<Call>? = null
+  private val launchOptions = mutableMapOf<String, CallOptions>()
+  private var resumedOptions: CallOptions? = null
   override val exchanges = mutableListOf<ExchangeRecord>()
 
   override val state: FlowState get() = coordinator.state
@@ -139,6 +145,7 @@ class CoordinatorHarness : FlowHarness {
   override fun presented(state: String): Boolean {
     val flow = pendingLaunch ?: return false
     coordinator.prepareLaunch(flow, state)
+    launchOptions[state] = flow.context.expected
     run(coordinator.presented(state))
     return true
   }
@@ -164,6 +171,7 @@ class CoordinatorHarness : FlowHarness {
   }
 
   override fun resume(skipCodeExchange: Boolean, options: CallOptions, probe: Probe) {
+    resumedOptions = options
     when (val result = coordinator.resume(skipCodeExchange, Call(probe, options.copy(), options))) {
       is ResumeResult.Nothing -> probe.resolve(null)
       is ResumeResult.Claimed -> run(result.commands)
@@ -179,6 +187,7 @@ class CoordinatorHarness : FlowHarness {
     coordinator = FlowCoordinator(stash)
     pendingLaunch = null
     pendingExchange = null
+    launchOptions.clear()
   }
 
   private fun run(commands: List<FlowCommand<Call>>) {
@@ -186,8 +195,8 @@ class CoordinatorHarness : FlowHarness {
       when (command) {
         is FlowCommand.Launch -> pendingLaunch = command.flow
         is FlowCommand.Exchange -> {
-          val call = command.flow.context
-          exchanges += ExchangeRecord((command.delivery.token as FakeIntent).code, call.options, call.expected)
+          val expected = command.delivery.launchState?.let(launchOptions::get) ?: resumedOptions
+          exchanges += ExchangeRecord((command.delivery.token as FakeIntent).code, command.flow.context.options, expected)
           pendingExchange = command
         }
         is FlowCommand.Settle -> command.flow.context.probe.settle(command.settlement)

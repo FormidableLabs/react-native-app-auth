@@ -14,6 +14,7 @@ final class CoreHarness: FlowHarness {
   private var calls: [String: CallOptions] = [:]
   // The launch each request `state` was presented for, so a result goes to the session of its launch.
   private var launchByState: [String: Int] = [:]
+  private var launchOptions: [String: CallOptions] = [:]
   private(set) var exchanges: [ExchangeRecord] = []
 
   init() {
@@ -42,6 +43,7 @@ final class CoreHarness: FlowHarness {
   func presented(state: String) -> Bool {
     guard let launch = platform.launches.last else { return false }
     launchByState[state] = platform.launches.count - 1
+    launchOptions[state] = launch.request?.connection.customHeaders?.token?["X-Call"].flatMap { calls[$0] }
     guard launch.shouldLaunch(state) else {
       launch.done(.skipped)
       return false
@@ -100,13 +102,13 @@ final class CoreHarness: FlowHarness {
     core = AppAuthCore(platform: platform)
     finished = 0
     launchByState.removeAll()
+    launchOptions.removeAll()
   }
 
   private func watch(_ platform: FakePlatform) {
     platform.onExchange = { [unowned self] exchange in
       let used = CallOptions(headers: exchange.connection.headers, timeoutSeconds: exchange.connection.timeout)
-      // An exchange with options no call sent can never match.
-      let expected = exchange.connection.headers["X-Call"].flatMap { calls[$0] } ?? CallOptions(headers: [:], timeoutSeconds: -1)
+      let expected = exchange.delivery.launchState.flatMap { launchOptions[$0] }
       exchanges.append(ExchangeRecord(code: exchangedCode(exchange.delivery), used: used, expected: expected))
     }
   }

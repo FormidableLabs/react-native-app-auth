@@ -32,6 +32,8 @@ class CoreHarness : FlowHarness {
   private var ignoredBefore = 0
   private var finished = 0
   private val calls = mutableMapOf<String, CallOptions>()
+  private val launchOptions = mutableMapOf<String, CallOptions?>()
+  private var resumedOptions: CallOptions? = null
   override val exchanges = mutableListOf<ExchangeRecord>()
 
   init {
@@ -59,6 +61,7 @@ class CoreHarness : FlowHarness {
   // the browser opened before the cancel landed.
   override fun presented(state: String): Boolean {
     val launch = platform.launches.lastOrNull() ?: return false
+    launchOptions[state] = launch.authorize?.customHeaders?.token?.get("X-Call")?.let(calls::get)
     launch.shouldLaunch(state)
     launch.done(LaunchOutcome.Started)
     core.onBrowserPresented(state)
@@ -85,6 +88,7 @@ class CoreHarness : FlowHarness {
 
   override fun resume(skipCodeExchange: Boolean, options: CallOptions, probe: Probe) {
     calls[options.headers.getValue("X-Call")] = options
+    resumedOptions = options
     core.resumePendingAuthorize(
       ResumePendingAuthorizeRequest(
         customHeaders = CustomHeaders(authorize = null, token = options.headers, register = null),
@@ -130,6 +134,7 @@ class CoreHarness : FlowHarness {
     watch(platform)
     core = AppAuthCore(platform, stash)
     finished = 0
+    launchOptions.clear()
   }
 
   private fun watch(platform: FakePlatform) {
@@ -143,7 +148,8 @@ class CoreHarness : FlowHarness {
           clientSecret = options.clientSecret,
           clientAuthMethod = options.clientAuthMethod,
         )
-      val expected = calls[options.connection.headers["X-Call"]] ?: error("An exchange used options no call sent: $used")
+      checkNotNull(calls[options.connection.headers["X-Call"]]) { "An exchange used options no call sent: $used" }
+      val expected = exchange.delivery.launchState?.let(launchOptions::get) ?: resumedOptions
       check(options.additionalParameters == mapOf("audience" to "api")) { "Exchange parameters changed: ${options.additionalParameters}" }
       exchanges += ExchangeRecord((exchange.delivery.token as FakeIntent).code, used, expected)
     }

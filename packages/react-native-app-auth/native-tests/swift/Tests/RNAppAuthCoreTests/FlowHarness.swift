@@ -51,11 +51,12 @@ struct CallOptions: Equatable {
   }
 }
 
-/// One token exchange the system under test ran, with the options it used and the ones expected.
+/// One token exchange the system under test ran, with the options it used and the ones expected:
+/// those of the launch its delivery is addressed to. Nil when the harness never saw that launch.
 struct ExchangeRecord {
   let code: String
   let used: CallOptions
-  let expected: CallOptions
+  let expected: CallOptions?
 }
 
 /// The system under test as the fixture runner drives it. Two bindings exist: the bare coordinator
@@ -97,13 +98,13 @@ final class CoordinatorHarness: FlowHarness {
   struct Call {
     let probe: Probe
     let options: CallOptions
-    let expected: CallOptions
   }
 
   private var coordinator = FlowCoordinator<Call>()
   private var ignoredBefore = 0
   private var pendingLaunch: Flow<Call>?
   private var pendingExchange: Flow<Call>?
+  private var launchOptions: [String: CallOptions] = [:]
   private(set) var exchanges: [ExchangeRecord] = []
 
   var state: FlowState { coordinator.state }
@@ -111,7 +112,7 @@ final class CoordinatorHarness: FlowHarness {
   var hasPendingExchange: Bool { pendingExchange != nil }
 
   func start(kind: FlowKind, skipCodeExchange: Bool, policy: IssuerPolicy, options: CallOptions, probe: Probe) {
-    switch coordinator.start(kind: kind, skipCodeExchange: skipCodeExchange, context: Call(probe: probe, options: options, expected: options)) {
+    switch coordinator.start(kind: kind, skipCodeExchange: skipCodeExchange, context: Call(probe: probe, options: options)) {
     case .rejected(let failure):
       probe.reject(failure)
     case .started(let flow, let commands):
@@ -123,6 +124,7 @@ final class CoordinatorHarness: FlowHarness {
   func presented(state: String) -> Bool {
     guard let flow = pendingLaunch else { return false }
     _ = coordinator.prepareLaunch(flow, expectedState: state)
+    launchOptions[state] = flow.context.options
     run(coordinator.presented(flow))
     return true
   }
@@ -164,6 +166,7 @@ final class CoordinatorHarness: FlowHarness {
     coordinator = FlowCoordinator()
     pendingLaunch = nil
     pendingExchange = nil
+    launchOptions.removeAll()
   }
 
   private func run(_ commands: [FlowCommand<Call>]) {
@@ -172,7 +175,8 @@ final class CoordinatorHarness: FlowHarness {
       case .launch(let flow):
         pendingLaunch = flow
       case .exchange(let flow, let delivery):
-        exchanges.append(ExchangeRecord(code: exchangedCode(delivery), used: flow.context.options, expected: flow.context.expected))
+        let expected = delivery.launchState.flatMap { launchOptions[$0] }
+        exchanges.append(ExchangeRecord(code: exchangedCode(delivery), used: flow.context.options, expected: expected))
         pendingExchange = flow
       case .settle(let flow, let settlement):
         flow.context.probe.settle(settlement)
