@@ -86,5 +86,7 @@ export interface Spec extends TurboModule {
 }
 
 // `get`, not `getEnforcing`: importing the package must not throw when the native module is
-// missing. `index.ts` raises the linking error when a call is made.
-export default TurboModuleRegistry.get<Spec>('RNAppAuth');
+// missing. `index.ts` raises the linking error when a call is made. react-native-web has no
+// `TurboModuleRegistry`. Codegen needs the plain `TurboModuleRegistry.get<Spec>()` call, so the
+// guard is a condition, not optional chaining.
+export default TurboModuleRegistry ? TurboModuleRegistry.get<Spec>('RNAppAuth') : null;
