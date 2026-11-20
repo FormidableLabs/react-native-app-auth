@@ -111,6 +111,6 @@
     { "id": "V8", "what": "headers accepted", "ios": "additionalHeaders only", "android": "customHeaders only", "10.0": "both platforms accept both (requests.ts)" },
     { "id": "V9", "what": "overlapping authorize", "ios": "second call corrupts the first", "android": "authentication_in_progress", "10.0": "authentication_in_progress on both" },
     { "id": "V10", "what": "logout nil fields", "ios": "crash (unguarded dictionary literal)", "android": "null / omitted", "10.0": "guarded on both" },
-    { "id": "V11", "what": "insecure flag", "ios": "n/a (ATS governs)", "android": "http:// plus trust-all TLS", "10.0": "http:// only on Android" }
+    { "id": "V11", "what": "insecure flag", "ios": "n/a (ATS governs)", "android": "http:// plus trust-all TLS", "10.0": "http:// on both platforms, for the requests the library sends (discovery, token, registration, revoke); without the flag they fail before sending; browser pages unchecked; no TLS relaxation" }
   ]
 }
