@@ -201,6 +201,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** apps that build header names or values from user input or other loose data.
 - **What to do:** send valid header names and values.
 
+### iOS does not follow HTTP redirects
+
+- **What changed:** discovery, the code exchange, refresh and registration no longer follow an HTTP redirect on iOS, as on Android. 9.x followed it and sent the call's headers, and on a 307 or 308 its request body, to the new address, which can be another host. A 3xx response now fails the call with its usual code: `service_configuration_fetch_error`, `token_exchange_failed`, `token_refresh_failed` or `registration_failed`.
+- **Who is affected:** iOS apps whose provider or gateway redirects these requests.
+- **What to do:** use the final URL as the `issuer` or endpoint.
+
 ### Timeout defaults
 
 - **What changed:** an absent `connectionTimeoutSeconds` means the platform default, 15 seconds on Android and 60 on iOS (9.x could send 0, meaning no timeout). Android's code exchange now honours the timeout. A `connectionTimeoutSeconds` of `0`, a negative number, `NaN` or `Infinity` now fails the call with a plain `Error` without a `code` before any request; 9.x accepted them.

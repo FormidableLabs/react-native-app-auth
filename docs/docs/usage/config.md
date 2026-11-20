@@ -71,6 +71,7 @@ Anyone can extract a `clientSecret` from the app binary. Read [client secrets](.
   - **register** - (`{ [name: string]: string }`) registration requests.
 - **additionalHeaders** - (`{ [name: string]: string }`) headers for every request the call makes. When both options set the same header, `customHeaders` wins.
 - Header names must be HTTP tokens (letters, digits and ``!#$%&'*+-.^_`|~``), and values must not contain control characters other than tab. Otherwise the call fails with a plain `Error` without a `code` (see [Errors](./errors)) before it sends any request.
+- Requests do not follow HTTP redirects on either platform, so headers never go to another address. A 3xx response fails the call.
 - **connectionTimeoutSeconds** - (`number`) the request timeout in seconds. Must be a finite number greater than 0. Otherwise, for example `0` or a negative number, the call fails with a plain `Error` without a `code` before it sends any request. When absent, the platform default applies: 60 seconds on iOS, 15 seconds on Android.
 
 ## Platform differences

@@ -288,10 +288,7 @@ final class AppAuthPlatform: Platform {
   /// so a deferred exchange uses its own flow's options whatever another call set in between, and
   /// an app that uses AppAuth directly gets its own session back.
   private func withSession(_ connection: ConnectionOptions, _ call: () -> Void) {
-    let configuration = URLSessionConfiguration.default
-    configuration.httpAdditionalHeaders = connection.headers
-    configuration.timeoutIntervalForRequest = connection.timeout
-    let session = URLSession(configuration: configuration)
+    let session = NetworkSession.make(connection)
     let previous = OIDURLSessionProvider.session()
     OIDURLSessionProvider.setSession(session)
     call()
