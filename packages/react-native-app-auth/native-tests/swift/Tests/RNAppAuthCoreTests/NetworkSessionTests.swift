@@ -61,4 +61,47 @@ final class NetworkSessionTests: XCTestCase {
     XCTAssertEqual(RedirectingStub.requests.first?.value(forHTTPHeaderField: "x-api-key"), "secret")
     XCTAssertEqual(status, 307)
   }
+
+  // The rule of Android's HttpConnectionBuilder: plain http only with
+  // dangerouslyAllowInsecureHttpRequests, refused before any request, with the same message.
+  private static let insecureHttpMessage =
+    "Only https connections are permitted; set dangerouslyAllowInsecureHttpRequests to allow http"
+
+  private func load(_ url: String, allowInsecureHttp: Bool) -> (status: Int?, error: Error?) {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [RedirectingStub.self]
+    let session = NetworkSession.make(
+      ConnectionOptions(headers: [:], timeout: 5, allowInsecureHttp: allowInsecureHttp), configuration: configuration)
+    defer { session.finishTasksAndInvalidate() }
+    let done = expectation(description: "task completes")
+    var result: (status: Int?, error: Error?) = (nil, nil)
+    session.dataTask(with: URL(string: url)!) { _, response, error in
+      result = ((response as? HTTPURLResponse)?.statusCode, error)
+      done.fulfill()
+    }.resume()
+    wait(for: [done], timeout: 5)
+    return result
+  }
+
+  func testPlainHttpIsRefusedBeforeAnyRequestWithoutTheFlag() {
+    for url in ["http://other.example/token", "HTTP://other.example/.well-known/openid-configuration"] {
+      RedirectingStub.requests = []
+      let result = load(url, allowInsecureHttp: false)
+      XCTAssertEqual(RedirectingStub.requests.count, 0, url)
+      XCTAssertNil(result.status, url)
+      XCTAssertEqual(result.error?.localizedDescription, Self.insecureHttpMessage, url)
+    }
+  }
+
+  func testPlainHttpIsSentWithTheFlag() {
+    let result = load("http://other.example/token", allowInsecureHttp: true)
+    XCTAssertEqual(RedirectingStub.requests.map { $0.url?.absoluteString }, ["http://other.example/token"])
+    XCTAssertEqual(result.status, 200)
+  }
+
+  func testHttpsIsSentWithoutTheFlag() {
+    let result = load("https://other.example/token", allowInsecureHttp: false)
+    XCTAssertEqual(RedirectingStub.requests.count, 1)
+    XCTAssertEqual(result.status, 200)
+  }
 }

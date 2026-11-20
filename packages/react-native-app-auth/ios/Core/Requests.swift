@@ -33,8 +33,9 @@ public struct CustomHeaders: Equatable {
   }
 }
 
-/// The keys every network call carries. `dangerouslyAllowInsecureHttpRequests` is read and ignored:
-/// on iOS, App Transport Security decides whether plain http is allowed (V11).
+/// The keys every network call carries. Without `dangerouslyAllowInsecureHttpRequests`, the call's
+/// session refuses plain `http://` before any request, as on Android; App Transport Security still
+/// applies on top.
 public struct Connection: Equatable {
   public var customHeaders: CustomHeaders?
   public var additionalHeaders: [String: String]?

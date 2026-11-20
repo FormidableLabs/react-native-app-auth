@@ -25,6 +25,6 @@ if (authState.refreshToken) {
 
 :::warning[Local `http://` issuer]
 
-The example issuer is a local server on plain `http://`. On Android, that needs `dangerouslyAllowInsecureHttpRequests: true`; on iOS, an App Transport Security exception. Use `https://` outside local testing.
+The example issuer is a local server on plain `http://`. That needs `dangerouslyAllowInsecureHttpRequests: true` on both platforms, and on iOS also an App Transport Security exception. Use `https://` outside local testing.
 
 :::

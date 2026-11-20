@@ -29,7 +29,7 @@ const registerResult = await register(registerConfig);
 
 - **customHeaders** - (`object`) as in the [configuration](./config#network-options); `register` holds the registration request's headers.
 - **additionalHeaders**, **connectionTimeoutSeconds** - as in the [configuration](./config#network-options).
-- **dangerouslyAllowInsecureHttpRequests** - (`boolean`) Android only, as in the [configuration](./config#platform-differences).
+- **dangerouslyAllowInsecureHttpRequests** - (`boolean`) as in the [configuration](./config#network-options).
 
 The library leaves out `responseTypes`, `grantTypes`, `subjectType` and `tokenEndpointAuthMethod` when you do not set them. The provider then applies its defaults; the registration spec's are `['code']`, `['authorization_code']` and `'client_secret_basic'`.
 

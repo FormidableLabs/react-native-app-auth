@@ -73,18 +73,7 @@ Anyone can extract a `clientSecret` from the app binary. Read [client secrets](.
 - Header names must be HTTP tokens (letters, digits and ``!#$%&'*+-.^_`|~``), and values must not contain control characters other than tab. Otherwise the call rejects with `configuration_error` (see [Errors](./errors)) before it sends any request.
 - Requests do not follow HTTP redirects on either platform, so headers never go to another address. A 3xx response fails the call.
 - **connectionTimeoutSeconds** - (`number`) the request timeout in seconds. Must be a finite number greater than 0. Otherwise, for example `0` or a negative number, the call rejects with `configuration_error` before it sends any request. When absent, the platform default applies: 60 seconds on iOS, 15 seconds on Android.
-
-## Platform differences
-
-These options and behaviours apply to one platform only.
-
-**Android**
-
-- **dangerouslyAllowInsecureHttpRequests** - (`boolean`, default `false`) allows plain `http://` URLs, for testing against a local server. It does not relax TLS: `https://` URLs are always verified. For a development server with a self-signed certificate, use a [network security config](https://developer.android.com/privacy-and-security/security-config).
-- **warmAndPrefetchChrome** - (`boolean`, default `false`) lets [`prefetchConfiguration`](./prefetch) also warm up the browser.
-- The authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales` and `response_mode`, which go to the browser only.
-- Endpoints passed to `prefetchConfiguration` together with an `issuer` are remembered for that issuer, unless a discovered configuration is already cached for it. A later call that passes only that `issuer` uses those endpoints, so its `iss` is not checked either.
-- The browser options are in [Android browser options](#android-browser-options) below.
+- **dangerouslyAllowInsecureHttpRequests** - (`boolean`, default `false`) allows plain `http://` URLs, for testing against a local server, on both platforms. Without it, a request to an `http://` URL fails before it is sent: discovery of an `http://` issuer rejects with `service_configuration_fetch_error`, and an `http://` endpoint in `serviceConfiguration` rejects with the call's own code (`token_exchange_failed`, `token_refresh_failed` or `registration_failed`). Schemes other than `http` and `https` always fail. The check covers the requests the library sends: discovery, the code exchange, refresh, registration and [`revoke`](./revoke). The pages opened in the browser, `authorizationEndpoint` and `endSessionEndpoint`, are not checked on either platform. The flag does not relax TLS: `https://` URLs are always verified. On iOS, App Transport Security still applies: also add an [`NSExceptionAllowsInsecureHTTPLoads`](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity) exception for the host. On Android, for a development server with a self-signed certificate, use a [network security config](https://developer.android.com/privacy-and-security/security-config).
 
 :::danger[Never ship `dangerouslyAllowInsecureHttpRequests`]
 
@@ -92,11 +81,21 @@ On plain `http://`, anyone on the network can read and change the requests, incl
 
 :::
 
+## Platform differences
+
+These options and behaviours apply to one platform only.
+
+**Android**
+
+- **warmAndPrefetchChrome** - (`boolean`, default `false`) lets [`prefetchConfiguration`](./prefetch) also warm up the browser.
+- The authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales` and `response_mode`, which go to the browser only.
+- Endpoints passed to `prefetchConfiguration` together with an `issuer` are remembered for that issuer, unless a discovered configuration is already cached for it. A later call that passes only that `issuer` uses those endpoints, so its `iss` is not checked either.
+- The browser options are in [Android browser options](#android-browser-options) below.
+
 **iOS**
 
 - **iosCustomBrowser** - (`'safari' | 'chrome' | 'opera' | 'firefox'`) opens the sign-in in that browser app instead of `ASWebAuthenticationSession`. It needs the [URL forwarding setup](./manual-setup#define-openurl-callback-in-appdelegate), and for Chrome, Opera and Firefox an `LSApplicationQueriesSchemes` entry ([custom browsers](./manual-setup#custom-browsers)).
 - **iosPrefersEphemeralSession** - (`boolean`, default `false`) asks for a private browser session that shares no cookies with Safari.
-- `dangerouslyAllowInsecureHttpRequests` has no effect, except on [`revoke`](./revoke), which runs in JavaScript. To allow plain `http://` on iOS, add an [`NSExceptionAllowsInsecureHTTPLoads`](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity) exception to your App Transport Security settings.
 - The authorize call's `additionalParameters` are not sent with the code exchange, and there is no option for exchange-only parameters.
 
 ## Android browser options

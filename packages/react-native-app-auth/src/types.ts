@@ -83,8 +83,9 @@ export type AuthOptions = BaseAuthConfiguration & {
   redirectUrl: string;
   additionalParameters?: BuiltInParameters & { [name: string]: string };
   clientAuthMethod?: ClientAuthMethod;
-  /** 10.0: allows plain `http://` only. The trust-all TLS mode is gone; use a network security
-   *  config (Android) or ATS exception (iOS) for self-signed development certificates. */
+  /** 10.0: allows plain `http://` only, on both platforms (iOS refused nothing in 9.x). Browser
+   *  pages are not checked. The trust-all TLS mode is gone; use a network security config
+   *  (Android) or ATS exception (iOS) for self-signed development certificates. */
   dangerouslyAllowInsecureHttpRequests?: boolean;
   customHeaders?: CustomHeaders;
   additionalHeaders?: AdditionalHeaders;

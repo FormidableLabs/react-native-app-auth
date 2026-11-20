@@ -219,6 +219,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** Android apps that used the flag for self-signed or mismatched development certificates.
 - **What to do:** use an Android network security config for development certificates.
 
+### iOS enforces `dangerouslyAllowInsecureHttpRequests`
+
+- **What changed:** on iOS, a request to a plain `http://` URL now fails before it is sent unless `dangerouslyAllowInsecureHttpRequests` is `true`, as on Android. Discovery of an `http://` issuer rejects with `service_configuration_fetch_error`; an `http://` token or registration endpoint in `serviceConfiguration` rejects with `token_exchange_failed`, `token_refresh_failed` or `registration_failed`. `error.nativeError` gives the reason. It covers discovery (also for logout), the code exchange, refresh and registration. The `authorizationEndpoint` and `endSessionEndpoint` pages open in the browser and are not checked, on either platform. 9.x ignored the flag on iOS and left `http://` to App Transport Security alone.
+- **Who is affected:** iOS apps that use a plain `http://` server in development with an App Transport Security exception but without the flag.
+- **What to do:** pass `dangerouslyAllowInsecureHttpRequests: true` in development only. Keep the App Transport Security exception too.
+
 ### Android discovery cache
 
 - **What changed:** an explicit `serviceConfiguration` is always used, even when a discovery document for the issuer is cached, and a document fetched by an insecure call is never served to a secure call.
@@ -381,7 +387,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 - **What changed:** `revoke` rejects with `configuration_error`, before sending anything, when the issuer or the revocation endpoint (configured or discovered) is `http://` and `dangerouslyAllowInsecureHttpRequests` is not `true`, on both platforms. Other schemes are always refused. 9.x sent the token, and with `includeBasicAuth` the client secret, to any URL.
 - **Who is affected:** apps that revoke against a plain `http://` server, usually a local test server.
-- **What to do:** pass `dangerouslyAllowInsecureHttpRequests: true` in development only, also on iOS.
+- **What to do:** pass `dangerouslyAllowInsecureHttpRequests: true` in development only.
 
 ### Revoke errors and result
 

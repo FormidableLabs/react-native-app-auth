@@ -53,6 +53,28 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(platform.registrations[0].connection.headers, ["h": "register", "shared": "yes"])
   }
 
+  func testEveryNetworkStepCarriesTheCallsInsecureHttpFlag() {
+    for allow in [false, true] {
+      platform = FakePlatform()
+      core = AppAuthCore(platform: platform)
+      let connection = Connection(dangerouslyAllowInsecureHttpRequests: allow)
+      _ = authorize(connection: connection)
+      present(0, state: "s")
+      redirect(0, state: "s", code: "c")
+      platform.exchanges[0].done(.success("tokens"))
+      core.refresh(refreshRequest(connection), reply: { _ in })
+      core.register(RegisterRequest(issuer: "https://issuer.example", connection: connection, redirectUrls: ["x:/cb"]), reply: { _ in })
+      var logout = logoutRequest()
+      logout.dangerouslyAllowInsecureHttpRequests = allow
+      core.logout(logout, reply: { _ in })
+
+      XCTAssertEqual(platform.discoveries.map(\.connection.allowInsecureHttp), [allow, allow, allow, allow])
+      XCTAssertEqual(platform.exchanges[0].connection.allowInsecureHttp, allow)
+      XCTAssertEqual(platform.refreshes[0].connection.allowInsecureHttp, allow)
+      XCTAssertEqual(platform.registrations[0].connection.allowInsecureHttp, allow)
+    }
+  }
+
   func testEachFlowUsesTheIssuerPolicyItsOwnDiscoveryReported() {
     platform.discoveredPolicy = IssuerPolicy(expectedIssuer: "https://a.example", required: true)
     let a = authorize()

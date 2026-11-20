@@ -93,8 +93,9 @@ public final class AppAuthCore {
 
   public func logout(_ request: LogoutRequest, reply: @escaping Reply) {
     // 9.x sent no headers for logout and used the default timeout; the request carries neither.
+    let discovery = ConnectionOptions.logout(allowInsecureHttp: request.dangerouslyAllowInsecureHttpRequests)
     start(.logout, false, reply, nil, .none) { [weak self] flow in
-      self?.configuration(request.issuer, request.serviceConfiguration, .none) { result in
+      self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
         self?.launch(flow, result) { platform, configuration, shouldLaunch, done, deliver in
           platform.launchEndSession(configuration, request: request, shouldLaunch: shouldLaunch, done: done, deliver: deliver)
         }

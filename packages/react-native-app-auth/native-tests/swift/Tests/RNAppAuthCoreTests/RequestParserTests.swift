@@ -265,7 +265,7 @@ final class ConnectionOptionsTests: XCTestCase {
 
   func testNoHeadersAndTheDefaultTimeout() {
     XCTAssertEqual(ConnectionOptions.of(.token, Connection()), ConnectionOptions(headers: [:], timeout: 60))
-    XCTAssertEqual(ConnectionOptions.none, ConnectionOptions(headers: [:], timeout: 60))
+    XCTAssertEqual(ConnectionOptions.logout(allowInsecureHttp: false), ConnectionOptions(headers: [:], timeout: 60))
   }
 
   func testOnlyTheEndpointsEntry() {

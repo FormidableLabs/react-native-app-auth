@@ -24,7 +24,7 @@ const result = await logout(config, {
 - **issuer** or **serviceConfiguration** with an `endSessionEndpoint` - as in the [configuration](./config#provider-endpoints)
 - **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the end-session request
 - **iosCustomBrowser**, **iosPrefersEphemeralSession** - iOS only, as in the [configuration](./config#platform-differences)
-- **dangerouslyAllowInsecureHttpRequests** - Android only, as in the [configuration](./config#platform-differences)
+- **dangerouslyAllowInsecureHttpRequests** - as in the [configuration](./config#network-options). It applies to discovery only: the `endSessionEndpoint` page opens in the browser and is not checked
 - **androidAllowCustomBrowsers**, **androidPrefersEphemeralSession**, **androidUseAuthTab** - Android only, as in the [Android browser options](./config#android-browser-options). Logout has no Trusted Web Activity option.
 
 `clientId` is not needed. You can pass the config you use for `authorize`.

@@ -111,6 +111,8 @@ In both cases the call rejects with `authentication_error` and the code is never
 - On Android, the authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales` and `response_mode`. On iOS they are not.
 - On iOS with `iosCustomBrowser`, see [Cancelling a flow](#cancelling-a-flow) for what `cancel()` can do.
 
+`dangerouslyAllowInsecureHttpRequests` works the same on both platforms: it covers discovery and the code exchange, not the `authorizationEndpoint` page the browser opens ([network options](./config#network-options)).
+
 ### Android browser
 
 On Android the library opens the browser from its own activity. By default it uses an Auth Tab where the browser supports one, and a Custom Tab otherwise; see the [Android browser options](./config#android-browser-options). If the browser step ends without a result, the call rejects: with `user_cancelled` when the browser had opened, otherwise with `authentication_failed`.
