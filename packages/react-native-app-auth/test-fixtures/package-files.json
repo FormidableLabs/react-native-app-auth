@@ -1,6 +1,7 @@
 {
   "description": "Every file `npm pack` publishes, sorted. Checked by `yarn check:pack`; update it with `yarn check:pack --update` and review the diff.",
   "files": [
+    "LICENSE",
     "README.md",
     "android/build.gradle",
     "android/src/main/AndroidManifest.xml",
@@ -44,6 +45,7 @@
     "ios/Core/ErrorMapping.swift",
     "ios/Core/FlowCoordinator.swift",
     "ios/Core/FlowTypes.swift",
+    "ios/Core/NetworkSession.swift",
     "ios/Core/Platform.swift",
     "ios/Core/RequestParser.swift",
     "ios/Core/Requests.swift",
