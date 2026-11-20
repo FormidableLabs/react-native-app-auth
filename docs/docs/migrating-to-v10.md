@@ -31,6 +31,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** apps that force an older `androidx.browser`.
 - **What to do:** allow `androidx.browser` 1.10.0.
 
+### Native classes
+
+- **What changed:** only the native classes that apps use are public. Android: `RNAppAuthPackage`, `RNAppAuthModule` (its companion keeps `NAME` and the deprecated `stashAuthorizationResult`), `RNAppAuthActivity` and `RNAppAuthRedirectActivity`. iOS: the headers `RNAppAuth.h`, `RNAppAuthAuthorizationFlowManager.h` and `RNAppAuthAuthorizationFlowManagerDelegate.h`. The other Kotlin classes are `internal`, and the Swift types of the `react_native_app_auth` module are not public, apart from `RNAppAuthCoreBridge`, which the module's Objective-C++ code calls and apps do not use.
+- **Who is affected:** native code that used classes inside the library other than those above.
+- **What to do:** use the JavaScript API, or the classes above.
+
 ### Package entry points
 
 - **What changed:** the package publishes CommonJS and ES module builds behind an `exports` map. Only `react-native-app-auth`, `react-native-app-auth/app.plugin.js` and `react-native-app-auth/package.json` resolve; deep imports of other files do not.
