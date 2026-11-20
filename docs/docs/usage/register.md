@@ -42,4 +42,4 @@ The library leaves out `responseTypes`, `grantTypes`, `subjectType` and `tokenEn
 - **registrationClientUri** - (`string`, optional) the URL for later operations on this registration
 - **registrationAccessToken** - (`string`, optional) the token for `registrationClientUri`. Present when `registrationClientUri` is.
 - **tokenEndpointAuthMethod** - (`string`, optional) the client authentication method the provider assigned
-- **additionalParameters** - (`{ [name: string]: string }`, optional) other parameters from the registration response
+- **additionalParameters** - (`{ [name: string]: string }`) other parameters from the registration response. Always present; empty when there were none.

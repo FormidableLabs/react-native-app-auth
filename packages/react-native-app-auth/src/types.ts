@@ -59,7 +59,8 @@ export type RegistrationConfiguration = BaseConfiguration & {
 
 export interface RegistrationResponse {
   clientId: string;
-  additionalParameters?: { [name: string]: string };
+  /** 10.0: always present; an empty object when the response has no other parameters. */
+  additionalParameters: { [name: string]: string };
   clientIdIssuedAt?: string;
   clientSecret?: string;
   clientSecretExpiresAt?: string;
@@ -168,7 +169,8 @@ export interface AuthorizeCodeResult {
   authorizationCode: string;
   state: string;
   scopes: string[];
-  additionalParameters?: { [name: string]: string };
+  /** 10.0: always present; an empty object when the authorization response has no other parameters. */
+  additionalParameters: { [name: string]: string };
   /** Present when PKCE was used. */
   codeVerifier?: string;
   /** The nonce sent with the request; present when one was sent (`useNonce`, the default, or
@@ -190,7 +192,8 @@ export type AuthorizeResult = AuthorizeTokenResult | AuthorizeCodeResult;
 export interface RefreshResult {
   accessToken: string;
   accessTokenExpirationDate?: string;
-  additionalParameters?: { [name: string]: string };
+  /** 10.0: always present; an empty object when the token response has no other parameters. */
+  additionalParameters: { [name: string]: string };
   idToken?: string;
   /** 10.0: absent, never `null`, when the provider did not issue a new refresh token. Keep the one
    *  you sent. */

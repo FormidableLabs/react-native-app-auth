@@ -28,7 +28,7 @@ const nextRefreshToken = result.refreshToken ?? '<REFRESH_TOKEN>';
 
 - **accessToken** - (`string`) the new access token
 - **accessTokenExpirationDate** - (`string`, optional) absent when the response has no `expires_in`
-- **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response
+- **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response. Always present; empty when there were none.
 - **idToken** - (`string`, optional) absent when the provider returned no new ID token
 - **refreshToken** - (`string`, optional) absent when the provider did not issue a new refresh token. Keep the one you sent.
 - **tokenType** - (`string`) the token type

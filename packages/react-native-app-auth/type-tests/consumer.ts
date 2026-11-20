@@ -135,6 +135,10 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
   await refresh(codeConfig, { refreshToken: 'refresh-token' });
   // Without a new refresh token the key is absent: keep the one you sent.
   const nextRefreshToken: string = refreshed.refreshToken ?? 'refresh-token';
+  // Every additional-parameter map is always present, empty when the provider sent nothing extra.
+  const codeParameters: { [name: string]: string } = code.additionalParameters;
+  const refreshParameters: { [name: string]: string } = refreshed.additionalParameters;
+  const registrationParameters: { [name: string]: string } = registration.additionalParameters;
   await refresh(anyConfig, { refreshToken: 'refresh-token' });
   await prefetchConfiguration(codeConfig);
 
@@ -202,12 +206,29 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     Expect<Equal<typeof ended, EndSessionResult>>,
     Expect<Equal<typeof cancelled, boolean>>,
   ];
-  return [verifier, nonce, status, nextRefreshToken, authorizeParameters, tokenParameters];
+  return [
+    verifier,
+    nonce,
+    status,
+    nextRefreshToken,
+    authorizeParameters,
+    tokenParameters,
+    codeParameters,
+    refreshParameters,
+    registrationParameters,
+  ];
 }
 
 // A hand-built result, as in a test mock, needs both maps.
 // @ts-expect-error authorizeAdditionalParameters and tokenAdditionalParameters are missing
 const mockTokens: AuthorizeTokenResult = { accessToken: 'access-token', tokenType: 'Bearer', scopes: [] };
+// The same holds for the other results' additionalParameters.
+// @ts-expect-error additionalParameters is missing
+const mockCode: AuthorizeCodeResult = { authorizationCode: 'code', state: 'state', scopes: [] };
+// @ts-expect-error additionalParameters is missing
+const mockRefresh: RefreshResult = { accessToken: 'access-token', tokenType: 'Bearer' };
+// @ts-expect-error additionalParameters is missing
+const mockRegistration: RegistrationResponse = { clientId: 'client-id' };
 
 export function invalidCalls() {
   // @ts-expect-error authorize needs a clientId
@@ -302,4 +323,15 @@ export type PublicTypes = [
   RevokeConfiguration,
   ServiceConfiguration,
 ];
-export { bad, builtIn, misspelt, mockTokens, supportedCodes, providerCode, timeouts };
+export {
+  bad,
+  builtIn,
+  misspelt,
+  mockTokens,
+  mockCode,
+  mockRefresh,
+  mockRegistration,
+  supportedCodes,
+  providerCode,
+  timeouts,
+};

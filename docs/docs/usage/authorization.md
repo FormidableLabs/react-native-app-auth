@@ -39,7 +39,7 @@ With `skipCodeExchange: true`, `authorize` resolves an `AuthorizeCodeResult` ins
 - **authorizationCode** - (`string`) the authorization code
 - **state** - (`string`) the `state` sent with the request
 - **scopes** - (`string[]`) the requested scopes
-- **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response
+- **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response. Always present; empty when there were none.
 - **codeVerifier** - (`string`, optional) the PKCE code verifier, present when PKCE was used
 - **nonce** - (`string`, optional) the nonce sent with the request, present when one was sent (`useNonce`, the default, or `additionalParameters.nonce`). The server that exchanges the code must check that the ID token's `nonce` claim equals it.
 - **accessToken**, **accessTokenExpirationDate**, **idToken**, **tokenType** - (optional) only when the provider returned tokens with the authorization response (hybrid flows)

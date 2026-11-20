@@ -13,7 +13,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Android:** delete the `MainActivity` patch; make sure `appAuthRedirectScheme` is set, or rename a re-declared AppAuth redirect activity to `com.rnappauth.RNAppAuthRedirectActivity`.
 - **iOS:** run `pod update AppAuth` if another pod held AppAuth below 3.0; in a scene app, move URL forwarding to the `SceneDelegate`.
 - **Expo:** run `npx expo prebuild --clean`.
-- **Results:** `idToken`, `refreshToken` and `accessTokenExpirationDate` can be absent. After `refresh`, keep the old refresh token when the result has none.
+- **Results:** `idToken`, `refreshToken` and `accessTokenExpirationDate` can be absent. After `refresh`, keep the old refresh token when the result has none. Every `additionalParameters` map is always present.
 - **Errors:** a closed browser is now `user_cancelled` on both platforms. Configuration errors reject with `configuration_error` and never throw synchronously.
 - **Android:** sign-in opens in an Auth Tab on recent Chrome; set `androidUseAuthTab: false` to keep Custom Tabs.
 
@@ -338,6 +338,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **What changed:** a value the provider did not return is left out of the result on both platforms (9.x: `""` on iOS, `null` on Android). `idToken`, `refreshToken` and `accessTokenExpirationDate` are optional in `AuthorizeTokenResult` and `RefreshResult`, and `RefreshResult.refreshToken` is never `null`. `scopes` is always an array; the additional-parameter maps are always flat string maps (Android 9.x nested JSON, and a non-string value is now JSON text); dates use one format on both platforms.
 - **Who is affected:** apps that compare result fields with `""` or `null`, or read nested maps.
 - **What to do:** check fields with `!= null`. Check `idToken` and `accessTokenExpirationDate` before you use them.
+
+### Result maps are always present
+
+- **What changed:** `additionalParameters` is required in the types of `AuthorizeCodeResult`, `RefreshResult` and `RegistrationResponse`, as `authorizeAdditionalParameters` and `tokenAdditionalParameters` are in `AuthorizeTokenResult`. Both platforms always return the map, empty when the provider sent no other parameters; 9.x typed it as optional.
+- **Who is affected:** TypeScript apps and tests that build one of these results by hand, for example in a mock.
+- **What to do:** add `additionalParameters: {}` to the hand-built result. Reads with `?.` still compile and can drop the `?`.
 
 ### A missing `refreshToken` after refresh means keep the old one
 
