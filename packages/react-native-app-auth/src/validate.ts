@@ -1,10 +1,21 @@
-import invariant from 'invariant';
+import { configurationError } from './errors';
 
 /**
  * Config checks, unchanged from 9.x apart from the header name and value checks added in 10.0.
  * Inputs are `unknown` because JavaScript callers can pass anything; the messages and the order
- * each public call runs them in are part of the behaviour.
+ * each public call runs them in are part of the behaviour. A failed check throws an error with
+ * `code: 'configuration_error'`; every public call runs them inside an async body, so it rejects.
  */
+
+function check(condition: unknown, message: string): asserts condition {
+  if (!condition) {
+    throw configurationError(message);
+  }
+}
+
+export const validateConfigurationObject = (value: unknown, name: string): void => {
+  check(value !== null && typeof value === 'object', `Config error: the ${name} must be an object`);
+};
 
 // Reads a property the way `value.key` did in 9.x; only called once `value` is known to be truthy.
 const read = (value: unknown, key: string): unknown => (value as Record<string, unknown>)[key];
@@ -16,7 +27,7 @@ export const validateIssuerOrServiceConfigurationEndpoints = (
   issuer: unknown,
   serviceConfiguration: unknown
 ): void => {
-  invariant(
+  check(
     validateIssuer(issuer) ||
       (!!serviceConfiguration &&
         typeof read(serviceConfiguration, 'authorizationEndpoint') === 'string' &&
@@ -29,7 +40,7 @@ export const validateIssuerOrServiceConfigurationRegistrationEndpoint = (
   issuer: unknown,
   serviceConfiguration: unknown
 ): void => {
-  invariant(
+  check(
     validateIssuer(issuer) ||
       (!!serviceConfiguration &&
         typeof read(serviceConfiguration, 'registrationEndpoint') === 'string'),
@@ -41,7 +52,7 @@ export const validateIssuerOrServiceConfigurationRevocationEndpoint = (
   issuer: unknown,
   serviceConfiguration: unknown
 ): void => {
-  invariant(
+  check(
     validateIssuer(issuer) ||
       (!!serviceConfiguration &&
         typeof read(serviceConfiguration, 'revocationEndpoint') === 'string'),
@@ -53,7 +64,7 @@ export const validateIssuerOrServiceConfigurationEndSessionEndpoint = (
   issuer: unknown,
   serviceConfiguration: unknown
 ): void => {
-  invariant(
+  check(
     validateIssuer(issuer) ||
       (!!serviceConfiguration &&
         typeof read(serviceConfiguration, 'endSessionEndpoint') === 'string'),
@@ -62,11 +73,11 @@ export const validateIssuerOrServiceConfigurationEndSessionEndpoint = (
 };
 
 export const validateClientId = (clientId: unknown): void => {
-  invariant(typeof clientId === 'string', 'Config error: clientId must be a string');
+  check(typeof clientId === 'string', 'Config error: clientId must be a string');
 };
 
 export const validateRedirectUrl = (redirectUrl: unknown): void => {
-  invariant(typeof redirectUrl === 'string', 'Config error: redirectUrl must be a string');
+  check(typeof redirectUrl === 'string', 'Config error: redirectUrl must be a string');
 };
 
 // RFC 9110 field names are tokens; values may hold tab, spaces and visible or non-ASCII text, but
@@ -78,11 +89,11 @@ const headerValueControlPattern = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F]/;
 
 const validateHeaderEntries = (headers: object): void => {
   Object.entries(headers).forEach(([name, value]: [string, string]) => {
-    invariant(
+    check(
       headerNamePattern.test(name),
       `Config error: header names must be HTTP tokens (RFC 9110), got ${JSON.stringify(name)}`
     );
-    invariant(
+    check(
       !headerValueControlPattern.test(value),
       `Config error: the value of header "${name}" contains a control character`
     );
@@ -100,7 +111,7 @@ export const validateHeaders = (headers: unknown): void => {
   const authorizedKeys = ['token', 'authorize', 'register'];
   const keys = Object.keys(headers);
   const correctKeys = keys.filter(key => authorizedKeys.includes(key));
-  invariant(
+  check(
     keys.length <= authorizedKeys.length &&
       correctKeys.length > 0 &&
       correctKeys.length === keys.length,
@@ -108,9 +119,8 @@ export const validateHeaders = (headers: unknown): void => {
   );
 
   Object.values(headers).forEach((value: unknown) => {
-    invariant(typeof value === 'object', customHeaderTypeErrorMessage);
-    // A null value passes the check above and throws a TypeError here, as in 9.x.
-    invariant(
+    check(value !== null && typeof value === 'object', customHeaderTypeErrorMessage);
+    check(
       Object.values(value as object).filter(key => typeof key !== 'string').length === 0,
       customHeaderTypeErrorMessage
     );
@@ -125,8 +135,8 @@ export const validateAdditionalHeaders = (headers: unknown): void => {
 
   const errorMessage = 'Config error: additionalHeaders must be { [key: string]: string }';
 
-  invariant(typeof headers === 'object', errorMessage);
-  invariant(
+  check(typeof headers === 'object', errorMessage);
+  check(
     Object.values(headers).filter(key => typeof key !== 'string').length === 0,
     errorMessage
   );
@@ -149,7 +159,7 @@ export const validateAuthorizationParameters = (parameters: unknown): void => {
   }
 
   Object.keys(parameters).forEach(key => {
-    invariant(
+    check(
       !reservedAuthorizationParameters.includes(key),
       `Config error: additionalParameters cannot set "${key}"; the library sends it`
     );
@@ -162,8 +172,8 @@ export const validateConnectionTimeoutSeconds = (timeout: unknown): void => {
     return;
   }
 
-  invariant(typeof timeout === 'number', 'Config error: connectionTimeoutSeconds must be a number');
-  invariant(
+  check(typeof timeout === 'number', 'Config error: connectionTimeoutSeconds must be a number');
+  check(
     Number.isFinite(timeout) && timeout > 0,
     'Config error: connectionTimeoutSeconds must be a finite number greater than 0'
   );
@@ -173,31 +183,31 @@ const isStringArray = (value: unknown): boolean =>
   Array.isArray(value) && value.every(item => typeof item === 'string');
 
 export const validateRedirectUrls = (redirectUrls: unknown): void => {
-  invariant(isStringArray(redirectUrls), 'Config error: redirectUrls must be an Array of strings');
+  check(isStringArray(redirectUrls), 'Config error: redirectUrls must be an Array of strings');
 };
 
 export const validateOptionalStringArray = (value: unknown, name: string): void => {
-  invariant(
+  check(
     value == null || isStringArray(value),
     `Config error: if provided, ${name} must be an Array of strings`
   );
 };
 
 export const validateOptionalString = (value: unknown, name: string): void => {
-  invariant(
+  check(
     value == null || typeof value === 'string',
     `Config error: if provided, ${name} must be a string`
   );
 };
 
 export const validateRefreshToken = (refreshToken: unknown): void => {
-  invariant(refreshToken, 'Please pass in a refresh token');
+  check(refreshToken, 'Please pass in a refresh token');
 };
 
 export const validateIdToken = (idToken: unknown): void => {
-  invariant(idToken, 'Please pass in the ID token');
+  check(idToken, 'Please pass in the ID token');
 };
 
 export const validateTokenToRevoke = (tokenToRevoke: unknown): void => {
-  invariant(tokenToRevoke, 'Please include the token to revoke');
+  check(tokenToRevoke, 'Please include the token to revoke');
 };

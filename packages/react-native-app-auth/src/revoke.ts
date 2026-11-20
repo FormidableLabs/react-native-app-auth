@@ -1,8 +1,9 @@
-import invariant from 'invariant';
 import { encodeBase64 } from './base64';
+import { configurationError } from './errors';
 import type { AppAuthError, BaseAuthConfiguration, RevokeConfiguration } from './types';
 import {
   validateClientId,
+  validateConfigurationObject,
   validateIssuerOrServiceConfigurationRevocationEndpoint,
   validateTokenToRevoke,
 } from './validate';
@@ -33,30 +34,33 @@ const assertAllowedScheme = (url: string, allowInsecureHttp: boolean): void => {
     message = 'Only http and https connections are permitted';
   }
   if (message) {
-    const error = new Error(message) as AppAuthError;
-    error.code = 'configuration_error';
-    throw error;
+    throw configurationError(message);
   }
 };
 
 export const revoke = async (
-  {
+  config: BaseAuthConfiguration & {
+    clientSecret?: string;
+    dangerouslyAllowInsecureHttpRequests?: boolean;
+  },
+  revokeConfig: RevokeConfiguration
+): Promise<Response> => {
+  validateConfigurationObject(config, 'configuration');
+  validateConfigurationObject(revokeConfig, 'revoke configuration');
+  const {
     clientId,
     issuer,
     serviceConfiguration,
     clientSecret,
     dangerouslyAllowInsecureHttpRequests = false,
-  }: BaseAuthConfiguration & { clientSecret?: string; dangerouslyAllowInsecureHttpRequests?: boolean },
-  { tokenToRevoke, sendClientId = false, includeBasicAuth = false }: RevokeConfiguration
-): Promise<Response> => {
+  } = config;
+  const { tokenToRevoke, sendClientId = false, includeBasicAuth = false } = revokeConfig;
   validateTokenToRevoke(tokenToRevoke);
   validateClientId(clientId);
   validateIssuerOrServiceConfigurationRevocationEndpoint(issuer, serviceConfiguration);
-  // Checked before any request; inside the async function, so it rejects rather than throws.
-  invariant(
-    !includeBasicAuth || typeof clientSecret === 'string',
-    'Config error: includeBasicAuth needs a clientSecret string'
-  );
+  if (includeBasicAuth && typeof clientSecret !== 'string') {
+    throw configurationError('Config error: includeBasicAuth needs a clientSecret string');
+  }
 
   let revocationEndpoint: string;
   if (serviceConfiguration && serviceConfiguration.revocationEndpoint) {
@@ -67,10 +71,13 @@ export const revoke = async (
     const response = await fetch(discoveryUrl);
     const openidConfig: { revocation_endpoint?: string } = await response.json();
 
-    invariant(
-      openidConfig.revocation_endpoint,
-      'The openid config does not specify a revocation endpoint'
-    );
+    if (!openidConfig.revocation_endpoint) {
+      const error = new Error(
+        'The openid config does not specify a revocation endpoint'
+      ) as AppAuthError;
+      error.code = 'service_configuration_fetch_error';
+      throw error;
+    }
 
     revocationEndpoint = openidConfig.revocation_endpoint;
   }

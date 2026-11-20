@@ -25,13 +25,19 @@ const config: AuthConfiguration = {
   scopes: ['openid'],
 };
 
-const thrownBy = (call: () => unknown): unknown => {
-  try {
-    call();
-  } catch (error) {
-    return error;
-  }
-  throw new Error('Expected the call to throw');
+// The call must return a promise (no synchronous throw) that rejects.
+const rejectionOf = async (call: () => unknown): Promise<unknown> => {
+  let result: unknown;
+  expect(() => {
+    result = call();
+  }).not.toThrow();
+  expect(result).toBeInstanceOf(Promise);
+  return (result as Promise<unknown>).then(
+    () => {
+      throw new Error('Expected the call to reject');
+    },
+    (error: unknown) => error
+  );
 };
 
 const linkingError = {
@@ -52,7 +58,6 @@ describe('without the native module', () => {
   describe.each<PlatformOSType>(['ios', 'android'])('on %s', platform => {
     beforeEach(() => setPlatform(platform));
 
-    // These calls throw their validation errors synchronously, so the linking error does too.
     it.each<[string, () => unknown]>([
       ['authorize', () => authorize(config)],
       ['register', () => register({ ...config, redirectUrls: [config.redirectUrl] })],
@@ -61,29 +66,29 @@ describe('without the native module', () => {
         'logout',
         () => logout(config, { idToken: 'fixture-id-token', postLogoutRedirectUrl: config.redirectUrl }),
       ],
-    ])('%s throws the linking error when called', (_, call) => {
-      const error = thrownBy(call);
+    ])('%s rejects with the linking error when called', async (_, call) => {
+      const error = await rejectionOf(call);
       expect(error).toBeInstanceOf(Error);
       expect(error).toMatchObject(linkingError);
     });
 
-    it('still reports an invalid configuration first', () => {
-      expect(() => authorize(unchecked({ ...config, clientId: 7 }))).toThrow(
+    it('still reports an invalid configuration first', async () => {
+      await expect(authorize(unchecked({ ...config, clientId: 7 }))).rejects.toThrow(
         'Config error: clientId must be a string'
       );
     });
 
-    it('names the iOS-only install step only on iOS', () => {
-      const { message } = thrownBy(() => authorize(config)) as Error;
+    it('names the iOS-only install step only on iOS', async () => {
+      const { message } = (await rejectionOf(() => authorize(config))) as Error;
       expect(message.includes("pod install")).toBe(platform === 'ios');
       expect(message).toContain('- You rebuilt the app after installing the package');
       expect(message).toContain('- You are not using Expo Go');
     });
   });
 
-  it.each<PlatformOSType>(['ios', 'android'])('cancel throws the linking error on %s', platform => {
+  it.each<PlatformOSType>(['ios', 'android'])('cancel rejects with the linking error on %s', async platform => {
     setPlatform(platform);
-    expect(thrownBy(() => cancel())).toMatchObject(linkingError);
+    expect(await rejectionOf(() => cancel())).toMatchObject(linkingError);
   });
 
   it('prefetchConfiguration rejects with the linking error on Android', async () => {
@@ -91,9 +96,9 @@ describe('without the native module', () => {
     await expect(prefetchConfiguration(config)).rejects.toMatchObject(linkingError);
   });
 
-  it('resumePendingAuthorize throws the linking error on Android', () => {
+  it('resumePendingAuthorize rejects with the linking error on Android', async () => {
     setPlatform('android');
-    expect(thrownBy(() => resumePendingAuthorize())).toMatchObject(linkingError);
+    expect(await rejectionOf(() => resumePendingAuthorize())).toMatchObject(linkingError);
   });
 
   it('prefetchConfiguration and resumePendingAuthorize still resolve in JS on iOS', async () => {

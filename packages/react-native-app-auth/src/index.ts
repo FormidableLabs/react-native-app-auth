@@ -9,10 +9,9 @@ import {
   buildRegisterRequest,
   buildResumePendingAuthorizeRequest,
 } from './adapter';
-import { wrapNativeAuthPromise } from './errors';
+import { configurationError, wrapNativeAuthPromise } from './errors';
 import type {
   AnyAuthConfiguration,
-  AppAuthError,
   AuthConfiguration,
   AuthorizeCodeResult,
   AuthorizeResult,
@@ -31,6 +30,7 @@ import {
   validateAdditionalHeaders,
   validateAuthorizationParameters,
   validateClientId,
+  validateConfigurationObject,
   validateConnectionTimeoutSeconds,
   validateHeaders,
   validateIdToken,
@@ -91,9 +91,7 @@ const linkingErrorMessage = (): string =>
 // Checked when a call is made, not on import, so importing the package never throws (as in 9.x).
 const nativeModule = (): Spec => {
   if (!NativeRNAppAuth) {
-    const error = new Error(linkingErrorMessage()) as AppAuthError;
-    error.code = 'configuration_error';
-    throw error;
+    throw configurationError(linkingErrorMessage());
   }
   return NativeRNAppAuth;
 };
@@ -103,14 +101,16 @@ const nativeModule = (): Spec => {
 const callNative = <T>(call: (module: Spec) => Promise<unknown>): Promise<T> =>
   wrapNativeAuthPromise(call(nativeModule()) as Promise<T>);
 
-// Every public call builds its request first: that reads the configuration exactly as the 9.x
-// parameter destructuring did, so a missing configuration fails the same way.
+// Every public call is async, so a configuration error (a failed check, a missing configuration,
+// the linking error) rejects with `configuration_error` and never throws synchronously. Up to the
+// native call the body runs synchronously, as before.
 
 /**
  * Resolves `true` when Android's native prefetch settles successfully and `false` when it rejects.
  * Other platforms resolve `false` without a native call.
  */
 export const prefetchConfiguration = async (config: AnyAuthConfiguration): Promise<boolean> => {
+  validateConfigurationObject(config, 'configuration');
   const request = buildPrefetchConfigurationRequest(config);
   if (Platform.OS !== 'android') {
     return false;
@@ -123,7 +123,7 @@ export const prefetchConfiguration = async (config: AnyAuthConfiguration): Promi
   validateAdditionalHeaders(config.additionalHeaders);
   validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
 
-  // A synchronous throw (no native module) rejects, as in 9.x; only the native promise maps to false.
+  // The linking error rejects; only the native promise maps to false.
   const pending = nativeModule().prefetchConfiguration(request);
   try {
     await pending;
@@ -137,7 +137,8 @@ export const prefetchConfiguration = async (config: AnyAuthConfiguration): Promi
   }
 };
 
-export const register = (config: RegistrationConfiguration): Promise<RegistrationResponse> => {
+export const register = async (config: RegistrationConfiguration): Promise<RegistrationResponse> => {
+  validateConfigurationObject(config, 'configuration');
   const request = buildRegisterRequest(config);
   validateIssuerOrServiceConfigurationRegistrationEndpoint(
     config.issuer,
@@ -159,7 +160,8 @@ export const register = (config: RegistrationConfiguration): Promise<Registratio
 export function authorize(config: CodeAuthConfiguration): Promise<AuthorizeCodeResult>;
 export function authorize(config: AuthConfiguration): Promise<AuthorizeTokenResult>;
 export function authorize(config: AnyAuthConfiguration): Promise<AuthorizeResult>;
-export function authorize(config: AnyAuthConfiguration): Promise<AuthorizeResult> {
+export async function authorize(config: AnyAuthConfiguration): Promise<AuthorizeResult> {
+  validateConfigurationObject(config, 'configuration');
   const request = buildAuthorizeRequest(config);
   validateIssuerOrServiceConfigurationEndpoints(config.issuer, config.serviceConfiguration);
   validateClientId(config.clientId);
@@ -182,12 +184,13 @@ export function resumePendingAuthorize(
 export function resumePendingAuthorize(
   config?: ResumePendingAuthorizeConfiguration
 ): Promise<AuthorizeResult | null>;
-export function resumePendingAuthorize(
+export async function resumePendingAuthorize(
   config: ResumePendingAuthorizeConfiguration = {}
 ): Promise<AuthorizeResult | null> {
+  validateConfigurationObject(config, 'configuration');
   const request = buildResumePendingAuthorizeRequest(config);
   if (Platform.OS !== 'android') {
-    return Promise.resolve(null);
+    return null;
   }
 
   validateHeaders(config.customHeaders);
@@ -196,10 +199,12 @@ export function resumePendingAuthorize(
   return callNative(module => module.resumePendingAuthorize(request));
 }
 
-export const refresh = (
+export const refresh = async (
   config: AnyAuthConfiguration,
   refreshConfig: RefreshConfiguration
 ): Promise<RefreshResult> => {
+  validateConfigurationObject(config, 'configuration');
+  validateConfigurationObject(refreshConfig, 'refresh configuration');
   const request = buildRefreshRequest(config, refreshConfig);
   validateIssuerOrServiceConfigurationEndpoints(config.issuer, config.serviceConfiguration);
   validateClientId(config.clientId);
@@ -212,10 +217,12 @@ export const refresh = (
   return callNative(module => module.refresh(request));
 };
 
-export const logout = (
+export const logout = async (
   config: EndSessionConfiguration,
   logoutConfig: LogoutConfiguration
 ): Promise<EndSessionResult> => {
+  validateConfigurationObject(config, 'configuration');
+  validateConfigurationObject(logoutConfig, 'logout configuration');
   const request = buildLogoutRequest(config, logoutConfig);
   validateIssuerOrServiceConfigurationEndSessionEndpoint(config.issuer, config.serviceConfiguration);
   validateRedirectUrl(logoutConfig.postLogoutRedirectUrl);
@@ -229,4 +236,4 @@ export const logout = (
  * was waiting for the browser and now rejects with `flow_cancelled`; `false` when nothing was in
  * flight or the flow was already exchanging the code, which then completes as usual.
  */
-export const cancel = (): Promise<boolean> => callNative(module => module.cancel());
+export const cancel = async (): Promise<boolean> => callNative(module => module.cancel());

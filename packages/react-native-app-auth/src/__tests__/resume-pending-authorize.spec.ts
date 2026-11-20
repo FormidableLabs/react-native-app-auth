@@ -65,9 +65,13 @@ describe('resumePendingAuthorize', () => {
     expect(nativeResume).not.toHaveBeenCalled();
   });
 
-  it('validates transport options before claiming the native result', () => {
-    expect(() => resumePendingAuthorize(unchecked({ customHeaders: { unknown: {} } }))).toThrow();
-    expect(() => resumePendingAuthorize(unchecked({ connectionTimeoutSeconds: '5' }))).toThrow();
+  it('validates transport options before claiming the native result', async () => {
+    await expect(
+      resumePendingAuthorize(unchecked({ customHeaders: { unknown: {} } }))
+    ).rejects.toMatchObject({ code: 'configuration_error' });
+    await expect(
+      resumePendingAuthorize(unchecked({ connectionTimeoutSeconds: '5' }))
+    ).rejects.toMatchObject({ code: 'configuration_error' });
     expect(nativeResume).not.toHaveBeenCalled();
   });
 

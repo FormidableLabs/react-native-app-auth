@@ -3265,7 +3265,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"invariant@npm:2.2.4, invariant@npm:^2.2.4":
+"invariant@npm:^2.2.4":
   version: 2.2.4
   resolution: "invariant@npm:2.2.4"
   dependencies:
@@ -4316,8 +4316,6 @@ __metadata:
 "react-native-app-auth@portal:../../packages/react-native-app-auth::locator=expo-cng%40workspace%3A.":
   version: 0.0.0-use.local
   resolution: "react-native-app-auth@portal:../../packages/react-native-app-auth::locator=expo-cng%40workspace%3A."
-  dependencies:
-    invariant: "npm:2.2.4"
   peerDependencies:
     expo: ">=57"
     react-native: ">=0.86.0"

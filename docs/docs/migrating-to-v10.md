@@ -14,7 +14,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **iOS:** run `pod update AppAuth` if another pod held AppAuth below 3.0; in a scene app, move URL forwarding to the `SceneDelegate`.
 - **Expo:** run `npx expo prebuild --clean`.
 - **Results:** `idToken`, `refreshToken` and `accessTokenExpirationDate` can be absent. After `refresh`, keep the old refresh token when the result has none.
-- **Errors:** a closed browser is now `user_cancelled` on both platforms.
+- **Errors:** a closed browser is now `user_cancelled` on both platforms. Configuration errors reject with `configuration_error` and never throw synchronously.
 - **Android:** sign-in opens in an Auth Tab on recent Chrome; set `androidUseAuthTab: false` to keep Custom Tabs.
 
 ## Dependencies
@@ -197,7 +197,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Header names and values are checked
 
-- **What changed:** `authorize`, `refresh`, `register` and `prefetchConfiguration` check `customHeaders` and `additionalHeaders` before any request; `resumePendingAuthorize` checks `customHeaders`, its only header option. A header name that is not an HTTP token, or a value with a control character other than tab, fails the call with a plain `Error` without a `code`. On Android, such a header crashed the app. A header the Android connection still refuses, such as one with a non-ASCII value, now fails the call instead.
+- **What changed:** `authorize`, `refresh`, `register` and `prefetchConfiguration` check `customHeaders` and `additionalHeaders` before any request; `resumePendingAuthorize` checks `customHeaders`, its only header option. A header name that is not an HTTP token, or a value with a control character other than tab, rejects the call with `configuration_error`. On Android, such a header crashed the app. A header the Android connection still refuses, such as one with a non-ASCII value, now fails the call instead.
 - **Who is affected:** apps that build header names or values from user input or other loose data.
 - **What to do:** send valid header names and values.
 
@@ -209,7 +209,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Timeout defaults
 
-- **What changed:** an absent `connectionTimeoutSeconds` means the platform default, 15 seconds on Android and 60 on iOS (9.x could send 0, meaning no timeout). Android's code exchange now honours the timeout. A `connectionTimeoutSeconds` of `0`, a negative number, `NaN` or `Infinity` now fails the call with a plain `Error` without a `code` before any request; 9.x accepted them.
+- **What changed:** an absent `connectionTimeoutSeconds` means the platform default, 15 seconds on Android and 60 on iOS (9.x could send 0, meaning no timeout). Android's code exchange now honours the timeout. A `connectionTimeoutSeconds` of `0`, a negative number, `NaN` or `Infinity` now rejects the call with `configuration_error` before any request; 9.x accepted them.
 - **Who is affected:** apps against slow providers, and apps that pass `0` or a negative number.
 - **What to do:** set `connectionTimeoutSeconds` if the defaults are too short. Pass a number greater than 0, or leave it out for the default.
 
@@ -265,7 +265,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### iOS logout checks its input and response
 
-- **What changed:** a `postLogoutRedirectUrl` that is not a URL, or a value of the wrong type, rejects with `configuration_error` instead of crashing, and a response with a different `state` rejects with `end_session_failed`. As in 9.x, a missing `idToken` or `postLogoutRedirectUrl` is caught in JavaScript first, which throws a plain `Error` without a `code`.
+- **What changed:** a `postLogoutRedirectUrl` that is not a URL, or a value of the wrong type, rejects with `configuration_error` instead of crashing, and a response with a different `state` rejects with `end_session_failed`. As in 9.x, a missing `idToken` or `postLogoutRedirectUrl` is caught in JavaScript first; it rejects with `configuration_error` (see [Configuration errors reject](#configuration-errors-reject)).
 - **Who is affected:** nobody negatively.
 - **What to do:** nothing.
 
@@ -289,6 +289,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** apps that branch on logout codes.
 - **What to do:** handle the two codes.
 
+### Configuration errors reject
+
+- **What changed:** every call reports a configuration error by rejecting with `configuration_error`; none throws synchronously. This covers the argument checks in JavaScript (9.x threw a plain `Error` without a `code` from `authorize`, `register`, `refresh` and `logout`, and rejected with one from `revoke`), a missing configuration object (9.x: a `TypeError`), and the linking error when the native module is missing (also from `cancel` and, on Android, `resumePendingAuthorize`). The messages are unchanged. When the discovery document has no `revocation_endpoint`, `revoke` now rejects with `service_configuration_fetch_error`.
+- **Who is affected:** apps that call without `await` and wrap the call in `try`/`catch`, or that test for a synchronous throw. Apps that check `isAppAuthError`, which is now true for these errors.
+- **What to do:** `await` the call inside `try`/`catch`, or use `.catch()`. Handle `configuration_error` as a bug in the configuration.
+
 ### Configuration errors up front
 
 - **What changed:** values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. On iOS a malformed endpoint URL does too. Android does not check endpoint URLs up front: a malformed one fails at the step that uses it, with that step's code. `null` entries in parameter and header maps are dropped.
@@ -303,7 +309,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### New: `isAppAuthError` and typed codes
 
-- **What changed:** `isAppAuthError` narrows a caught value, and the error-code types are exported. New codes: `configuration_error`, `authentication_in_progress`, `user_cancelled`, `flow_cancelled`; the authorization codes add `invalid_request`, `login_required`, `interaction_required`, `consent_required` and `account_selection_required`. Argument checks in JavaScript throw a plain `Error` without a `code`.
+- **What changed:** `isAppAuthError` narrows a caught value, and the error-code types are exported. New codes: `configuration_error`, `authentication_in_progress`, `user_cancelled`, `flow_cancelled`; the authorization codes add `invalid_request`, `login_required`, `interaction_required`, `consent_required` and `account_selection_required`. Argument checks in JavaScript reject with `configuration_error`.
 - **Who is affected:** TypeScript apps.
 - **What to do:** narrow with `isAppAuthError(error)`. See [Errors](./usage/errors).
 
@@ -315,7 +321,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Importing without the native module
 
-- **What changed:** importing the package without the native module (Jest, web, Expo Go) never throws. A call that needs the module then fails with `configuration_error` and a linking message. `authorize`, `register`, `refresh`, `logout` and `cancel` throw it synchronously, so a `.catch()` without `await` misses it; only `prefetchConfiguration` rejects. On Android `resumePendingAuthorize` throws it too. On other platforms `prefetchConfiguration` resolves `false` and `resumePendingAuthorize` resolves `null`, without calling native code.
+- **What changed:** importing the package without the native module (Jest, web, Expo Go) never throws. A call that needs the module then rejects with `configuration_error` and a linking message. On platforms other than Android `prefetchConfiguration` resolves `false` and `resumePendingAuthorize` resolves `null`, without calling native code.
 - **Who is affected:** tests and web builds.
 - **What to do:** nothing.
 

@@ -30,9 +30,13 @@ export const normalizeNativeAuthError = <T>(error: T): T => {
 export const wrapNativeAuthPromise = <T>(promise: T | PromiseLike<T>): Promise<T> =>
   Promise.resolve(promise).catch(error => Promise.reject(normalizeNativeAuthError(error)));
 
-/**
- * True for an `Error` carrying a string `code`, the shape this library rejects with. Configuration
- * errors thrown by the argument checks carry no `code`, so it is false for them.
- */
+/** The error every public call rejects with when its configuration is invalid. */
+export const configurationError = (message: string): AppAuthError => {
+  const error = new Error(message) as AppAuthError;
+  error.code = 'configuration_error';
+  return error;
+};
+
+/** True for an `Error` carrying a string `code`, the shape this library rejects with. */
 export const isAppAuthError = (value: unknown): value is AppAuthError =>
   value instanceof Error && typeof (value as { code?: unknown }).code === 'string';

@@ -17,17 +17,13 @@ describe('isAppAuthError', () => {
     expect(isAppAuthError(error) && error.code === 'login_required').toBe(true);
   });
 
-  it('rejects the configuration error of an argument check, which has no code', () => {
-    let thrown: unknown;
-    try {
-      api.authorize(
+  it('accepts the configuration error of an argument check', async () => {
+    const rejection = await api
+      .authorize(
         unchecked({ issuer: 'https://fixture.example', clientId: 7, redirectUrl: 'x', scopes: [] })
-      );
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeInstanceOf(Error);
-    expect(isAppAuthError(thrown)).toBe(false);
+      )
+      .catch((error: unknown) => error);
+    expect(isAppAuthError(rejection) && rejection.code === 'configuration_error').toBe(true);
   });
 
   it('accepts an Error with a string code', () => {

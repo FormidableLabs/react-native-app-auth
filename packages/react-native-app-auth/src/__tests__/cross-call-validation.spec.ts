@@ -69,13 +69,16 @@ const nativeCalls = (): string[] =>
     .filter(([, mock]) => mock.mock.calls.length > 0)
     .map(([name]) => name);
 
-// Synchronous throws and rejections both count as failing the call.
-const call = async (method: string, args: unknown[]): Promise<unknown> => publicApi[method]!(...args);
+const call = (method: string, args: unknown[]): Promise<unknown> =>
+  publicApi[method]!(...args) as Promise<unknown>;
 
 const expectConfigError = async (method: string, platform: Platforms, args: unknown[]) => {
   setPlatform(platform);
   resetNative();
-  await expect(call(method, args)).rejects.toThrow('Config error:');
+  await expect(call(method, args)).rejects.toMatchObject({
+    code: 'configuration_error',
+    message: expect.stringMatching(/^Config error:/),
+  });
   expect(nativeCalls()).toStrictEqual([]);
 };
 

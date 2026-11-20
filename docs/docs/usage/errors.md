@@ -24,9 +24,9 @@ try {
 }
 ```
 
-:::note[Argument errors have no `code`]
+:::note[Every error rejects]
 
-The library checks your arguments in JavaScript before it calls native code. A missing or malformed argument, for example no `clientId`, throws or rejects with a plain `Error` that has no `code`. Do not match on its message: most start with `Config error:`, but some start with `Please`.
+No call throws synchronously: every error, also a configuration error found in JavaScript, rejects the returned promise. Use `await` in a `try`/`catch`, or `.catch()`. The library checks your arguments in JavaScript before it calls native code; a missing or malformed argument, for example no `clientId`, rejects with `configuration_error` before any network or browser step. Do not match on its message: most start with `Config error:`, but some start with `Please`.
 
 :::
 
@@ -50,7 +50,7 @@ Library errors:
 - `registration_failed` - could not register
 - `end_session_failed` - the logout failed
 - `browser_not_found` - Android: no browser allowed by `androidAllowCustomBrowsers` is installed. iOS: the `iosCustomBrowser` is not installed, or its scheme is missing from `LSApplicationQueriesSchemes`
-- `configuration_error` - the native module found a problem with the configuration before any network or browser step: a value of the wrong type, a missing redirect receiver on Android, a missing AppDelegate setup for `iosCustomBrowser`, or on iOS a malformed endpoint URL (Android does not check endpoint URLs up front). It is also the code when the native module is not linked (Jest, web, Expo Go). Then `authorize`, `register`, `refresh`, `logout` and `cancel` throw synchronously, so a `.catch()` without `await` misses it. On Android, `prefetchConfiguration` rejects and `resumePendingAuthorize` throws; on other platforms they resolve `false` and `null`. [`revoke`](./revoke), which runs in JavaScript, also rejects with it before sending anything: for a plain `http://` issuer or endpoint without `dangerouslyAllowInsecureHttpRequests`, or for any scheme other than `http` and `https`
+- `configuration_error` - the configuration is invalid, found before any network or browser step. In JavaScript: a missing configuration, a missing or malformed argument, a bad header or timeout, a reserved `additionalParameters` key. In the native module: a value of the wrong type, a missing redirect receiver on Android, a missing AppDelegate setup for `iosCustomBrowser`, or on iOS a malformed endpoint URL (Android does not check endpoint URLs up front). It is also the code when the native module is not linked (Jest, web, Expo Go); on platforms other than Android, `prefetchConfiguration` and `resumePendingAuthorize` then still resolve `false` and `null`. [`revoke`](./revoke), which runs in JavaScript, also rejects with it before sending anything: for a plain `http://` issuer or endpoint without `dangerouslyAllowInsecureHttpRequests`, or for any scheme other than `http` and `https`
 - `authentication_in_progress` - an authorize or logout is already in flight
 - `user_cancelled` - the user closed the sign-in or logout browser
 - `flow_cancelled` - your app cancelled the flow with [`cancel()`](./authorization#cancelling-a-flow)

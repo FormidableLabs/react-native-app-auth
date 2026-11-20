@@ -65,7 +65,10 @@ describe('revoke', () => {
         { clientId: config.clientId, issuer: 'https://fixture.example' },
         { tokenToRevoke: 'fixture-token' }
       )
-    ).rejects.toThrow('does not specify a revocation endpoint');
+    ).rejects.toMatchObject({
+      code: 'service_configuration_fetch_error',
+      message: 'The openid config does not specify a revocation endpoint',
+    });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 

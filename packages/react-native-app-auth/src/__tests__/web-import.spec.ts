@@ -6,14 +6,14 @@ jest.mock('react-native', () => ({
 }));
 
 describe('on react-native-web', () => {
-  it('imports the package without throwing, and a call raises the linking error', () => {
-    expect(() =>
+  it('imports the package without throwing, and a call rejects with the linking error', async () => {
+    await expect(
       authorize({
         issuer: 'https://fixture.example',
         clientId: 'fixture-client',
         redirectUrl: 'com.fixture:/callback',
         scopes: ['openid'],
       })
-    ).toThrow("The package 'react-native-app-auth' doesn't seem to be linked.");
+    ).rejects.toThrow("The package 'react-native-app-auth' doesn't seem to be linked.");
   });
 });
