@@ -2,23 +2,23 @@ import Foundation
 
 /// A provider's endpoints as the platform built them (`native` is AppAuth's configuration object),
 /// with the issuer policy the RFC 9207 check applies to authorize flows that use it.
-public struct ServiceConfig {
-  public let issuerPolicy: IssuerPolicy
-  public let native: Any
+struct ServiceConfig {
+  let issuerPolicy: IssuerPolicy
+  let native: Any
 
-  public init(issuerPolicy: IssuerPolicy, native: Any) {
+  init(issuerPolicy: IssuerPolicy, native: Any) {
     self.issuerPolicy = issuerPolicy
     self.native = native
   }
 }
 
-public enum ConfigurationResult {
+enum ConfigurationResult {
   case found(ServiceConfig)
   case failed(Failure)
 }
 
 /// How a launch went, reported once per launch.
-public enum LaunchOutcome {
+enum LaunchOutcome {
   /// The session is showing; its result will follow through `deliver`.
   case presented
   case failed(LaunchFailure)
@@ -27,17 +27,17 @@ public enum LaunchOutcome {
 }
 
 /// Endpoints the app passed that cannot be used. Rejected as `configuration_error`.
-public struct ConfigurationError: Error {
-  public let message: String
+struct ConfigurationError: Error {
+  let message: String
 
-  public init(_ message: String) { self.message = message }
+  init(_ message: String) { self.message = message }
 }
 
 /// What the core needs from UIKit and AppAuth, as plain values and closures. Main actor only:
 /// every method is called on the main queue, and every callback must arrive there. Every method
 /// reports through its callback, also when it fails.
 @MainActor
-public protocol Platform: AnyObject {
+protocol Platform: AnyObject {
   /// Endpoints passed by the app.
   func configuration(from endpoints: ServiceConfigurationRequest, issuer: String?) throws -> ServiceConfig
 

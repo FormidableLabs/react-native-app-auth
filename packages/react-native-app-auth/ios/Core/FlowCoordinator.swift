@@ -11,28 +11,26 @@ import Foundation
 ///
 /// Thread confinement: main actor only, like everything that calls it.
 @MainActor
-public final class FlowCoordinator<C> {
+final class FlowCoordinator<C> {
   private var current: Flow<C>?
   private var nextId = 1
 
   /// Events ignored because of the state they arrived in (I5). For tests and diagnostics.
-  public private(set) var ignoredEvents = 0
+  private(set) var ignoredEvents = 0
 
-  public init() {}
-
-  public var state: FlowState {
+  var state: FlowState {
     current?.state ?? .idle
   }
 
   /// The live flow, if any.
-  public var liveFlow: Flow<C>? {
+  var liveFlow: Flow<C>? {
     guard let flow = current, flow.state != .settled else { return nil }
     return flow
   }
 
   /// Starts an interactive flow, or rejects with `authentication_in_progress` while another one is
   /// live.
-  public func start(kind: FlowKind, skipCodeExchange: Bool, context: C) -> StartResult<C> {
+  func start(kind: FlowKind, skipCodeExchange: Bool, context: C) -> StartResult<C> {
     if liveFlow != nil {
       return .rejected(Failure(code: ErrorCode.inProgress, message: "Another authorization or logout is already in progress"))
     }
@@ -43,20 +41,20 @@ public final class FlowCoordinator<C> {
   }
 
   /// Whether `flow` is still waiting for its session to open. Checked right before the launch.
-  public func isLaunching(_ flow: Flow<C>) -> Bool {
+  func isLaunching(_ flow: Flow<C>) -> Bool {
     flow === current && flow.state == .launching
   }
 
   /// Right before `flow`'s session opens: records the `state` its request carries and says whether
   /// the flow still wants the session. A flow that was cancelled meanwhile keeps no state.
-  public func prepareLaunch(_ flow: Flow<C>, expectedState: String?) -> Bool {
+  func prepareLaunch(_ flow: Flow<C>, expectedState: String?) -> Bool {
     guard isLaunching(flow) else { return false }
     flow.expectedState = expectedState
     return true
   }
 
   /// The session for `flow` is now showing.
-  public func presented(_ flow: Flow<C>) -> [FlowCommand<C>] {
+  func presented(_ flow: Flow<C>) -> [FlowCommand<C>] {
     guard isLaunching(flow) else {
       ignoredEvents += 1
       return []
@@ -66,7 +64,7 @@ public final class FlowCoordinator<C> {
   }
 
   /// `flow` could not open its session (or could not get as far as trying).
-  public func launchFailed(_ flow: Flow<C>, failure: LaunchFailure) -> [FlowCommand<C>] {
+  func launchFailed(_ flow: Flow<C>, failure: LaunchFailure) -> [FlowCommand<C>] {
     guard isLaunching(flow) else {
       ignoredEvents += 1
       return []
@@ -86,7 +84,7 @@ public final class FlowCoordinator<C> {
   /// A session result arrived. The live flow waiting for it takes it if it was produced for that
   /// flow's launch; anything else (a duplicate, a late result, one for an earlier launch, or
   /// one for the other flow kind) is ignored.
-  public func deliver(_ delivery: Delivery) -> [FlowCommand<C>] {
+  func deliver(_ delivery: Delivery) -> [FlowCommand<C>] {
     guard let flow = current, flow.state == .awaitingRedirect, flow.kind == delivery.kind,
       addressed(flow, by: delivery)
     else {
@@ -97,7 +95,7 @@ public final class FlowCoordinator<C> {
   }
 
   /// The code exchange that `flow` started finished.
-  public func exchangeFinished(_ flow: Flow<C>, settlement: Settlement) -> [FlowCommand<C>] {
+  func exchangeFinished(_ flow: Flow<C>, settlement: Settlement) -> [FlowCommand<C>] {
     guard flow === current, flow.state == .exchanging else {
       ignoredEvents += 1
       return []
@@ -108,7 +106,7 @@ public final class FlowCoordinator<C> {
   /// Programmatic cancel. Settles a flow that is launching or waiting for its redirect with
   /// `flow_cancelled`; a result that follows is ignored (I8). A flow that is exchanging its code is
   /// left to finish, because the code has already been sent.
-  public func cancel() -> CancelResult<C> {
+  func cancel() -> CancelResult<C> {
     guard let flow = current, flow.state == .launching || flow.state == .awaitingRedirect else {
       ignoredEvents += 1
       return CancelResult(cancelled: false, commands: [], state: nil)
@@ -120,7 +118,7 @@ public final class FlowCoordinator<C> {
 
   /// `resumePendingAuthorize()`. Nothing survives a process death on iOS, so there is never a
   /// result to claim: it resolves null and changes nothing (I7).
-  public func resume() -> Settlement {
+  func resume() -> Settlement {
     .success(nil)
   }
 

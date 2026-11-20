@@ -2,12 +2,12 @@ import Foundation
 
 /// A request field of the wrong type, or a required one that is missing. Rejected as
 /// `configuration_error`.
-public struct RequestError: Error, Equatable, CustomStringConvertible {
-  public let message: String
+struct RequestError: Error, Equatable, CustomStringConvertible {
+  let message: String
 
-  public var description: String { message }
+  var description: String { message }
 
-  public var failure: Failure { Failure(code: ErrorCode.configurationError, message: message) }
+  var failure: Failure { Failure(code: ErrorCode.configurationError, message: message) }
 }
 
 /// Reads the request objects JS sends (src/requests.ts) into the structs in Requests.swift, by the
@@ -19,8 +19,8 @@ public struct RequestError: Error, Equatable, CustomStringConvertible {
 /// - A value of the wrong type throws, naming the field, including a map or list entry that is not
 ///   a string. A null map entry is dropped. Nothing is coerced to absent.
 /// - Keys that src/requests.ts types as required throw when they are missing. JS always sends them.
-public enum RequestParser {
-  public static func parseAuthorize(_ request: [String: Any]) throws -> AuthorizeRequest {
+enum RequestParser {
+  static func parseAuthorize(_ request: [String: Any]) throws -> AuthorizeRequest {
     let fields = Fields(request)
     return AuthorizeRequest(
       issuer: try fields.optString("issuer"),
@@ -39,7 +39,7 @@ public enum RequestParser {
       iosPrefersEphemeralSession: try fields.flag("iosPrefersEphemeralSession", false))
   }
 
-  public static func parseRefresh(_ request: [String: Any]) throws -> RefreshRequest {
+  static func parseRefresh(_ request: [String: Any]) throws -> RefreshRequest {
     let fields = Fields(request)
     _ = try fields.optString("iosCustomBrowser")
     return RefreshRequest(
@@ -55,7 +55,7 @@ public enum RequestParser {
       clientAuthMethod: try fields.optString("clientAuthMethod") ?? "basic")
   }
 
-  public static func parseRegister(_ request: [String: Any]) throws -> RegisterRequest {
+  static func parseRegister(_ request: [String: Any]) throws -> RegisterRequest {
     let fields = Fields(request)
     return RegisterRequest(
       issuer: try fields.optString("issuer"),
@@ -69,7 +69,7 @@ public enum RequestParser {
       additionalParameters: try fields.optStringMap("additionalParameters"))
   }
 
-  public static func parseLogout(_ request: [String: Any]) throws -> LogoutRequest {
+  static func parseLogout(_ request: [String: Any]) throws -> LogoutRequest {
     let fields = Fields(request)
     return LogoutRequest(
       issuer: try fields.optString("issuer"),

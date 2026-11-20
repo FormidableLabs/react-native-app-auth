@@ -12,12 +12,12 @@ import Foundation
 ///
 /// Thread confinement: main actor only.
 @MainActor
-public final class AppAuthCore {
-  public typealias Reply = (Settlement) -> Void
+final class AppAuthCore {
+  typealias Reply = (Settlement) -> Void
 
   /// A flow's per-call data: where it settles, its exchange options and client authentication, and
   /// how it opens its session.
-  public final class Call {
+  final class Call {
     let reply: Reply
     let exchange: ConnectionOptions?
     let client: ClientAuthentication
@@ -39,17 +39,17 @@ public final class AppAuthCore {
   private var backgroundWork: Set<Int> = []
   private var invalidated = false
 
-  public init(platform: Platform) {
+  init(platform: Platform) {
     self.platform = platform
   }
 
-  public var flowState: FlowState { coordinator.state }
-  public var ignoredEvents: Int { coordinator.ignoredEvents }
+  var flowState: FlowState { coordinator.state }
+  var ignoredEvents: Int { coordinator.ignoredEvents }
 
   /// Whether background work is open, for tests.
-  public var openBackgroundWork: Int { backgroundWork.count }
+  var openBackgroundWork: Int { backgroundWork.count }
 
-  public func register(_ request: RegisterRequest, reply: @escaping Reply) {
+  func register(_ request: RegisterRequest, reply: @escaping Reply) {
     let connection = ConnectionOptions.of(.register, request.connection)
     network("register", reply) { [weak self] done in
       self?.configuration(request.issuer, request.serviceConfiguration, connection) { result in
@@ -63,7 +63,7 @@ public final class AppAuthCore {
     }
   }
 
-  public func refresh(_ request: RefreshRequest, reply: @escaping Reply) {
+  func refresh(_ request: RefreshRequest, reply: @escaping Reply) {
     let connection = ConnectionOptions.of(.token, request.connection)
     network("refresh", reply) { [weak self] done in
       self?.configuration(request.issuer, request.serviceConfiguration, connection) { result in
@@ -77,7 +77,7 @@ public final class AppAuthCore {
     }
   }
 
-  public func authorize(_ request: AuthorizeRequest, reply: @escaping Reply) {
+  func authorize(_ request: AuthorizeRequest, reply: @escaping Reply) {
     let exchange = ConnectionOptions.of(.token, request.connection)
     let discovery = ConnectionOptions.of(.authorize, request.connection)
     let client = ClientAuthentication(secret: request.clientSecret, method: request.clientAuthMethod)
@@ -91,7 +91,7 @@ public final class AppAuthCore {
     }
   }
 
-  public func logout(_ request: LogoutRequest, reply: @escaping Reply) {
+  func logout(_ request: LogoutRequest, reply: @escaping Reply) {
     // 9.x sent no headers for logout and used the default timeout; the request carries neither.
     let discovery = ConnectionOptions.logout(allowInsecureHttp: request.dangerouslyAllowInsecureHttpRequests)
     start(.logout, false, reply, nil, .none) { [weak self] flow in
@@ -104,13 +104,13 @@ public final class AppAuthCore {
   }
 
   /// `resumePendingAuthorize()`: nothing survives a process death on iOS, so it resolves null.
-  public func resumePendingAuthorize(reply: Reply) {
+  func resumePendingAuthorize(reply: Reply) {
     reply(coordinator.resume())
   }
 
   /// Resolves true when a launching or waiting flow was cancelled: its promise is settled
   /// first, then its session is closed, whose own result then arrives for a settled flow.
-  public func cancel(reply: Reply) {
+  func cancel(reply: Reply) {
     let result = coordinator.cancel()
     run(result.commands)
     // Only the cancelled flow's own session: a newer flow's launch may already be on its way.
@@ -124,7 +124,7 @@ public final class AppAuthCore {
   /// more than one, like a link the app opens for itself or another app's hand-off. The query is read
   /// as form-urlencoded, as AppAuth's OIDURLQueryComponent reads it ('+' is a space, then
   /// percent-decoding), so this is an exact pre-check of AppAuth's own state check.
-  public func redirectTarget(for url: URL) -> String? {
+  func redirectTarget(for url: URL) -> String? {
     guard !invalidated, let flow = coordinator.liveFlow, flow.state == .awaitingRedirect,
       let expected = flow.expectedState
     else { return nil }
@@ -140,7 +140,7 @@ public final class AppAuthCore {
   /// The module is going away (a JS reload): closes the live session, ends the background work
   /// of calls in flight, and settles nothing, because the promises went with the old JS. Every later
   /// callback is ignored.
-  public func invalidate() {
+  func invalidate() {
     guard !invalidated else { return }
     invalidated = true
     if let state = coordinator.liveFlow?.expectedState { platform.closeSession(state: state) }

@@ -7,15 +7,15 @@ import Foundation
 // list or a map: no NSNull, NSURL or NSDate reaches the bridge.
 
 /// The fields of an `OIDTokenResponse`.
-public struct TokenFields {
-  public var accessToken: String?
-  public var accessTokenExpirationDate: Date?
-  public var idToken: String?
-  public var refreshToken: String?
-  public var tokenType: String?
-  public var additionalParameters: [String: Any]?
+struct TokenFields {
+  var accessToken: String?
+  var accessTokenExpirationDate: Date?
+  var idToken: String?
+  var refreshToken: String?
+  var tokenType: String?
+  var additionalParameters: [String: Any]?
 
-  public init(
+  init(
     accessToken: String? = nil, accessTokenExpirationDate: Date? = nil, idToken: String? = nil, refreshToken: String? = nil,
     tokenType: String? = nil, additionalParameters: [String: Any]? = nil
   ) {
@@ -29,19 +29,19 @@ public struct TokenFields {
 }
 
 /// The fields of an `OIDAuthorizationResponse` and of the request it answers.
-public struct AuthorizationFields {
-  public var authorizationCode: String?
-  public var state: String?
-  public var scope: String?
-  public var accessToken: String?
-  public var accessTokenExpirationDate: Date?
-  public var idToken: String?
-  public var tokenType: String?
-  public var additionalParameters: [String: Any]?
-  public var codeVerifier: String?
-  public var nonce: String?
+struct AuthorizationFields {
+  var authorizationCode: String?
+  var state: String?
+  var scope: String?
+  var accessToken: String?
+  var accessTokenExpirationDate: Date?
+  var idToken: String?
+  var tokenType: String?
+  var additionalParameters: [String: Any]?
+  var codeVerifier: String?
+  var nonce: String?
 
-  public init(
+  init(
     authorizationCode: String? = nil, state: String? = nil, scope: String? = nil, accessToken: String? = nil,
     accessTokenExpirationDate: Date? = nil, idToken: String? = nil, tokenType: String? = nil,
     additionalParameters: [String: Any]? = nil, codeVerifier: String? = nil, nonce: String? = nil
@@ -60,17 +60,17 @@ public struct AuthorizationFields {
 }
 
 /// The fields of an `OIDRegistrationResponse`. AppAuth turns the epoch seconds into dates.
-public struct RegistrationFields {
-  public var clientId: String?
-  public var clientIdIssuedAt: Date?
-  public var clientSecret: String?
-  public var clientSecretExpiresAt: Date?
-  public var registrationAccessToken: String?
-  public var registrationClientUri: String?
-  public var tokenEndpointAuthMethod: String?
-  public var additionalParameters: [String: Any]?
+struct RegistrationFields {
+  var clientId: String?
+  var clientIdIssuedAt: Date?
+  var clientSecret: String?
+  var clientSecretExpiresAt: Date?
+  var registrationAccessToken: String?
+  var registrationClientUri: String?
+  var tokenEndpointAuthMethod: String?
+  var additionalParameters: [String: Any]?
 
-  public init(
+  init(
     clientId: String? = nil, clientIdIssuedAt: Date? = nil, clientSecret: String? = nil, clientSecretExpiresAt: Date? = nil,
     registrationAccessToken: String? = nil, registrationClientUri: String? = nil, tokenEndpointAuthMethod: String? = nil,
     additionalParameters: [String: Any]? = nil
@@ -87,21 +87,21 @@ public struct RegistrationFields {
 }
 
 /// The fields of an `OIDEndSessionResponse` and of its request.
-public struct EndSessionFields {
-  public var state: String?
-  public var idTokenHint: String?
-  public var postLogoutRedirectUri: String?
+struct EndSessionFields {
+  var state: String?
+  var idTokenHint: String?
+  var postLogoutRedirectUri: String?
 
-  public init(state: String? = nil, idTokenHint: String? = nil, postLogoutRedirectUri: String? = nil) {
+  init(state: String? = nil, idTokenHint: String? = nil, postLogoutRedirectUri: String? = nil) {
     self.state = state
     self.idTokenHint = idTokenHint
     self.postLogoutRedirectUri = postLogoutRedirectUri
   }
 }
 
-public enum ResultMaps {
+enum ResultMaps {
   /// `authorize` with the code exchanged: result-shapes "authorize(full exchange)".
-  public static func authorizeTokens(_ token: TokenFields, _ authorization: AuthorizationFields) -> [String: Any] {
+  static func authorizeTokens(_ token: TokenFields, _ authorization: AuthorizationFields) -> [String: Any] {
     var map: [String: Any] = [:]
     map["accessToken"] = token.accessToken
     map["accessTokenExpirationDate"] = token.accessTokenExpirationDate.map(format)
@@ -115,7 +115,7 @@ public enum ResultMaps {
   }
 
   /// `authorize` with skipCodeExchange: result-shapes "authorize(skipCodeExchange)" (V1, V2).
-  public static func authorizeCode(_ authorization: AuthorizationFields) -> [String: Any] {
+  static func authorizeCode(_ authorization: AuthorizationFields) -> [String: Any] {
     var map: [String: Any] = [:]
     map["authorizationCode"] = authorization.authorizationCode
     map["state"] = authorization.state
@@ -131,7 +131,7 @@ public enum ResultMaps {
   }
 
   /// `refresh`: no scopes; callers keep the ones they had.
-  public static func refresh(_ token: TokenFields) -> [String: Any] {
+  static func refresh(_ token: TokenFields) -> [String: Any] {
     var map: [String: Any] = [:]
     map["accessToken"] = token.accessToken
     map["accessTokenExpirationDate"] = token.accessTokenExpirationDate.map(format)
@@ -143,7 +143,7 @@ public enum ResultMaps {
   }
 
   /// `registerClient`. A secret that never expires (`client_secret_expires_at` 0) has no date.
-  public static func register(_ registration: RegistrationFields) -> [String: Any] {
+  static func register(_ registration: RegistrationFields) -> [String: Any] {
     var map: [String: Any] = [:]
     map["clientId"] = registration.clientId
     map["additionalParameters"] = flat(registration.additionalParameters)
@@ -157,7 +157,7 @@ public enum ResultMaps {
   }
 
   /// `logout`; both request fields are optional (V10).
-  public static func endSession(_ endSession: EndSessionFields) -> [String: Any] {
+  static func endSession(_ endSession: EndSessionFields) -> [String: Any] {
     var map: [String: Any] = [:]
     map["state"] = endSession.state
     map["idTokenHint"] = endSession.idTokenHint
@@ -167,7 +167,7 @@ public enum ResultMaps {
 
   /// The scope string split on single spaces, as both platforms did in 9.x, without the trailing
   /// empty entries Android's split drops.
-  public static func scopes(_ scope: String?) -> [String] {
+  static func scopes(_ scope: String?) -> [String] {
     guard let scope, !scope.isEmpty else { return [] }
     var parts = scope.components(separatedBy: " ")
     while parts.last?.isEmpty == true { parts.removeLast() }
@@ -175,7 +175,7 @@ public enum ResultMaps {
   }
 
   /// `yyyy-MM-dd'T'HH:mm:ss'Z'` in UTC, the format both platforms use.
-  public static func format(_ date: Date) -> String {
+  static func format(_ date: Date) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = TimeZone(identifier: "UTC")
@@ -186,7 +186,7 @@ public enum ResultMaps {
   /// AppAuth keeps the JSON values of unknown response fields as they were parsed. Strings stay as
   /// they are, numbers and booleans become their JSON text, objects and arrays their JSON (Android
   /// keeps them as JSON text too), and null is dropped.
-  public static func flat(_ parameters: [String: Any]?) -> [String: String] {
+  static func flat(_ parameters: [String: Any]?) -> [String: String] {
     var map: [String: String] = [:]
     for (key, value) in parameters ?? [:] {
       if let text = text(value) { map[key] = text }

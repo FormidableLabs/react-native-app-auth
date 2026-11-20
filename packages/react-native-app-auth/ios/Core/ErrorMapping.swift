@@ -1,25 +1,25 @@
 import Foundation
 
 /// The parts of an `NSError` from AppAuth that decide how it is reported, copied out by the adapter.
-public struct ErrorFields: Equatable {
-  public var domain: String
-  public var code: Int
+struct ErrorFields: Equatable {
+  var domain: String
+  var code: Int
   /// `localizedDescription`.
-  public var description: String?
+  var description: String?
   /// The OAuth error response (`OIDOAuthErrorResponseErrorKey`): its `error` and `error_description`.
-  public var oauthError: String?
-  public var oauthErrorDescription: String?
+  var oauthError: String?
+  var oauthErrorDescription: String?
   /// `NSUnderlyingErrorKey`'s `localizedDescription`, which JS exposes as `error.nativeError`.
-  public var underlying: String?
+  var underlying: String?
   /// `NSUnderlyingErrorKey`'s domain and code: AppAuth wraps every `ASWebAuthenticationSession`
   /// error as a user cancel, and only these tell them apart.
-  public var underlyingDomain: String?
-  public var underlyingCode: Int?
+  var underlyingDomain: String?
+  var underlyingCode: Int?
   /// For a state mismatch, the redirect's own parameters, which AppAuth puts in `userInfo`.
-  public var redirectState: String?
-  public var redirectIss: String?
+  var redirectState: String?
+  var redirectIss: String?
 
-  public init(
+  init(
     domain: String, code: Int, description: String? = nil, oauthError: String? = nil, oauthErrorDescription: String? = nil,
     underlying: String? = nil, redirectState: String? = nil, redirectIss: String? = nil, underlyingDomain: String? = nil,
     underlyingCode: Int? = nil
@@ -41,47 +41,47 @@ public struct ErrorFields: Equatable {
 /// test-fixtures/result-shapes.json. The codes and messages are 9.x's, except that a provider's
 /// OAuth `error` is passed through whatever its value, as Android does, and a dismissed sheet is
 /// `user_cancelled`.
-public enum ErrorMapping {
+enum ErrorMapping {
   // AppAuth's domain strings (OIDError.h).
-  public static let generalDomain = "org.openid.appauth.general"
-  public static let authorizationDomain = "org.openid.appauth.oauth_authorization"
-  public static let tokenDomain = "org.openid.appauth.oauth_token"
-  public static let registrationDomain = "org.openid.appauth.oauth_registration"
-  public static let resourceServerDomain = "org.openid.appauth.resourceserver"
-  public static let httpDomain = "org.openid.appauth.remote-http"
+  static let generalDomain = "org.openid.appauth.general"
+  static let authorizationDomain = "org.openid.appauth.oauth_authorization"
+  static let tokenDomain = "org.openid.appauth.oauth_token"
+  static let registrationDomain = "org.openid.appauth.oauth_registration"
+  static let resourceServerDomain = "org.openid.appauth.resourceserver"
+  static let httpDomain = "org.openid.appauth.remote-http"
 
   // OIDErrorCode values in the general domain.
-  public static let userCanceledAuthorizationFlow = -3
-  public static let programCanceledAuthorizationFlow = -4
-  public static let safariOpenError = -9
-  public static let idTokenFailedValidation = -15
+  static let userCanceledAuthorizationFlow = -3
+  static let programCanceledAuthorizationFlow = -4
+  static let safariOpenError = -9
+  static let idTokenFailedValidation = -15
 
   /// OIDErrorCodeOAuthClientError: in the authorization domain, the state check failed.
-  public static let oauthClientError = -0xEFFF
+  static let oauthClientError = -0xEFFF
 
   /// `ASWebAuthenticationSessionErrorDomain`, as a string because the core imports only Foundation.
   /// The adapter asserts in debug builds that the two are equal.
-  public static let webAuthenticationSessionDomain = "com.apple.AuthenticationServices.WebAuthenticationSession"
+  static let webAuthenticationSessionDomain = "com.apple.AuthenticationServices.WebAuthenticationSession"
   /// `ASWebAuthenticationSessionError.Code.canceledLogin`: the person closed the sheet. The other
   /// codes (2, 3) mean the sheet could not be shown.
-  public static let webAuthenticationSessionCanceledLogin = 1
+  static let webAuthenticationSessionCanceledLogin = 1
 
-  public static let serviceConfigurationFetchError = "service_configuration_fetch_error"
-  public static let tokenExchangeFailed = "token_exchange_failed"
-  public static let tokenRefreshFailed = "token_refresh_failed"
-  public static let registrationFailed = "registration_failed"
+  static let serviceConfigurationFetchError = "service_configuration_fetch_error"
+  static let tokenExchangeFailed = "token_exchange_failed"
+  static let tokenRefreshFailed = "token_refresh_failed"
+  static let registrationFailed = "registration_failed"
 
   static let oauthDomains: Set<String> = [authorizationDomain, tokenDomain, registrationDomain]
 
   /// A failed network call (code exchange, refresh, registration): the provider's OAuth error when
   /// it sent one, else `fallback`. An ID token that fails AppAuth's checks (nonce, issuer, audience,
   /// expiry, `iat`) is not an OAuth error, so the exchange rejects `token_exchange_failed`.
-  public static func failure(_ error: ErrorFields, fallback: String) -> Failure {
+  static func failure(_ error: ErrorFields, fallback: String) -> Failure {
     Failure(code: oauthCode(error) ?? fallback, message: message(error), nativeError: error.underlying)
   }
 
   /// Discovery failed: always `service_configuration_fetch_error`, whatever AppAuth reported.
-  public static func discovery(_ error: ErrorFields?) -> Failure {
+  static func discovery(_ error: ErrorFields?) -> Failure {
     Failure(
       code: serviceConfigurationFetchError, message: error.map(message) ?? "Failed to fetch configuration",
       nativeError: error?.underlying)
@@ -90,7 +90,7 @@ public enum ErrorMapping {
   /// What a session's error callback means for its flow. The coordinator decides the rest: a
   /// redirect with an error settles with it, and one whose state differs from the request's
   /// settles `authentication_error` (logout: `end_session_failed`).
-  public static func sessionOutcome(_ error: ErrorFields, kind: FlowKind) -> RedirectOutcome {
+  static func sessionOutcome(_ error: ErrorFields, kind: FlowKind) -> RedirectOutcome {
     if error.domain == generalDomain && error.code == userCanceledAuthorizationFlow {
       if error.underlyingDomain == webAuthenticationSessionDomain && error.underlyingCode != webAuthenticationSessionCanceledLogin {
         // AppAuth reports a sheet that could not be shown (no or an invalid presentation context)

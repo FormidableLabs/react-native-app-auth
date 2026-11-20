@@ -12,6 +12,8 @@ Pod::Spec.new do |s|
   s.platform     = :ios, '15.1'
   s.source       = { :git => 'https://github.com/FormidableLabs/react-native-app-auth.git', :tag => "v#{s.version}" }
   s.source_files  = 'ios/**/*.{h,m,mm,swift}'
+  # Apps import RNAppAuth.h and the two flow manager headers; the presenter lookup is internal.
+  s.private_header_files = 'ios/RNAppAuthPresentation.h'
   s.requires_arc = true
   s.swift_version = '5.9'
   s.dependency 'AppAuth', '~> 3.0'
