@@ -34,6 +34,8 @@ By default `authorize` exchanges the authorization code for tokens and resolves 
 
 A value the provider did not return is left out of the result on both platforms; it is never `""` or `null`. The additional-parameter maps hold strings only: a value that is not a string arrives as JSON text.
 
+`accessToken`, `tokenType` (here and in the [refresh result](./refresh)) and `authorizationCode` are typed as always present, because RFC 6749 requires them. A provider that omits them breaks the RFC, and the field is then `undefined` at runtime.
+
 With `skipCodeExchange: true`, `authorize` resolves an `AuthorizeCodeResult` instead, and your app exchanges the code itself:
 
 - **authorizationCode** - (`string`) the authorization code
