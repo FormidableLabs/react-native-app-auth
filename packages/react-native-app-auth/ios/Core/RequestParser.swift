@@ -19,6 +19,7 @@ struct RequestError: Error, Equatable, CustomStringConvertible {
 /// - A value of the wrong type throws, naming the field, including a map or list entry that is not
 ///   a string. A null map entry is dropped. Nothing is coerced to absent.
 /// - Keys that src/requests.ts types as required throw when they are missing. JS always sends them.
+///   Authorize `scopes` is the exception: Android reads it as optional, so a missing list is empty.
 enum RequestParser {
   static func parseAuthorize(_ request: [String: Any]) throws -> AuthorizeRequest {
     let fields = Fields(request)
@@ -29,7 +30,7 @@ enum RequestParser {
       clientId: try fields.string("clientId"),
       clientSecret: try fields.optString("clientSecret"),
       redirectUrl: try fields.string("redirectUrl"),
-      scopes: try fields.stringList("scopes"),
+      scopes: try fields.optStringList("scopes") ?? [],
       additionalParameters: try fields.optStringMap("additionalParameters"),
       useNonce: try fields.flag("useNonce", true),
       usePKCE: try fields.flag("usePKCE", true),
