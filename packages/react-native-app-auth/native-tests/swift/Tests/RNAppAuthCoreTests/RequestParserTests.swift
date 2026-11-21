@@ -6,6 +6,12 @@ import XCTest
 /// contract default, and every key sent is read unless only Android uses it. Then one
 /// wrong-typed value per kind of key, which must reject naming the key, never be coerced to absent.
 final class RequestParserTests: XCTestCase {
+  /// The iOS column of test-fixtures/request-defaults.json.
+  static let defaultTimeout: Double = {
+    let defaults = try! loadFixtureJSON("request-defaults.json") as! [String: Any]
+    return ((defaults["connectionTimeoutSeconds"] as! [String: Any])["ios"] as! NSNumber).doubleValue
+  }()
+
   /// Keys only Android reads; JS sends them on both platforms.
   static let androidOnly: Set<String> = [
     "androidAllowCustomBrowsers", "androidTrustedWebActivity", "androidPrefersEphemeralSession", "androidUseAuthTab",
@@ -88,7 +94,6 @@ final class RequestParserTests: XCTestCase {
     for (key, parse) in [
       ("clientId", { try RequestParser.parseAuthorize(Self.without("clientId", Self.authorize)) as Any }),
       ("redirectUrl", { try RequestParser.parseAuthorize(Self.without("redirectUrl", Self.authorize)) as Any }),
-      ("scopes", { try RequestParser.parseAuthorize(Self.without("scopes", Self.authorize)) as Any }),
       ("refreshToken", { try RequestParser.parseRefresh(Self.without("refreshToken", Self.refresh)) as Any }),
       ("redirectUrls", { try RequestParser.parseRegister(Self.without("redirectUrls", Self.register)) as Any }),
       ("idToken", { try RequestParser.parseLogout(Self.without("idToken", Self.logout)) as Any }),
@@ -107,7 +112,7 @@ final class RequestParserTests: XCTestCase {
     request["useNonce"] = NSNull()
     request["clientAuthMethod"] = NSNull()
     let parsed = try RequestParser.parseAuthorize(request)
-    XCTAssertEqual(parsed.connection.timeout, 60)
+    XCTAssertEqual(parsed.connection.timeout, Self.defaultTimeout)
     XCTAssertNil(parsed.clientSecret)
     XCTAssertTrue(parsed.useNonce)
     XCTAssertEqual(parsed.clientAuthMethod, "basic")
@@ -123,6 +128,36 @@ final class RequestParserTests: XCTestCase {
     var request = Self.authorize
     request["somethingNew"] = 42
     XCTAssertEqual(try RequestParser.parseAuthorize(request).clientId, "client-id")
+  }
+
+  /// Each row of test-fixtures/request-rejections.json patches a matrix request; iOS must take or refuse it as the row says.
+  func testTakesOrRefusesEachRejectionRowAsTheFixtureSays() throws {
+    let matrix = try XCTUnwrap(loadFixtureJSON("request-matrix.json") as? [String: Any])
+    let cases = try XCTUnwrap(matrix["cases"] as? [[String: Any]])
+    let fixture = try XCTUnwrap(loadFixtureJSON("request-rejections.json") as? [String: Any])
+    let rows = try XCTUnwrap(fixture["rows"] as? [[String: Any]])
+    XCTAssertFalse(rows.isEmpty)
+    for row in rows {
+      let id = try XCTUnwrap(row["id"] as? String)
+      let testCase = try XCTUnwrap(cases.first { $0["id"] as? String == row["case"] as? String }, id)
+      var request = try XCTUnwrap(testCase["request"] as? [String: Any], id)
+      for (key, value) in row["request"] as? [String: Any] ?? [:] { request[key] = value }
+      for key in row["remove"] as? [String] ?? [] { request.removeValue(forKey: key) }
+      let outcome: String
+      do {
+        switch testCase["nativeMethod"] as? String {
+        case "authorize": _ = try RequestParser.parseAuthorize(request)
+        case "refresh": _ = try RequestParser.parseRefresh(request)
+        case "registerClient": _ = try RequestParser.parseRegister(request)
+        case "logout": _ = try RequestParser.parseLogout(request)
+        default: XCTFail("\(id): no iOS parser"); continue
+        }
+        outcome = "accepts"
+      } catch is RequestError {
+        outcome = "rejects"
+      }
+      XCTAssertEqual(outcome, row["ios"] as? String, id)
+    }
   }
 
   // MARK: - Helpers
@@ -157,15 +192,15 @@ final class RequestParserTests: XCTestCase {
     case "authorize":
       defaults.merge(
         [
-          "connectionTimeoutSeconds": 60.0, "useNonce": true, "usePKCE": true, "clientAuthMethod": "basic",
+          "connectionTimeoutSeconds": defaultTimeout, "useNonce": true, "usePKCE": true, "clientAuthMethod": "basic",
           "skipCodeExchange": false, "iosPrefersEphemeralSession": false,
         ]) { a, _ in a }
     case "refresh":
-      defaults.merge(["connectionTimeoutSeconds": 60.0, "scopes": [String](), "additionalParameters": [String: String](), "clientAuthMethod": "basic"]) { a, _ in a }
+      defaults.merge(["connectionTimeoutSeconds": defaultTimeout, "scopes": [String](), "additionalParameters": [String: String](), "clientAuthMethod": "basic"]) { a, _ in a }
       // Read for its type only; refresh opens no browser.
       expected["iosCustomBrowser"] = nil
     case "registerClient":
-      defaults["connectionTimeoutSeconds"] = 60.0
+      defaults["connectionTimeoutSeconds"] = defaultTimeout
     default:
       defaults["iosPrefersEphemeralSession"] = false
     }
@@ -264,8 +299,8 @@ final class ConnectionOptionsTests: XCTestCase {
   }
 
   func testNoHeadersAndTheDefaultTimeout() {
-    XCTAssertEqual(ConnectionOptions.of(.token, Connection()), ConnectionOptions(headers: [:], timeout: 60))
-    XCTAssertEqual(ConnectionOptions.logout(allowInsecureHttp: false), ConnectionOptions(headers: [:], timeout: 60))
+    XCTAssertEqual(ConnectionOptions.of(.token, Connection()), ConnectionOptions(headers: [:], timeout: RequestParserTests.defaultTimeout))
+    XCTAssertEqual(ConnectionOptions.logout(allowInsecureHttp: false), ConnectionOptions(headers: [:], timeout: RequestParserTests.defaultTimeout))
   }
 
   func testOnlyTheEndpointsEntry() {

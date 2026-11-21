@@ -52,6 +52,20 @@ final class ResultMapsTests: XCTestCase {
     XCTAssertEqual(checked, 5)
   }
 
+  /// The `shape` of the resumePendingAuthorize row: iOS keeps nothing to claim, so the core resolves
+  /// the fixture's iOS value.
+  @MainActor
+  func testResumeResolvesTheFixtureValue() throws {
+    let shapes = try XCTUnwrap(loadFixtureJSON("result-shapes.json") as? [String: Any])
+    let row = try XCTUnwrap((shapes["results"] as? [String: Any])?["resumePendingAuthorize"] as? [String: Any])
+    let shape = try XCTUnwrap(row["shape"] as? [String: Any])
+    XCTAssert(shape["ios"] is NSNull, "the fixture's iOS resume value is \(String(describing: shape["ios"]))")
+    var reply: Settlement?
+    AppAuthCore(platform: FakePlatform()).resumePendingAuthorize { reply = $0 }
+    guard case .success(let value) = reply else { return XCTFail("resume gave \(String(describing: reply))") }
+    XCTAssertNil(value)
+  }
+
   func testValues() {
     let tokens = ResultMaps.authorizeTokens(Self.token, Self.authorization)
     XCTAssertEqual(tokens["accessTokenExpirationDate"] as? String, Self.dateString)
@@ -237,5 +251,23 @@ final class ErrorMappingTests: XCTestCase {
       ErrorMapping.registrationFailed,
     ]
     XCTAssertEqual(ios.sorted(), fixtureIOS.sorted())
+  }
+
+  /// A code written inline at a rejection would bypass the list above.
+  func testEveryRejectionUsesANamedCode() throws {
+    let ios = fixturesDirectory.deletingLastPathComponent().appendingPathComponent("ios")
+    let files = try XCTUnwrap(FileManager.default.enumerator(at: ios, includingPropertiesForKeys: nil))
+    let inline = try NSRegularExpression(pattern: #"Failure\(code:\s*"|reject\(@?""#)
+    var offenders: [String] = []
+    var scanned = 0
+    for case let file as URL in files where ["swift", "m", "mm"].contains(file.pathExtension) {
+      scanned += 1
+      for (index, line) in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").enumerated()
+      where inline.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
+        offenders.append("\(file.lastPathComponent):\(index + 1)")
+      }
+    }
+    XCTAssertGreaterThan(scanned, 0)
+    XCTAssertEqual(offenders, [])
   }
 }

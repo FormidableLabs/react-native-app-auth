@@ -47,7 +47,7 @@ class RequestMatrixFixtureTest(
         }
     }
 
-    private fun toMap(json: JsonObject): JavaOnlyMap =
+    internal fun toMap(json: JsonObject): JavaOnlyMap =
       JavaOnlyMap().apply {
         for ((key, value) in json.entrySet()) {
           when {
@@ -61,7 +61,7 @@ class RequestMatrixFixtureTest(
         }
       }
 
-    private fun toArray(json: JsonArray): JavaOnlyArray =
+    internal fun toArray(json: JsonArray): JavaOnlyArray =
       JavaOnlyArray().apply {
         for (value in json) {
           when {
@@ -107,7 +107,7 @@ class RequestMatrixFixtureTest(
         val seconds: JsonElement? = request["connectionTimeoutSeconds"]
         val expected =
           when {
-            seconds == null || seconds.isJsonNull -> 15000.0
+            seconds == null || seconds.isJsonNull -> RequestDefaults.timeoutMillis
             else -> seconds.asDouble * 1000
           }
         assertEquals("$id: $name", expected, value as Double, 0.0)

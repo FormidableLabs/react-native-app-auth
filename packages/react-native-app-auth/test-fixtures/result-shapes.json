@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Result keys, absent-value behaviour and error codes per method, as they are on main (9.0.0) for each platform, and the 10.0 rule both platforms are tested against. 'today' values come from ios/RNAppAuth.m formatters and android/.../utils/*ResponseFactory.java, read 2026-10-22. Where the platforms disagree today the row is also listed under divergences. Both platforms follow the 10.0 column: the Kotlin result-map tests (ResultMapsTest) and the Swift ones (ResultMapsTests) read this file.",
+  "description": "Result keys, absent-value behaviour and error codes per method, as they are on main (9.0.0) for each platform, and the 10.0 rule both platforms are tested against. 'today' values come from ios/RNAppAuth.m formatters and android/.../utils/*ResponseFactory.java, read 2026-10-22. Where the platforms disagree today the row is also listed under divergences. Both platforms follow the 10.0 column: the Kotlin result-map tests (ResultMapsTest) and the Swift ones (ResultMapsTests) read this file and check each key's type. The 'shape' of resumePendingAuthorize and prefetchConfiguration is checked through the cores (ResultShapeRowsTest, ResultMapsTests) and in JS (fixture-contracts.spec.ts).",
   "conventions": {
     "dateFormat": "yyyy-MM-dd'T'HH:mm:ss'Z' in UTC, en_US_POSIX / Locale.US, no fractional seconds. Both platforms today; unchanged in 10.0.",
     "scopes": "The authorization response's scope string split on single spaces. Absent or empty scope → []. Both platforms today; unchanged. Note: refresh results carry no scopes (callers keep the previous ones).",
@@ -42,7 +42,14 @@
     },
     "resumePendingAuthorize": {
       "source": { "ios": "JS resolves null without calling native", "android": "same maps as authorize, chosen by the skipCodeExchange argument" },
-      "keys": "as authorize(full exchange) or authorize(skipCodeExchange); or null when nothing was claimed (I7). iOS: null always."
+      "keys": "as authorize(full exchange) or authorize(skipCodeExchange); or null when nothing was claimed (I7). iOS: null always.",
+      "shape": {
+        "android": {
+          "claimed": { "skipCodeExchange=false": "authorize(full exchange)", "skipCodeExchange=true": "authorize(skipCodeExchange)" },
+          "nothingClaimed": null
+        },
+        "ios": null
+      }
     },
     "refresh": {
       "source": { "ios": "formatResponse:", "android": "TokenResponseFactory.tokenResponseToMap(response)" },
@@ -77,13 +84,18 @@
       }
     },
     "prefetchConfiguration": {
-      "keys": "boolean. 10.0: Android resolves true when discovery for the issuer is cached when the call completes, false when discovery failed (never hangs, #1140); iOS resolves false. 9.x: Android promise never surfaced to JS; iOS JS no-op resolving undefined."
+      "keys": "boolean. 10.0: Android resolves true when discovery for the issuer is cached when the call completes, false when discovery failed (never hangs, #1140); iOS resolves false. 9.x: Android promise never surfaced to JS; iOS JS no-op resolving undefined.",
+      "shape": {
+        "type": "boolean",
+        "native": { "android": { "found": true, "failed": "rejects" }, "ios": "not called" },
+        "js": { "android": { "nativeResolved": true, "nativeRejected": false }, "ios": false }
+      }
     }
   },
   "errors": {
     "shape": "Promise rejection with code (string, see below), message (string) and, when the native error has a cause, error.nativeError (string). iOS: message is the OAuth error_description when present, else localizedDescription; nativeError is NSUnderlyingErrorKey's localizedDescription. Android: message is ex.getLocalizedMessage() (else ex.error); nativeError is cause.getLocalizedMessage(). The JS adapter lifts userInfo.nativeError to error.nativeError. Unchanged in 10.0.",
     "oauthPassthrough": "When the provider returned an OAuth error, its error value is the code on both platforms: authorization errors (invalid_request, unauthorized_client, access_denied, unsupported_response_type, invalid_scope, server_error, temporarily_unavailable), token errors (invalid_request, invalid_client, invalid_grant, unauthorized_client, unsupported_grant_type, invalid_scope), registration errors (invalid_request, invalid_redirect_uri, invalid_client_metadata). iOS maps AppAuth error domains to these strings; Android passes AuthorizationException.error through. Precedence on a redirect: an error parameter wins over a state check (both platforms today, kept).",
-    "platforms": "Each code's platforms list names the platforms whose native module rejects with it in 10.0. ResultMapsTests (Swift) checks the iOS list.",
+    "platforms": "Each code's platforms list names the platforms whose native module rejects with it in 10.0. ErrorCodesTest (Kotlin) and ResultMapsTests (Swift) check their lists both ways; fixture-contracts.spec.ts checks the codes against the AppAuthErrorCode union in src/types.ts, and that a code is documented as Android only exactly when its list is [\"android\"].",
     "codes": {
       "service_configuration_fetch_error": { "when": "discovery failed", "ios": "yes", "android": "yes", "10.0": "both", "platforms": ["ios", "android"] },
       "authentication_failed": { "when": "authorize failed for a non-OAuth reason", "ios": "default for authorize: no presenter, session could not start, USER CANCEL, URL mismatch", "android": "launch threw a non-ActivityNotFound exception", "10.0": "both; user cancel moves to user_cancelled", "platforms": ["ios", "android"] },

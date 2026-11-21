@@ -4,6 +4,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -54,6 +55,26 @@ class ResultMapsTest {
     assertEquals(tenZeroKeys(results, "refresh"), ResultMaps.refresh(token).keys)
     assertEquals(tenZeroKeys(results, "registerClient"), ResultMaps.register(registration).keys)
     assertEquals(tenZeroKeys(results, "logout"), ResultMaps.endSession(endSession).keys)
+  }
+
+  @Test
+  fun everyValueHasTheTypeTheFixtureNames() {
+    val results = shapes.getAsJsonObject("results")
+    val maps =
+      mapOf(
+        "authorize(full exchange)" to ResultMaps.authorizeTokens(token, authorization),
+        "authorize(skipCodeExchange)" to ResultMaps.authorizeCode(authorization),
+        "refresh" to ResultMaps.refresh(token),
+        "registerClient" to ResultMaps.register(registration),
+        "logout" to ResultMaps.endSession(endSession),
+      )
+    for ((method, map) in maps) {
+      val keys = results.getAsJsonObject(method).getAsJsonObject("keys")
+      for (key in tenZeroKeys(results, method)) {
+        val type = keys.getAsJsonObject(key)["type"].asString
+        assertTrue("$method.$key is ${map[key]}, not $type", hasType(map[key], type))
+      }
+    }
   }
 
   // ---- Absent values (V3, V10) ----
@@ -156,14 +177,29 @@ class ResultMapsTest {
   }
 
   private companion object {
-    val shapes: JsonObject =
-      JsonParser.parseString(File(System.getProperty("rnappauth.resultShapes") ?: error("rnappauth.resultShapes is not set")).readText()).asJsonObject
-
-    /** Keys whose 10.0 rule is not "absent": the explicit 10.0 note when there is one, else present. */
-    fun tenZeroKeys(results: JsonObject, method: String): Set<String> =
-      results.getAsJsonObject(method).getAsJsonObject("keys").entrySet()
-        .filterNot { (_, rule) -> rule.asJsonObject.get("10.0")?.asString?.startsWith("absent") == true }
-        .map { it.key }
-        .toSet()
+    val shapes: JsonObject = resultShapes()
   }
 }
+
+private val DATE = Regex("""^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$""")
+
+/** Whether [value] is what the fixture's `type` names, as JS receives it. */
+internal fun hasType(value: Any?, type: String): Boolean =
+  when (type) {
+    "string", "string|null" -> value is String
+    "string(date)" -> value is String && DATE.matches(value)
+    "string[]" -> value is List<*> && value.all { it is String }
+    "map" -> value is Map<*, *> && value.all { (k, v) -> k is String && v is String }
+    else -> error("Unknown fixture type $type")
+  }
+
+/** test-fixtures/result-shapes.json. */
+internal fun resultShapes(): JsonObject =
+  JsonParser.parseString(File(System.getProperty("rnappauth.resultShapes") ?: error("rnappauth.resultShapes is not set")).readText()).asJsonObject
+
+/** Keys whose 10.0 rule is not "absent": the explicit 10.0 note when there is one, else present. */
+internal fun tenZeroKeys(results: JsonObject, method: String): Set<String> =
+  results.getAsJsonObject(method).getAsJsonObject("keys").entrySet()
+    .filterNot { (_, rule) -> rule.asJsonObject.get("10.0")?.asString?.startsWith("absent") == true }
+    .map { it.key }
+    .toSet()

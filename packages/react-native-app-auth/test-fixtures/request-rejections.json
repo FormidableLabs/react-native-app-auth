@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "description": "Requests the JS layer or a native parser refuses, as patches on request-matrix.json cases. Each row patches the case's JS argument (`config`, on args[`arg`], default 0) and its native request (`request`); `remove` drops keys from both. `js` says whether the public call throws configuration_error before any native call or sends the request. `android` and `ios` say whether that platform's parser accepts the patched request or rejects it (configuration_error). Readers: src/__tests__/request-rejections.spec.ts (JS, and the rules below), RequestRejectionsTest (Kotlin) and RequestParserTests (Swift).",
+  "rules": [
+    "A row JS sends must have the same native outcome on both platforms: no late error on one platform only.",
+    "For a row JS sends, the request JS builds is the case's request with the `request` patch applied.",
+    "A row JS throws on calls no native method; its `request` patch still probes the native parsers."
+  ],
+  "rows": [
+    { "id": "timeout-zero", "case": "authorize/minimal", "config": { "connectionTimeoutSeconds": 0 }, "request": { "connectionTimeoutSeconds": 0 }, "js": "throws", "android": "accepts", "ios": "accepts" },
+    { "id": "timeout-negative", "case": "authorize/minimal", "config": { "connectionTimeoutSeconds": -1 }, "request": { "connectionTimeoutSeconds": -1 }, "js": "throws", "android": "accepts", "ios": "accepts" },
+    { "id": "timeout-string", "case": "authorize/minimal", "config": { "connectionTimeoutSeconds": "5" }, "request": { "connectionTimeoutSeconds": "5" }, "js": "throws", "android": "rejects", "ios": "rejects" },
+    { "id": "issuer-number", "case": "authorize/minimal", "config": { "issuer": 7 }, "request": { "issuer": 7 }, "js": "throws", "android": "rejects", "ios": "rejects" },
+    { "id": "custom-headers-string", "case": "authorize/minimal", "config": { "customHeaders": "X-Header: value" }, "request": { "customHeaders": "X-Header: value" }, "js": "throws", "android": "rejects", "ios": "rejects" },
+    { "id": "custom-headers-unknown-group", "case": "authorize/minimal", "config": { "customHeaders": { "discovery": { "X-Header": "value" } } }, "request": { "customHeaders": { "discovery": { "X-Header": "value" } } }, "js": "throws", "android": "accepts", "ios": "accepts" },
+    { "id": "use-nonce-string", "case": "authorize/minimal", "config": { "useNonce": "yes" }, "request": { "useNonce": "yes" }, "js": "sends", "android": "rejects", "ios": "rejects" },
+    { "id": "client-auth-method-boolean", "case": "authorize/minimal", "config": { "clientAuthMethod": false }, "request": { "clientAuthMethod": false }, "js": "sends", "android": "rejects", "ios": "rejects" },
+    { "id": "scopes-string", "case": "authorize/minimal", "config": { "scopes": "openid profile" }, "request": { "scopes": "openid profile" }, "js": "sends", "android": "rejects", "ios": "rejects" },
+    { "id": "scopes-absent", "case": "authorize/minimal", "remove": ["scopes"], "js": "sends", "android": "accepts", "ios": "accepts" },
+    { "id": "additional-parameter-number", "case": "authorize/minimal", "config": { "additionalParameters": { "prompt": 1 } }, "request": { "additionalParameters": { "prompt": 1 } }, "js": "sends", "android": "rejects", "ios": "rejects" },
+    { "id": "refresh-token-number", "case": "refresh/minimal", "arg": 1, "config": { "refreshToken": 5 }, "request": { "refreshToken": 5 }, "js": "sends", "android": "rejects", "ios": "rejects" },
+    { "id": "redirect-urls-string", "case": "register/minimal", "config": { "redirectUrls": "com.example.app:/oauthredirect" }, "request": { "redirectUrls": "com.example.app:/oauthredirect" }, "js": "throws", "android": "rejects", "ios": "rejects" },
+    { "id": "id-token-number", "case": "logout/minimal", "arg": 1, "config": { "idToken": 5 }, "request": { "idToken": 5 }, "js": "sends", "android": "rejects", "ios": "rejects" }
+  ]
+}

@@ -110,7 +110,7 @@ class RequestParserTest {
         ),
       )
 
-    assertEquals(15000.0, parsed.connectionTimeoutMillis, 0.0)
+    assertEquals(RequestDefaults.timeoutMillis, parsed.connectionTimeoutMillis, 0.0)
     assertFalse(parsed.dangerouslyAllowInsecureHttpRequests)
     assertTrue(parsed.useNonce)
     assertTrue(parsed.usePKCE)
@@ -139,10 +139,10 @@ class RequestParserTest {
   }
 
   @Test
-  fun absentTimeoutIsTheAndroidDefaultOf15Seconds() {
-    assertEquals(15.0, RequestParser.DEFAULT_TIMEOUT_SECONDS, 0.0)
+  fun absentTimeoutIsTheAndroidDefault() {
+    assertEquals(RequestDefaults.timeoutSeconds, RequestParser.DEFAULT_TIMEOUT_SECONDS, 0.0)
     for (parsed in timeoutsOfEveryRequest(JavaOnlyMap())) {
-      assertEquals(15000.0, parsed, 0.0)
+      assertEquals(RequestDefaults.timeoutMillis, parsed, 0.0)
     }
   }
 
@@ -151,7 +151,7 @@ class RequestParserTest {
     // 10.0: 9.x sent null * 1000 = 0 ms here.
     val request = JavaOnlyMap().apply { putNull("connectionTimeoutSeconds") }
     for (parsed in timeoutsOfEveryRequest(request)) {
-      assertEquals(15000.0, parsed, 0.0)
+      assertEquals(RequestDefaults.timeoutMillis, parsed, 0.0)
     }
   }
 
@@ -363,7 +363,7 @@ class RequestParserTest {
       ResumePendingAuthorizeRequest(
         customHeaders = null,
         additionalHeaders = null,
-        connectionTimeoutMillis = 15000.0,
+        connectionTimeoutMillis = RequestDefaults.timeoutMillis,
         dangerouslyAllowInsecureHttpRequests = false,
         additionalParameters = null,
         clientSecret = null,
