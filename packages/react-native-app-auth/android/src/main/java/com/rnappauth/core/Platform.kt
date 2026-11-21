@@ -14,11 +14,12 @@ import com.rnappauth.requests.ServiceConfigurationRequest
 
 /**
  * A provider's endpoints as the platform built them ([native] is AppAuth's configuration object),
- * with what the core needs to know: the authorization endpoint to warm up, and the issuer policy
- * the RFC 9207 check applies to authorize flows that use it.
+ * with what the core needs to know: the authorization endpoint to warm up, the end-session endpoint
+ * a logout needs, and the issuer policy the RFC 9207 check applies to authorize flows that use it.
  */
 internal class ServiceConfig(
   val authorizationEndpoint: String?,
+  val endSessionEndpoint: String?,
   val issuerPolicy: IssuerPolicy,
   val native: Any,
 )

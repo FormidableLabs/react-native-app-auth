@@ -35,6 +35,8 @@ final class FakePlatform: Platform {
 
   /// The policy the next discovery reports.
   var discoveredPolicy = IssuerPolicy.none
+  /// The end-session endpoint the next discovery reports.
+  var discoveredEndSessionEndpoint: String? = "https://issuer.example/logout"
   /// When set, discovery fails with it.
   var discoveryFailure: Failure?
   /// When true, discovery waits for the test to call `pendingDiscoveries`.
@@ -61,13 +63,13 @@ final class FakePlatform: Platform {
   func configuration(from endpoints: ServiceConfigurationRequest, issuer: String?) throws -> ServiceConfig {
     explicitConfigurations.append(endpoints)
     if let configurationError { throw ConfigurationError(configurationError) }
-    return ServiceConfig(issuerPolicy: .none, native: endpoints)
+    return ServiceConfig(issuerPolicy: .none, endSessionEndpoint: endpoints.endSessionEndpoint, native: endpoints)
   }
 
   func fetchConfiguration(issuer: String, connection: ConnectionOptions, done: @escaping (ConfigurationResult) -> Void) {
     discoveries.append(Discovery(issuer: issuer, connection: connection))
     let result: ConfigurationResult =
-      discoveryFailure.map { .failed($0) } ?? .found(ServiceConfig(issuerPolicy: discoveredPolicy, native: issuer))
+      discoveryFailure.map { .failed($0) } ?? .found(ServiceConfig(issuerPolicy: discoveredPolicy, endSessionEndpoint: discoveredEndSessionEndpoint, native: issuer))
     if deferDiscovery {
       pendingDiscoveries.append { done(result) }
     } else {

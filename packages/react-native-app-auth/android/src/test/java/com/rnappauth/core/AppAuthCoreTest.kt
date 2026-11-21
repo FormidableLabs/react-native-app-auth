@@ -466,6 +466,30 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun logoutWithoutAnEndSessionEndpointRejectsBeforeAnyLaunch() {
+    val explicit = mutableListOf<Settlement>()
+    core.logout(logout(serviceConfiguration = endpoints())) { explicit += it }
+    platform.discoveredEndSessionEndpoint = null
+    val discovered = mutableListOf<Settlement>()
+    core.logout(logout()) { discovered += it }
+
+    for (settlements in listOf(explicit, discovered)) {
+      val failure = (settlements.single() as Settlement.Rejected).failure
+      assertEquals(AppAuthCore.CONFIGURATION_ERROR, failure.code)
+      assertEquals("The service configuration has no endSessionEndpoint", failure.message)
+    }
+    assertTrue(platform.launches.isEmpty())
+    assertEquals(FlowState.Settled, core.flowState)
+  }
+
+  @Test
+  fun logoutLaunchesWithAnExplicitEndSessionEndpoint() {
+    val withEndSession = endpoints().copy(endSessionEndpoint = "https://explicit.example/logout")
+    core.logout(logout(serviceConfiguration = withEndSession), Probe("logout")::settle)
+    assertEquals(1, platform.launches.size)
+  }
+
+  @Test
   fun launchFailuresUseEachFlowsCode() {
     val authorize = Probe("authorize")
     core.authorize(authorize(), authorize::settle)
@@ -765,10 +789,10 @@ class AppAuthCoreTest {
   private fun resume() =
     ResumePendingAuthorizeRequest(null, null, 15000.0, false, null, null, "basic", false)
 
-  private fun logout() =
+  private fun logout(serviceConfiguration: ServiceConfigurationRequest? = null) =
     LogoutRequest(
       issuer = "https://issuer.example",
-      serviceConfiguration = null,
+      serviceConfiguration = serviceConfiguration,
       idToken = "id-token",
       postLogoutRedirectUrl = "com.example:/logout",
       additionalParameters = null,

@@ -35,6 +35,7 @@ internal class FakePlatform : Platform {
   class Fetch(val issuer: String, val connection: ConnectionOptions, val done: (ConfigurationResult) -> Unit)
 
   var discoveredPolicy = IssuerPolicy("https://issuer.example", required = false)
+  var discoveredEndSessionEndpoint: String? = "https://issuer.example/logout"
   var discoveryFailure: Failure? = null
   var holdDiscovery = false
 
@@ -52,7 +53,12 @@ internal class FakePlatform : Platform {
   override fun configurationFrom(endpoints: ServiceConfigurationRequest, issuer: String?): ServiceConfig {
     explicitConfigurations += endpoints
     require(endpoints.authorizationEndpoint != null && endpoints.tokenEndpoint != null) { "serviceConfiguration is missing an endpoint" }
-    return ServiceConfig(endpoints.authorizationEndpoint, IssuerPolicy.NONE, "explicit:${endpoints.authorizationEndpoint}")
+    return ServiceConfig(
+      endpoints.authorizationEndpoint,
+      endpoints.endSessionEndpoint,
+      IssuerPolicy.NONE,
+      "explicit:${endpoints.authorizationEndpoint}",
+    )
   }
 
   override fun fetchConfiguration(issuer: String, connection: ConnectionOptions, done: (ConfigurationResult) -> Unit) {
@@ -73,7 +79,9 @@ internal class FakePlatform : Platform {
       if (failure != null) {
         ConfigurationResult.Failed(failure)
       } else {
-        ConfigurationResult.Found(ServiceConfig("${fetch.issuer}/authorize", discoveredPolicy, "discovered:${fetch.issuer}"))
+        ConfigurationResult.Found(
+          ServiceConfig("${fetch.issuer}/authorize", discoveredEndSessionEndpoint, discoveredPolicy, "discovered:${fetch.issuer}"),
+        )
       },
     )
   }

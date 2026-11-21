@@ -37,12 +37,17 @@ internal object AppAuthRequests {
         endpoints.registrationEndpoint?.let(Uri::parse),
         endpoints.endSessionEndpoint?.let(Uri::parse),
       )
-    return ServiceConfig(authorization, IssuerPolicy.NONE, native)
+    return ServiceConfig(authorization, endpoints.endSessionEndpoint, IssuerPolicy.NONE, native)
   }
 
   /** A discovered (or deserialised) configuration, with the issuer policy its document states. */
   fun configuration(native: AuthorizationServiceConfiguration): ServiceConfig =
-    ServiceConfig(native.authorizationEndpoint.toString(), issuerPolicy(native), native)
+    ServiceConfig(
+      native.authorizationEndpoint.toString(),
+      native.endSessionEndpoint?.toString(),
+      issuerPolicy(native),
+      native,
+    )
 
   /** RFC 9207 policy from the discovery document; none when the endpoints were passed explicitly. */
   fun issuerPolicy(configuration: AuthorizationServiceConfiguration?): IssuerPolicy {

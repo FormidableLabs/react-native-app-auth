@@ -46,7 +46,7 @@ final class AppAuthPlatform: Platform {
     let native = OIDServiceConfiguration(
       authorizationEndpoint: authorization, tokenEndpoint: token, issuer: nil, registrationEndpoint: registration,
       endSessionEndpoint: endSession)
-    return ServiceConfig(issuerPolicy: .none, native: native)
+    return ServiceConfig(issuerPolicy: .none, endSessionEndpoint: endSession?.absoluteString, native: native)
   }
 
   func fetchConfiguration(issuer: String, connection: ConnectionOptions, done: @escaping (ConfigurationResult) -> Void) {
@@ -61,7 +61,11 @@ final class AppAuthPlatform: Platform {
             done(.failed(ErrorMapping.discovery(error.map { ErrorFields($0) })))
             return
           }
-          done(.found(ServiceConfig(issuerPolicy: Self.issuerPolicy(configuration), native: configuration)))
+          done(
+            .found(
+              ServiceConfig(
+                issuerPolicy: Self.issuerPolicy(configuration),
+                endSessionEndpoint: configuration.endSessionEndpoint?.absoluteString, native: configuration)))
         }
       }
     }
@@ -158,7 +162,7 @@ final class AppAuthPlatform: Platform {
 
   /// A redirect URL from the AppDelegate (the custom-browser path; the default path's session
   /// receives its own). Handled only by the session of `state`, the launch the live flow waits on;
-  /// with none, or a URL that is not this session's redirect, it is not ours (#1152).
+  /// with none, or a URL that is not this session's redirect, it is not ours.
   func resume(_ url: URL, state: String) -> Bool {
     guard let session = sessions[state] else { return false }
     do {
@@ -282,7 +286,7 @@ final class AppAuthPlatform: Platform {
 
   // MARK: Helpers
 
-  /// The single place every AppAuth network call starts (#1141): the call's own URLSession, with its
+  /// The single place every AppAuth network call starts: the call's own URLSession, with its
   /// own headers and timeout, is installed right before AppAuth reads it and removed right after.
   /// AppAuth reads `OIDURLSessionProvider.session` synchronously when it creates the request's task,
   /// so a deferred exchange uses its own flow's options whatever another call set in between, and

@@ -96,7 +96,7 @@ final class AppAuthCore {
     let discovery = ConnectionOptions.logout(allowInsecureHttp: request.dangerouslyAllowInsecureHttpRequests)
     start(.logout, false, reply, nil, .none) { [weak self] flow in
       self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
-        self?.launch(flow, result) { platform, configuration, shouldLaunch, done, deliver in
+        self?.launch(flow, Self.requireEndSession(result)) { platform, configuration, shouldLaunch, done, deliver in
           platform.launchEndSession(configuration, request: request, shouldLaunch: shouldLaunch, done: done, deliver: deliver)
         }
       }
@@ -104,6 +104,8 @@ final class AppAuthCore {
   }
 
   /// `resumePendingAuthorize()`: nothing survives a process death on iOS, so it resolves null.
+  /// `RNAppAuth.mm` resolves null itself and never calls it; it keeps the shared flow fixture's
+  /// resume rows running through the core.
   func resumePendingAuthorize(reply: Reply) {
     reply(coordinator.resume())
   }
@@ -120,7 +122,7 @@ final class AppAuthCore {
 
   /// The `state` of the live launch when `url` is addressed to it: a flow waits for its redirect and
   /// the URL carries exactly one `state` query item, equal to that flow's. Otherwise nil, and
-  /// the URL is not ours to handle: no flow waits (#1152), or the URL has no `state`, another one or
+  /// the URL is not ours to handle: no flow waits, or the URL has no `state`, another one or
   /// more than one, like a link the app opens for itself or another app's hand-off. The query is read
   /// as form-urlencoded, as AppAuth's OIDURLQueryComponent reads it ('+' is a space, then
   /// percent-decoding), so this is an exact pre-check of AppAuth's own state check.
@@ -161,6 +163,14 @@ final class AppAuthCore {
       run(commands)
     }
   }
+
+  /// A logout needs an end-session endpoint; AppAuth asserts on its absence.
+  private static func requireEndSession(_ result: ConfigurationResult) -> ConfigurationResult {
+    guard case .found(let configuration) = result, configuration.endSessionEndpoint == nil else { return result }
+    return .failed(Failure(code: ErrorCode.configurationError, message: noEndSessionEndpoint))
+  }
+
+  static let noEndSessionEndpoint = "The service configuration has no endSessionEndpoint"
 
   private typealias Open = (
     Platform, ServiceConfig, @escaping (String?) -> Bool, @escaping (LaunchOutcome) -> Void, @escaping (Delivery) -> Void

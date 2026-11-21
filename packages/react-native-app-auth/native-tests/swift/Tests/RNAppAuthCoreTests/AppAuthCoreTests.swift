@@ -503,6 +503,31 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(platform.discoveries.count, 0)
   }
 
+  func testLogoutWithoutAnEndSessionEndpointRejectsBeforeAnyLaunch() {
+    let explicit = Probe("explicit")
+    var request = logoutRequest()
+    request.serviceConfiguration = ServiceConfigurationRequest(authorizationEndpoint: "https://a", tokenEndpoint: "https://t")
+    core.logout(request, reply: explicit.settle)
+    platform.discoveredEndSessionEndpoint = nil
+    let discovered = Probe("discovered")
+    core.logout(logoutRequest(), reply: discovered.settle)
+
+    for probe in [explicit, discovered] {
+      XCTAssertEqual(probe.settlements, 1, probe.label)
+      XCTAssertEqual(probe.code, ErrorCode.configurationError, probe.label)
+      XCTAssertEqual(probe.failure?.message, "The service configuration has no endSessionEndpoint", probe.label)
+    }
+    XCTAssertTrue(platform.launches.isEmpty)
+  }
+
+  func testLogoutLaunchesWithAnExplicitEndSessionEndpoint() {
+    var request = logoutRequest()
+    request.serviceConfiguration = ServiceConfigurationRequest(
+      authorizationEndpoint: "https://a", tokenEndpoint: "https://t", endSessionEndpoint: "https://e")
+    core.logout(request, reply: Probe("logout").settle)
+    XCTAssertEqual(platform.launches.count, 1)
+  }
+
   func testExplicitEndpointsSkipDiscoveryAndCarryNoIssuerPolicy() {
     let a = Probe("authorize")
     var request = authorizeRequest()

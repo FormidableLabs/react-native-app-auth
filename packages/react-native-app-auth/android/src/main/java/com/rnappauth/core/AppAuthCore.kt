@@ -172,7 +172,7 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
       )
     start(FlowKind.Logout, false, reply, null) { flow ->
       configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
-        launch(flow, result) { configuration, shouldLaunch, done ->
+        launch(flow, requireEndSession(result)) { configuration, shouldLaunch, done ->
           platform.launchEndSession(configuration, request, shouldLaunch, done)
         }
       }
@@ -251,6 +251,14 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
       }
     }
   }
+
+  /** A logout needs an end-session endpoint; AppAuth's request builder throws without one. */
+  private fun requireEndSession(result: ConfigurationResult): ConfigurationResult =
+    if (result is ConfigurationResult.Found && result.configuration.endSessionEndpoint == null) {
+      ConfigurationResult.Failed(Failure(CONFIGURATION_ERROR, NO_END_SESSION_ENDPOINT))
+    } else {
+      result
+    }
 
   private fun launch(
     flow: Flow<Call>,
@@ -331,6 +339,8 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
 
   companion object {
     const val CONFIGURATION_ERROR = "configuration_error"
+
+    const val NO_END_SESSION_ENDPOINT = "The service configuration has no endSessionEndpoint"
 
     const val DROPPED_LOGOUT_WARNING =
       "A logout finished in the browser after the app was reloaded or restarted, so its result was dropped. " +
