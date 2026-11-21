@@ -32,9 +32,10 @@
     "build": "bob build && expo-module build plugin",
     "build:lib": "bob build",
     "build:plugin": "expo-module build plugin",
-    "prepare": "bob build",
+    "prepare": "bob build && tsc --project plugin",
     "clean": "expo-module clean plugin",
-    "test:android-recovery": "bash native-tests/android-recovery.sh"
+    "test:android-recovery": "bash native-tests/android-recovery.sh",
+    "test:expo-prebuild": "bash native-tests/expo-prebuild-twice.sh"
   },
   "files": [
     "src",

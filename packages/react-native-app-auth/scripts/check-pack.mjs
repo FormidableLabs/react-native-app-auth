@@ -1,5 +1,5 @@
 // Compares the files `npm pack` would publish with test-fixtures/package-files.json.
-// `npm pack` runs `prepare` first, so lib/ is rebuilt from src/ before it is listed.
+// `npm pack` runs `prepare` first, so lib/ and plugin/build/ are rebuilt from source before they are listed.
 // Usage: node scripts/check-pack.mjs [--update]
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
