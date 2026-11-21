@@ -108,11 +108,12 @@ internal object AppAuthRequests {
   }
 
   /**
-   * What a refresh adds to AppAuth's own parameters (grant type, refresh token, redirect, scope). The
-   * secret is never among them: client authentication carries it, in the body for `post`, in the
-   * header for `basic`.
+   * What a refresh adds to AppAuth's own parameters (grant type, refresh token, redirect, scope): the
+   * app's additional parameters as they are. The secret is never among them: client authentication
+   * carries it, in the body for `post`, in the header for `basic` (one method per request, RFC 6749
+   * section 2.3, as on iOS).
    */
-  fun refreshParameters(request: RefreshRequest): Map<String, String> = Parameters.forRefresh(request.additionalParameters)
+  fun refreshParameters(request: RefreshRequest): Map<String, String> = request.additionalParameters.orEmpty()
 
   fun registration(configuration: ServiceConfig, request: RegisterRequest): RegistrationRequest {
     val builder =

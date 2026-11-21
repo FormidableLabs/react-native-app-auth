@@ -190,7 +190,6 @@ class ParametersTest {
   fun aRefreshWithoutASecretSendsNone() {
     assertEquals(mapOf("a" to "1"), refreshBody(null, "basic"))
     assertEquals(mapOf("a" to "1"), refreshBody(null, "post"))
-    assertEquals(emptyMap<String, String>(), Parameters.forRefresh(null))
   }
 
   @Test
