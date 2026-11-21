@@ -9,8 +9,7 @@ import com.rnappauth.recovery.RecoveryStash
 
 /**
  * The only way browser results reach the module. [RNAppAuthActivity][com.rnappauth.RNAppAuthActivity]
- * reports here; the module that is alive, if any, listens. This replaces the host's MainActivity
- * patch and the module's activity-event listener.
+ * reports here; the module that is alive, if any, listens.
  *
  * A result is offered to the process-wide [stash] first and then handed to the live listener, which
  * takes what its flow is waiting for (and so removes it from the stash), ignores late and duplicate

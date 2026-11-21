@@ -92,7 +92,7 @@ internal object ResultMaps {
       putIfPresent("tokenType", token.tokenType)
     }
 
-  /** `registerClient` (#1131: the dates are seconds; a secret that never expires (0) has no date). */
+  /** `registerClient`: the dates are seconds; a secret that never expires (0) has no date. */
   fun register(registration: RegistrationFields): Map<String, Any> =
     buildMap {
       putIfPresent("clientId", registration.clientId)

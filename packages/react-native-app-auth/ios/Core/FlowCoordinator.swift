@@ -117,7 +117,8 @@ final class FlowCoordinator<C> {
   }
 
   /// `resumePendingAuthorize()`. Nothing survives a process death on iOS, so there is never a
-  /// result to claim: it resolves null and changes nothing (I7).
+  /// result to claim: it resolves null and changes nothing (I7). Only the core's
+  /// `resumePendingAuthorize` calls it, for the shared flow fixture.
   func resume() -> Settlement {
     .success(nil)
   }

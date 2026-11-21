@@ -126,7 +126,6 @@ internal class Flow<C> internal constructor(
   val id: Long,
   val kind: FlowKind,
   val skipCodeExchange: Boolean,
-  val recovered: Boolean,
   val context: C,
 ) {
   /** Set by the owner before the browser opens, once the configuration is known. */

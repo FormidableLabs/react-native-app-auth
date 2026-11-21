@@ -38,8 +38,6 @@ internal class BrowserLaunch(
   /** The URL the browser opens. */
   fun browserUri(): Uri = parsed.toUri()
 
-  fun redirectUri(): Uri = redirectUri(parsed)
-
   fun redirect(uri: Uri): RedirectOutcome =
     try {
       when (val request = parsed) {

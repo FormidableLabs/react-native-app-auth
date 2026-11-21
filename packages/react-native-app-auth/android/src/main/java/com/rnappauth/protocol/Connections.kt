@@ -56,8 +56,8 @@ internal data class ConnectionOptions(
 
 /**
  * The connection builder AppAuth uses for every request of one call: https only, or http and https
- * with `dangerouslyAllowInsecureHttpRequests`. TLS is always verified; the 9.x trust-all mode
- * is gone. Redirects are not followed, as in AppAuth's own builder.
+ * with `dangerouslyAllowInsecureHttpRequests`. TLS is always verified, also in insecure mode.
+ * Redirects are not followed, as in AppAuth's own builder.
  */
 internal class HttpConnectionBuilder(val options: ConnectionOptions) : ConnectionBuilder {
   override fun openConnection(uri: Uri): HttpURLConnection = open(uri.toString())

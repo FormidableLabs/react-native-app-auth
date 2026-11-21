@@ -4,7 +4,7 @@ import Foundation
 /// plain `http://` unless the call allows it.
 /// Session headers go on every request of the session, and a 307 or 308 re-sends the body (the
 /// code, `code_verifier`, refresh token or client secret), so a followed redirect would hand them
-/// to another host (#1142). AppAuth then reports the 3xx as a non-200 response, as on Android.
+/// to another host. AppAuth then reports the 3xx as a non-200 response, as on Android.
 enum NetworkSession {
   /// `configuration` is the default configuration, or a test's with a stub protocol.
   static func make(_ connection: ConnectionOptions, configuration: URLSessionConfiguration = .default) -> URLSession {

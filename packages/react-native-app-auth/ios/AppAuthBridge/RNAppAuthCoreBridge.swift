@@ -46,7 +46,7 @@ public final class RNAppAuthCoreBridge: NSObject {
   }
 
   /// A URL from the AppDelegate. True when the live flow's session accepted it. False, and the app
-  /// may handle the URL, when no flow waits for a redirect (#1152), when the URL's `state` is not
+  /// may handle the URL, when no flow waits for a redirect, when the URL's `state` is not
   /// the live launch's (absent, different or repeated), or when AppAuth finds it is not the
   /// flow's redirect URL.
   @objc(resumeExternalUserAgentFlowWithURL:)

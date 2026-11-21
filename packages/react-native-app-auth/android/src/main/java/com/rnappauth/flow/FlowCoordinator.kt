@@ -51,7 +51,7 @@ internal class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
         )
       }
       val orphan = stash.claim()
-      val flow = Flow(nextId++, kind, skipCodeExchange && kind == FlowKind.Authorize, recovered = false, context)
+      val flow = Flow(nextId++, kind, skipCodeExchange && kind == FlowKind.Authorize, context)
       current = flow
       StartResult.Started(flow, listOf(FlowCommand.Launch(flow)), discardedOrphan = orphan != null)
     }
@@ -124,9 +124,8 @@ internal class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
 
   /**
    * A browser result arrived. The live flow waiting for it takes it if it was produced for that
-   * flow's launch; a result for nobody, in a
-   * process where no flow ever started (the process died during the browser step), is kept for
-   * [resume]; anything else is ignored and consumed.
+   * flow's launch; a result for nobody, in a process where no flow ever started (the process died
+   * during the browser step), is kept for [resume]; anything else is ignored and consumed.
    */
   fun deliver(delivery: Delivery): List<FlowCommand<C>> =
     synchronized(stash.lock) {
@@ -146,8 +145,7 @@ internal class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
         }
         else -> {
           // A duplicate, a late result, one for an earlier launch, or one for the other flow kind.
-          // Consuming it also removes the copy the host may have stashed, so it cannot be claimed
-          // later.
+          // Consuming it also removes the copy the sink stashed, so it cannot be claimed later.
           ignored++
           stash.consume(delivery.token)
           emptyList()
@@ -192,7 +190,7 @@ internal class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
         return ResumeResult.Nothing()
       }
       val delivery = stash.claim() ?: return ResumeResult.Nothing()
-      val flow = Flow(nextId++, FlowKind.Authorize, skipCodeExchange, recovered = true, context)
+      val flow = Flow(nextId++, FlowKind.Authorize, skipCodeExchange, context)
       current = flow
       ResumeResult.Claimed(flow, validate(flow, delivery))
     }

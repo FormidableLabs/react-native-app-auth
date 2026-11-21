@@ -4,14 +4,14 @@ import java.lang.ref.WeakReference
 
 /**
  * The process-wide, claim-once holder for an authorization result that arrived with no live flow to
- * take it, which happens when the process died while the browser was open (#1146). The host's
- * MainActivity patch offers every result here before React Native dispatches it to the module.
+ * take it, which happens when the process died or JS reloaded while the browser was open.
+ * [BrowserResultSink][com.rnappauth.browser.BrowserResultSink] offers every browser result here
+ * before the live module sees it.
  *
- * Rules (9.x semantics, invariants I2 and I7 in test-fixtures/flow-sequences.json):
+ * Rules (invariants I2 and I7 in test-fixtures/flow-sequences.json):
  * - [claim] hands the pending item out once and marks it consumed.
- * - A consumed item is never accepted again, so a host that forwards the same result twice cannot
- *   replay it. Consumed items are held weakly: the stash never keeps a code or verifier alive.
- * - [clear] (the 9.x `stashAuthorizationResult(null)`) forgets the pending item and the consumed ones.
+ * - A consumed item is never accepted again, so a result delivered twice cannot be replayed.
+ *   Consumed items are held weakly: the stash never keeps a code or verifier alive.
  *
  * [lock] guards this object. The flow coordinator holds it while it decides who owns a result, so
  * ownership and the stash change together.
@@ -57,7 +57,7 @@ internal class RecoveryStash<T : Any>(private val identity: (T) -> Any) {
   fun isConsumed(token: Any): Boolean =
     synchronized(lock) { consumed.any { it.get() === token } }
 
-  /** Forgets the pending item and every consumed one. */
+  /** Forgets the pending item and every consumed one. Only tests call it; production never resets. */
   fun clear() {
     synchronized(lock) {
       pending = null

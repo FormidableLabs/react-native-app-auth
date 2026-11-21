@@ -24,7 +24,7 @@ internal object Parameters {
   /**
    * A refresh sends the app's additional parameters as they are. The secret travels only through
    * client authentication: in the body for `post`, in the header for `basic` (one method per request,
-   * RFC 6749 section 2.3, as on iOS). 9.x also put it in the body under `basic`.
+   * RFC 6749 section 2.3, as on iOS).
    */
   fun forRefresh(parameters: Map<String, String>?): Map<String, String> = parameters.orEmpty()
 
