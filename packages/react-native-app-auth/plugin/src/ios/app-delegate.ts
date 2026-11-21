@@ -1,6 +1,6 @@
 import type { ConfigPlugin } from '@expo/config-plugins';
-import { configPlugins, iosCodeMod } from '../config-plugins';
-import { assertSupportedExpoSdk, isSupportedExpoSdk } from '../expo-version';
+import { configPlugins } from '../config-plugins';
+import { assertSupportedExpoSdk } from '../expo-version';
 
 const { withAppDelegate } = configPlugins;
 
@@ -21,7 +21,9 @@ const appAuthResumeBlock = (url: string) => `if let authorizationFlowManagerDele
       }
     }`;
 
-const APP_DELEGATE_CLASS_PATTERN = /^(\s*(?:public\s+)?class\s+AppDelegate\s*:\s*ExpoAppDelegate)([^{]*)(\{)/m;
+// Access and `final` modifiers may come before `class`; the base class may be module-qualified.
+const APP_DELEGATE_CLASS_PATTERN =
+  /^(\s*(?:(?:public|open|internal|final)\s+)*class\s+AppDelegate\s*:\s*(?:Expo\.)?ExpoAppDelegate)([^{]*)(\{)/m;
 // Any modifiers (@objc, public, open, override) may come before `func`; the patch goes after `{`.
 // Group 1 is the internal parameter name.
 const OPEN_URL_PATTERN =
@@ -204,8 +206,9 @@ const findAppDelegateClassEnd = (contents: string): number => {
 const appendToAppDelegateClass = (contents: string, member: string, description: string): string => {
   const classEnd = findAppDelegateClassEnd(contents);
   if (classEnd === -1) {
-    throw new Error(
-      `react-native-app-auth could not add ${description} because it could not find the Expo AppDelegate class`
+    throw new AppDelegatePatchError(
+      `could not add ${description} because it could not find the Expo AppDelegate class`,
+      [description]
     );
   }
 
@@ -254,6 +257,15 @@ const patchOrAddMethod = (
 };
 
 export const applyExpoAppDelegatePatch = (contents: string): string => {
+  // Without the class the method bodies could still be patched, leaving an AppDelegate that does
+  // not conform to the protocol, so stop before any edit.
+  if (!APP_DELEGATE_CLASS_PATTERN.test(contents)) {
+    throw new AppDelegatePatchError(
+      'could not find the Expo AppDelegate class (`class AppDelegate: ExpoAppDelegate`)',
+      [OPEN_URL_METHOD, USER_ACTIVITY_METHOD]
+    );
+  }
+
   contents = contents.replace(
     APP_DELEGATE_CLASS_PATTERN,
     (match, declaration, conformances, openingBrace) => {
@@ -282,7 +294,7 @@ export const applyExpoAppDelegatePatch = (contents: string): string => {
         reactNativeFactoryPattern,
         match => `${match}\n\n${indent}${APP_AUTH_DELEGATE_PROPERTY}`
       );
-    } else if (APP_DELEGATE_CLASS_PATTERN.test(contents)) {
+    } else {
       // The overrides below read the property, so going on without it would only fail in Xcode.
       throw new AppDelegatePatchError(
         'could not find `var reactNativeFactory` to add the authorizationFlowManagerDelegate property after',
@@ -320,39 +332,10 @@ export const applyExpoAppDelegatePatch = (contents: string): string => {
   return contents;
 };
 
-const withAppDelegateSwift: ConfigPlugin = rootConfig => {
+export const withAppAuthAppDelegate: ConfigPlugin = rootConfig => {
   return withAppDelegate(rootConfig, config => {
     assertSupportedExpoSdk(config, config.modRequest.projectRoot);
     config.modResults.contents = applyExpoAppDelegatePatch(config.modResults.contents);
     return config;
   });
-};
-
-export const withLegacyAppAuthAppDelegate: ConfigPlugin = rootConfig => {
-  return withAppDelegate(rootConfig, config => {
-    let { contents } = config.modResults;
-
-    // insert the code that handles the custom scheme redirections
-    contents = iosCodeMod.insertContentsInsideObjcFunctionBlock(
-      contents,
-      'application:openURL:options:',
-      `// react-native-app-auth
-  if ([self.authorizationFlowManagerDelegate resumeExternalUserAgentFlowWithURL:url]) {
-    return YES;
-  }
-`,
-      { position: 'head' }
-    );
-
-    config.modResults.contents = contents;
-    return config;
-  });
-};
-
-export const withAppAuthAppDelegate: ConfigPlugin = rootConfig => {
-  if (isSupportedExpoSdk(rootConfig)) {
-    return withAppDelegateSwift(rootConfig);
-  }
-
-  return withLegacyAppAuthAppDelegate(rootConfig);
 };

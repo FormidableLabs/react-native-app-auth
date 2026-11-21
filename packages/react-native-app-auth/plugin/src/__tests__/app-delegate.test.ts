@@ -279,9 +279,40 @@ describe('applyExpoAppDelegatePatch', () => {
   });
 
   it('fails when there is no Expo AppDelegate class to add the URL callbacks to', () => {
-    expect(() =>
-      applyExpoAppDelegatePatch(expo58AppDelegate.replace('class AppDelegate: ExpoAppDelegate', 'class AppDelegate: UIResponder'))
-    ).toThrow('could not find the Expo AppDelegate class');
+    expectManualSetupError(
+      expo58AppDelegate.replace('class AppDelegate: ExpoAppDelegate', 'class AppDelegate: UIResponder'),
+      'could not find the Expo AppDelegate class',
+      BOTH_METHODS
+    );
+  });
+
+  // The SDK 57 template has both URL methods, so without the class the plugin could still patch
+  // their bodies and leave an AppDelegate that does not conform to the protocol.
+  it.each([
+    'class AppDelegate: UIResponder, UIApplicationDelegate',
+    'class AppDelegate: EXAppDelegateWrapper',
+    'class MyAppDelegate: ExpoAppDelegate',
+  ])('fails before any edit when the class is declared as `%s`', declaration => {
+    expectManualSetupError(
+      expo57AppDelegate.replace('class AppDelegate: ExpoAppDelegate', declaration),
+      'could not find the Expo AppDelegate class',
+      BOTH_METHODS
+    );
+  });
+
+  it.each([
+    'final class AppDelegate: ExpoAppDelegate',
+    'open class AppDelegate: ExpoAppDelegate',
+    'public final class AppDelegate: ExpoAppDelegate',
+    'internal final class AppDelegate: ExpoAppDelegate',
+    'class AppDelegate: Expo.ExpoAppDelegate',
+  ])('adds the conformance to a class declared as `%s`', declaration => {
+    for (const template of [expo57AppDelegate, expo58AppDelegate]) {
+      const result = applyExpoAppDelegatePatch(template.replace('class AppDelegate: ExpoAppDelegate', declaration));
+      expect(result).toContain(`${declaration}, ExpoReactNativeFactoryProvider, RNAppAuthAuthorizationFlowManager {`);
+      expect(count(result, 'resumeExternalUserAgentFlow(with: url)')).toBe(1);
+      expect(applyExpoAppDelegatePatch(result)).toBe(result);
+    }
   });
 
   it('fails instead of adding overrides that read a delegate property it could not place', () => {
@@ -436,7 +467,12 @@ describe('finding an existing URL or user-activity override', () => {
     );
 
     expect(matches(result, OPEN_URL_METHODS)).toBe(1);
-    expect(result).toMatch(/@objc open override func application\(\n    _ app: UIApplication,\n    open url: URL,\n    options: \[UIApplication.OpenURLOptionsKey: Any\] = \[:\]\n  \) -> Bool \{\n    if let authorizationFlowManagerDelegate/);
+    expect(result).toContain(`@objc open override func application(
+    _ app: UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    if let authorizationFlowManagerDelegate`);
   });
 
   it('throws rather than adding a second method when an override has an unexpected shape', () => {

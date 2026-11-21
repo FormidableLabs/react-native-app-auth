@@ -45,8 +45,19 @@ Add the plugin to `app.json` (or `app.config.js`):
 }
 ```
 
-- `redirectUrls` (required): your OAuth redirect URLs. The plugin registers the scheme (the part before `://`) of the **first** URL on iOS and Android. Later entries are not registered, so put the redirect URL your app uses first.
+- `redirectUrls` (required): an array of your OAuth redirect URLs. The plugin registers the scheme (the part before `:`) of the **first** URL on iOS and Android. Later entries are not registered, so put the redirect URL your app uses first.
 - Example: for `"com.myapp://oauth"`, the scheme is `com.myapp`.
+- `ios.urlScheme` and `android.appAuthRedirectScheme` (optional): a different scheme for one platform. Each one replaces the scheme from `redirectUrls` on its platform only.
+
+The plugin checks its options when prebuild starts, and stops with an error when:
+
+- no scheme is given, for example when `redirectUrls` is missing or misspelled;
+- `redirectUrls` is not an array of strings;
+- an option name is unknown;
+- a scheme is not a valid URL scheme: it must start with a letter and hold only letters, digits, `+`, `-` and `.`;
+- a scheme is `http` or `https` (see [Limits](#limits)).
+
+Use a lower-case scheme. Android matches schemes case-sensitively, so the plugin warns about upper-case letters.
 
 :::note[Choose a scheme only your app uses]
 
@@ -174,7 +185,7 @@ The plugin adds this line after your existing placeholders and keeps them.
 **iOS**
 
 - **`Linking` also gets the redirect on SDK 58.** With `iosCustomBrowser`, JavaScript's `Linking` also receives the OAuth redirect URL that the library has already handled, because Expo's scene forwarding ignores the AppDelegate's answer. If you handle deep links in JavaScript (Expo Router, React Navigation linking, or your own `Linking` listener), ignore the redirect URL there. The default iOS browser does not send the redirect to `Linking`.
-- **Customized AppDelegate.** If the plugin cannot safely place its code in your `AppDelegate.swift`, prebuild stops with an `AppDelegatePatchError` that names the methods to change. This happens, for example, when another plugin has added multi-line or raw string literals, or when a method it patches has an unusual shape. Add the code from [Manual setup](./manual-setup#define-openurl-callback-in-appdelegate) by hand. The plugin never adds a second copy of a method your AppDelegate already has; it patches the existing one.
+- **Customized AppDelegate.** If the plugin cannot safely place its code in your `AppDelegate.swift`, prebuild stops with an `AppDelegatePatchError` that names the methods to change. This happens, for example, when the class is not declared as `class AppDelegate: ExpoAppDelegate` (`public`, `open`, `internal` and `final` are fine), when another plugin has added multi-line or raw string literals, or when a method it patches has an unusual shape. Add the code from [Manual setup](./manual-setup#define-openurl-callback-in-appdelegate) by hand. The plugin never adds a second copy of a method your AppDelegate already has; it patches the existing one.
 
 **Android**
 
@@ -187,6 +198,10 @@ The plugin adds this line after your existing placeholders and keeps them.
 1. Check that `react-native-app-auth` is in your app's own `dependencies`.
 2. Check that the app uses Expo SDK 57 or later. Without `expo`, the plugin fails with an error that names SDK 57.
 3. Run `npx expo prebuild --clean`.
+
+### "react-native-app-auth needs a scheme in the first entry of redirectUrls"
+
+The plugin found no redirect scheme. Add `redirectUrls` to the plugin's options, spelled as shown in [Add the plugin](#2-add-the-plugin). An entry `"react-native-app-auth"` without options gives this error too.
 
 ### Moving from a manual setup
 

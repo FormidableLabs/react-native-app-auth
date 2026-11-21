@@ -1,6 +1,5 @@
 import * as path from 'path';
 import type * as ConfigPlugins from '@expo/config-plugins';
-import type * as IosCodeMod from '@expo/config-plugins/build/ios/codeMod';
 
 // The plugin uses the @expo/config-plugins that the app's `expo` depends on, so a strict install
 // (pnpm, or Yarn without hoisting) works. Only the types come from our own copy. `expo` is looked
@@ -19,6 +18,3 @@ const resolveFromExpo = (request: string): string => {
 };
 
 export const configPlugins: typeof ConfigPlugins = require(resolveFromExpo('expo/config-plugins'));
-
-// @expo/config-plugins exports no iOS code mod, so it is read from expo's copy by path.
-export const iosCodeMod: typeof IosCodeMod = require(resolveFromExpo('@expo/config-plugins/build/ios/codeMod'));

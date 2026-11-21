@@ -3,11 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { compileModsAsync, withMod } from '@expo/config-plugins';
 import plist from '@expo/plist';
-import {
-  MIN_EXPO_SDK_MAJOR_VERSION,
-  assertSupportedExpoSdk,
-  isSupportedExpoSdk,
-} from './plugin/src/expo-version';
+import { MIN_EXPO_SDK_MAJOR_VERSION, assertSupportedExpoSdk } from './plugin/src/expo-version';
 import withAppAuth, { getRedirectUrlScheme } from './plugin/src/index';
 import { applyAppAuthRedirectSchemeManifestPlaceholder } from './plugin/src/android/app-build-gradle';
 import { applyExpoAppDelegatePatch } from './plugin/src/ios/app-delegate';
@@ -18,7 +14,6 @@ import {
   findBridgingHeader,
 } from './plugin/src/ios/bridging-header';
 import { addUrlScheme, withUrlSchemes } from './plugin/src/ios/info-plist';
-import { insertProtocolDeclaration } from './plugin/src/ios/utils/insert-protocol-declaration';
 
 const createXcodeProjectFixture = () => {
   const project = require('xcode').project(
@@ -30,18 +25,12 @@ const createXcodeProjectFixture = () => {
 };
 
 const applyBridgingHeaderMod = async (project: any, projectRoot: string) => {
-  let config = withAppAuth({
+  const config = withAppAuth({
     name: 'Example',
     slug: 'example',
     sdkVersion: '57.0.0',
     _internal: { projectRoot },
-  }, {});
-  if (config.mods?.ios?.dangerous) {
-    config = await config.mods.ios.dangerous({
-      ...config,
-      modRequest: { projectRoot, platformProjectRoot: path.join(projectRoot, 'ios'), platform: 'ios', modName: 'dangerous' },
-    } as any);
-  }
+  }, { redirectUrls: ['com.example.auth:/callback'] });
   return config.mods!.ios!.xcodeproj!({
     ...config,
     modResults: project,
@@ -110,24 +99,50 @@ describe('Expo config plugin fixture coverage', () => {
     expect(config.mods?.android?.mainActivity).toBeUndefined();
   });
 
-  it('branches on Expo SDK 57 and later, including package dependency inference', () => {
+  it('refuses an Expo SDK below 57 and allows one it cannot detect', () => {
     expect(MIN_EXPO_SDK_MAJOR_VERSION).toBe(57);
-    expect(isSupportedExpoSdk({ sdkVersion: '56.0.0' })).toBe(false);
-    expect(isSupportedExpoSdk({ sdkVersion: '57.0.0' })).toBe(true);
-    expect(isSupportedExpoSdk({ sdkVersion: '58.0.0' })).toBe(true);
-    expect(isSupportedExpoSdk({})).toBe(false);
+    expect(() => assertSupportedExpoSdk({ sdkVersion: '56.0.0' })).toThrow(
+      'react-native-app-auth config plugin requires Expo SDK 57 or later. Detected Expo SDK 56.'
+    );
+    expect(() => assertSupportedExpoSdk({ sdkVersion: '57.0.0' })).not.toThrow();
+    expect(() => assertSupportedExpoSdk({ sdkVersion: '58.0.0' })).not.toThrow();
+    expect(() => assertSupportedExpoSdk({}, tempDir)).not.toThrow();
 
     writePackageJson(tempDir, '~57.0.24');
-    expect(isSupportedExpoSdk({}, tempDir)).toBe(true);
-
-    writePackageJson(tempDir, '~58.0.19');
-    expect(isSupportedExpoSdk({}, tempDir)).toBe(true);
-
+    expect(() => assertSupportedExpoSdk({}, tempDir)).not.toThrow();
     writePackageJson(tempDir, '~56.0.0');
-    expect(isSupportedExpoSdk({}, tempDir)).toBe(false);
     expect(() => assertSupportedExpoSdk({}, tempDir)).toThrow(
       'react-native-app-auth config plugin requires Expo SDK 57 or later'
     );
+  });
+
+  // An unknown SDK is allowed, so it must get the same Swift patch as SDK 57 and later.
+  it('patches the Swift AppDelegate when it cannot detect the Expo SDK', async () => {
+    const config = withAppAuth({ name: 'Example', slug: 'example', _internal: { projectRoot: tempDir } }, {
+      redirectUrls: ['com.example.auth:/callback'],
+    });
+    const result = await config.mods!.ios!.appDelegate!({
+      ...config,
+      modResults: { contents: createExpoAppDelegateFixture(), language: 'swift', path: path.join(tempDir, 'AppDelegate.swift') },
+      modRequest: { projectRoot: tempDir, platformProjectRoot: path.join(tempDir, 'ios'), platform: 'ios', modName: 'appDelegate' },
+    } as any);
+    expect(result.modResults.contents).toContain('class AppDelegate: ExpoAppDelegate, RNAppAuthAuthorizationFlowManager {');
+    expect(result.modResults.contents).toContain('resumeExternalUserAgentFlow(with: url)');
+  });
+
+  // A private path can disappear from the package's `exports` in any SDK and break every app.
+  it('loads only the public entry point of @expo/config-plugins', () => {
+    const sources: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const entryPath = path.join(dir, entry.name);
+        if (entry.isDirectory() && entry.name !== '__tests__') walk(entryPath);
+        else if (entry.name.endsWith('.ts')) sources.push(entryPath);
+      }
+    };
+    walk(path.join(__dirname, 'plugin/src'));
+    const privateImports = sources.filter(file => /@expo\/config-plugins\/build/.test(fs.readFileSync(file, 'utf8')));
+    expect(privateImports.map(file => path.relative(__dirname, file))).toEqual([]);
   });
 
   it('extracts URL schemes from OAuth redirects with one or two slashes', () => {
@@ -207,28 +222,6 @@ describe('Expo config plugin fixture coverage', () => {
       patched.indexOf('if url.scheme == "custom"')
     );
     expect(applyExpoAppDelegatePatch(patched)).toBe(patched);
-  });
-
-  it('adds the ObjC AppDelegate protocol declaration idempotently for legacy helper coverage', () => {
-    const source = '@interface AppDelegate : EXAppDelegateWrapper <UIApplicationDelegate>';
-    const patched = insertProtocolDeclaration({
-      source,
-      interfaceName: 'AppDelegate',
-      protocolName: 'RNAppAuthAuthorizationFlowManager',
-      baseClassName: 'EXAppDelegateWrapper',
-    });
-
-    expect(patched).toBe(
-      '@interface AppDelegate : EXAppDelegateWrapper <UIApplicationDelegate,RNAppAuthAuthorizationFlowManager>'
-    );
-    expect(
-      insertProtocolDeclaration({
-        source: patched,
-        interfaceName: 'AppDelegate',
-        protocolName: 'RNAppAuthAuthorizationFlowManager',
-        baseClassName: 'EXAppDelegateWrapper',
-      })
-    ).toBe(patched);
   });
 
   it('adds iOS URL schemes without duplicating existing entries', () => {
