@@ -2,6 +2,8 @@ package com.rnappauth.core
 
 import com.rnappauth.flow.CallOptions
 import com.rnappauth.flow.Delivery
+import com.rnappauth.flow.DiscoveryPlan
+import com.rnappauth.flow.Failure
 import com.rnappauth.flow.ExchangeRecord
 import com.rnappauth.flow.FakeIntent
 import com.rnappauth.flow.FlowHarness
@@ -34,6 +36,9 @@ internal class CoreHarness : FlowHarness {
   private val calls = mutableMapOf<String, CallOptions>()
   private val launchOptions = mutableMapOf<String, CallOptions?>()
   private var resumedOptions: CallOptions? = null
+
+  // Discoveries a start held: the fetch, whether it fails, and the policy it reports.
+  private val heldDiscoveries = ArrayDeque<Triple<FakePlatform.Fetch, Boolean, IssuerPolicy>>()
   override val exchanges = mutableListOf<ExchangeRecord>()
 
   init {
@@ -44,16 +49,39 @@ internal class CoreHarness : FlowHarness {
   override val ignored: Int get() = ignoredBefore + core.ignoredEvents
   override val hasPendingExchange: Boolean get() = platform.exchanges.size > finished
 
-  override fun start(kind: FlowKind, skipCodeExchange: Boolean, policy: IssuerPolicy, options: CallOptions, probe: Probe) {
+  override fun start(
+    kind: FlowKind,
+    skipCodeExchange: Boolean,
+    policy: IssuerPolicy,
+    options: CallOptions,
+    probe: Probe,
+    discovery: DiscoveryPlan,
+  ) {
     val id = options.headers.getValue("X-Call")
     calls[id] = options
     platform.discoveredPolicy = policy
+    platform.holdDiscovery = discovery.pending
+    if (!discovery.pending && discovery.fails) platform.discoveryFailure = DISCOVERY_FAILURE
+    val fetches = platform.fetches.size
     // A distinct issuer per call, so each start discovers its own policy instead of the cached one.
     val issuer = "https://issuer.example/$id"
     when (kind) {
       FlowKind.Authorize -> core.authorize(authorizeRequest(issuer, skipCodeExchange, options), probe::settle)
       FlowKind.Logout -> core.logout(logoutRequest(issuer, options), probe::settle)
     }
+    platform.holdDiscovery = false
+    platform.discoveryFailure = null
+    if (discovery.pending && platform.fetches.size > fetches) {
+      heldDiscoveries.addLast(Triple(platform.fetches.last(), discovery.fails, policy))
+    }
+  }
+
+  override fun discovered() {
+    val (fetch, fails, policy) = heldDiscoveries.removeFirst()
+    platform.discoveredPolicy = policy
+    if (fails) platform.discoveryFailure = DISCOVERY_FAILURE
+    platform.answer(fetch)
+    platform.discoveryFailure = null
   }
 
   // As on Android: the launcher records the request's state and starts RNAppAuthActivity, which
@@ -128,13 +156,24 @@ internal class CoreHarness : FlowHarness {
   }
 
   override fun processDeath() {
-    ignoredBefore += core.ignoredEvents
     stash = RecoveryStash { it.token }
+    reload()
+  }
+
+  // The old module stops listening; its browser steps and network calls report to nobody.
+  override fun reload() {
+    ignoredBefore += core.ignoredEvents
+    core.invalidate()
     platform = FakePlatform()
     watch(platform)
     core = AppAuthCore(platform, stash)
     finished = 0
     launchOptions.clear()
+    heldDiscoveries.clear()
+  }
+
+  private companion object {
+    val DISCOVERY_FAILURE = Failure("service_configuration_fetch_error", "Failed to fetch configuration")
   }
 
   private fun watch(platform: FakePlatform) {

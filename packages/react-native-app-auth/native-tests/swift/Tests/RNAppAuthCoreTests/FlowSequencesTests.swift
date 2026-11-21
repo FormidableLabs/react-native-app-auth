@@ -13,6 +13,9 @@ final class FlowSequencesTests: XCTestCase {
     "auth-tab-verification-failed",
     "auth-tab-verification-timed-out",
     "unknown-result-code",
+    "second-process-death-then-resume",
+    "reload-before-redirect-then-resume",
+    "orphan-survives-reload",
   ]
 
   func testSkipsExactlyTheAndroidOnlyRows() throws {
@@ -33,11 +36,21 @@ final class FlowSequencesTests: XCTestCase {
   }
 
   func testKeepsTheInvariantsOnRandomSequences() throws {
-    try runRandom { CoordinatorHarness() }
+    try runRandom("coordinator") { CoordinatorHarness() }
   }
 
   func testKeepsTheInvariantsOnRandomSequencesThroughTheCore() throws {
-    try runRandom { CoreHarness() }
+    try runRandom("core") { CoreHarness() }
+  }
+
+  func testTheModelPredictsEveryIOSSequence() throws {
+    let fixture = try FlowFixture.load()
+    for sequence in fixture.sequences where try fixture.platforms(sequence).contains("ios") {
+      let model = FlowModel()
+      for (index, event) in try fixture.events(sequence).enumerated() { try model.step(event, index) }
+      let problems = try FlowSequenceRunner.check(fixture, sequence, model.result())
+      XCTAssert(problems.isEmpty, "\(sequence.id):\n\(problems.joined(separator: "\n"))")
+    }
   }
 
   /// Runs every iOS sequence. A runner error inside a sequence (a thrown error, a missing key, a
@@ -60,22 +73,52 @@ final class FlowSequencesTests: XCTestCase {
     XCTAssertEqual(ran, fixture.sequences.count - Self.androidOnly.count)
   }
 
-  private func runRandom(_ newHarness: () -> FlowHarness) throws {
-    let randomized = try FlowFixture.load().randomized
+  /// The fixture's seeded random run: I1–I8, the settlement codes and the reference model after
+  /// every event, with a floor on how often each state, event and rare situation is reached.
+  private func runRandom(_ binding: String, _ newHarness: () -> FlowHarness) throws {
+    let fixture = try FlowFixture.load()
+    let randomized = fixture.randomized
     let count = try XCTUnwrap(randomized["count"] as? Int)
     let minEvents = try XCTUnwrap(randomized["minEvents"] as? Int)
     let maxEvents = try XCTUnwrap(randomized["maxEvents"] as? Int)
     let seed = ProcessInfo.processInfo.environment["RNAPPAUTH_FLOW_SEED"].flatMap(UInt64.init) ?? 20_261_023
+    let codes = try Self.iosCodes()
+    let reach = Reach()
     for index in 0..<count {
       let sequenceSeed = seed &+ UInt64(index)
       var random = SeededRandom(seed: sequenceSeed)
       do {
-        _ = try FlowSequenceRunner.runRandom(newHarness(), &random, minEvents: minEvents, maxEvents: maxEvents)
+        _ = try FlowSequenceRunner.runRandom(
+          newHarness(), &random, minEvents: minEvents, maxEvents: maxEvents, allowedCodes: codes, reach: reach)
       } catch {
         XCTFail("Random sequence \(index) failed; seed \(sequenceSeed) (RNAPPAUTH_FLOW_SEED=\(seed))\n\(error)")
         return
       }
     }
+    print("Flow reach (\(binding), seed \(seed)): \(reach)")
+    // Validating is never observable between events, and orphaned is Android's. resultCode is
+    // Android's too.
+    let states = fixture.states.filter { $0 != "validating" && $0 != "orphaned" }
+    let events = FlowFixture.params.keys.filter { $0 != "resultCode" }
+    let short =
+      states.filter { reach.states[$0, default: 0] < Self.stateFloor }.map { "state \($0)" }
+      + events.sorted().filter { reach.events[$0, default: 0] < Self.eventFloor }.map { "event \($0)" }
+      + Self.situations.filter { reach.situations[$0, default: 0] < Self.situationFloor }.map { "situation \($0)" }
+    XCTAssert(short.isEmpty, "Reached too rarely with seed \(seed): \(short)\n\(reach)")
+  }
+
+  private static let stateFloor = 50
+  private static let eventFloor = 30
+  private static let situationFloor = 10
+  private static let situations = ["previousLaunch", "secondReset", "discoveryPending", "refusedStart", "exchangeStarted"]
+
+  /// The codes iOS rejects with, from result-shapes.json, plus the OAuth codes the run uses.
+  static func iosCodes() throws -> Set<String> {
+    let root = try XCTUnwrap(loadFixtureJSON("result-shapes.json") as? [String: Any])
+    let errors = try XCTUnwrap(root["errors"] as? [String: Any])
+    let codes = try XCTUnwrap(errors["codes"] as? [String: [String: Any]])
+    let ios = codes.filter { ($0.value["platforms"] as? [String])?.contains("ios") == true }.keys
+    return Set(ios).union(["access_denied", "invalid_grant"])
   }
 }
 

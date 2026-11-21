@@ -80,6 +80,8 @@ internal class FlowFixture(val root: JsonObject) {
         "resume" to emptyMap(),
         "concurrentRefresh" to emptyMap(),
         "lateEvent" to emptyMap(),
+        "reload" to emptyMap(),
+        "discovered" to emptyMap(),
       )
 
     val PLATFORMS = setOf("android", "ios")
@@ -92,6 +94,8 @@ internal class FlowFixture(val root: JsonObject) {
         "flow" to setOf("authorize", "logout"),
         "skipCodeExchange" to setOf("true", "false"),
         "issRequired" to setOf("true", "false"),
+        "discovery" to setOf("ok", "error"),
+        "discoveryPending" to setOf("true", "false"),
       )
 
     fun load(): FlowFixture {
@@ -120,8 +124,16 @@ internal class RunResult(
  * (which outlives the process), the provider's code and request `state` per authorization attempt,
  * and the browser result sink, which offers each recoverable result to the stash before the module
  * sees it.
+ *
+ * With [invariants] on (the random run), every event is also checked against I1–I8 and against a
+ * [FlowModel], and every rejection code must be one of [allowedCodes].
  */
-internal class FlowSequenceRunner(private val harness: FlowHarness, private val invariants: Boolean = false) {
+internal class FlowSequenceRunner(
+  private val harness: FlowHarness,
+  private val invariants: Boolean = false,
+  private val allowedCodes: Set<String> = emptySet(),
+) {
+  private val model = if (invariants) FlowModel(android = true) else null
   private var calls = 0
   private var intents = 0
   private var attempt = 0
@@ -133,8 +145,15 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
   private var previousKind: FlowKind? = null
   private var previousPolicy = IssuerPolicy.NONE
   private var lastSkip = false
-  private var processDeaths = 0
   private var runnerIgnored = 0
+
+  // Process deaths and reloads so far, and the first one each launch delivered a result in.
+  private var epoch = 0
+  private val deliveredIn = mutableMapOf<Int, Int>()
+  private var heldDiscoveries = 0
+
+  // The last recoverable redirect offered to the stash; the stash keeps only the newest offer.
+  private var stashed: Pair<Map<String, String>, Launch>? = null
 
   private var settledProbe: Probe? = null
   private val startProbes = mutableListOf<Probe>()
@@ -142,8 +161,12 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
   private val resumes = mutableListOf<Probe>()
   private val cancelReturned = mutableListOf<Boolean>()
 
-  // Probes created since the last process death; earlier promises died with their process.
+  // Probes created since the last process death or reload; earlier promises died with them.
   private val liveProbes = mutableListOf<Probe>()
+
+  val hasPreviousLaunch get() = previousKind != null
+  val resets get() = epoch
+  val heldDiscoveryCount get() = heldDiscoveries
 
   fun run(events: List<FlowEvent>): RunResult {
     events.forEachIndexed { index, event -> step(event, index) }
@@ -160,11 +183,14 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
     )
   }
 
-  private fun step(event: FlowEvent, index: Int) {
+  fun step(event: FlowEvent, index: Int) {
     val before = harness.state
     val ignoredBefore = harness.ignored + runnerIgnored
+    val probesBefore = liveProbes.toList()
     val settlementsBefore = liveProbes.map { it.settlements }
     val exchangesBefore = harness.exchanges.size
+    // The redirect this event handed to the system, as the parameters and launch it was made from.
+    var handed: Pair<Map<String, String>, Launch>? = null
     when (event.name) {
       "start" -> settledProbe = start(event, "start@$index").also { startProbes += it }
       "startAgain" -> secondStart = start(event, "startAgain@$index")
@@ -177,8 +203,8 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
           }
         if (!harness.presentFailed(failure)) runnerIgnored++
       }
-      "redirect" -> redirect(event.params, launch(event, index))
-      "lateEvent" -> redirect(mapOf("state" to "match"), current())
+      "redirect" -> handed = redirect(event.params, launch(event, index))
+      "lateEvent" -> handed = redirect(mapOf("state" to "match"), current())
       "userCancel" -> deliver(RedirectOutcome.UserCancelled("User cancelled flow"), launch(event, index))
       "resultCode" -> resultCode(event.params.getValue("code"), launch(event, index))
       "cancel" -> cancelReturned += harness.cancel()
@@ -195,15 +221,23 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
         harness.finishExchange(settlement)
       }
       "processDeath" -> {
-        processDeaths++
         harness.processDeath()
-        liveProbes.clear()
-        startProbes.clear()
-        settledProbe = null
+        forgetPromises()
+      }
+      "reload" -> {
+        harness.reload()
+        forgetPromises()
+      }
+      "discovered" -> {
+        check(heldDiscoveries > 0) { "discovered@$index with no discovery held" }
+        heldDiscoveries--
+        harness.discovered()
       }
       "resume" -> {
         val probe = Probe("resume@$index").also { liveProbes += it; resumes += it }
         harness.resume(lastSkip, CallOptions.forCall(++calls), probe)
+        // A claim takes the stash's one result, which is the last recoverable one offered.
+        if (probe.outcome != "null") handed = stashed
         if (invariants && before.isLive()) {
           // I7: a live flow's result is never claimed.
           check(probe.outcome == "null") { "I7: resume@$index returned ${probe.outcome} while $before" }
@@ -215,30 +249,95 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
       }
       else -> error("Unknown event ${event.name}")
     }
-    if (invariants) {
-      check(liveProbes.all { it.settlements <= 1 }) { "I1: a promise settled twice after ${event.name}@$index: $liveProbes" }
-      val codes = harness.exchanges.groupingBy { it.code }.eachCount()
-      check(codes.values.all { it <= 1 }) { "I2: a code was exchanged twice after ${event.name}@$index: $codes" }
-      if (before == FlowState.Settled && event.name in AFTER_SETTLED) {
-        // I5: nothing changes once the flow has settled.
-        check(harness.state == FlowState.Settled) { "I5: ${event.name}@$index moved a settled flow to ${harness.state}" }
-        check(harness.exchanges.size == exchangesBefore) { "I5: ${event.name}@$index started an exchange" }
-        check(liveProbes.take(settlementsBefore.size).map { it.settlements } == settlementsBefore) {
-          "I5: ${event.name}@$index settled a promise"
+    if (!invariants) return
+    val at = "${event.name}@$index"
+    val reset = event.name == "processDeath" || event.name == "reload"
+    val newExchanges = harness.exchanges.size - exchangesBefore
+    // Promises that settled during this event, the new ones included.
+    val settledNow = if (reset) emptyList() else liveProbes.filterIndexed { i, probe -> probe.settlements > (settlementsBefore.getOrNull(i) ?: 0) }
+    check(liveProbes.all { it.settlements <= 1 }) { "I1: a promise settled twice after $at: $liveProbes" }
+    val codes = harness.exchanges.groupingBy { it.code }.eachCount()
+    check(codes.values.all { it <= 1 }) { "I2: a code was exchanged twice after $at: $codes" }
+    if ((event.name == "start" || event.name == "startAgain") && before.isLive()) {
+      // I3: a second flow is refused and the first one is left alone.
+      val refused = liveProbes.last()
+      check(refused.code == FlowModel.IN_PROGRESS && refused.settlements == 1) { "I3: $at while $before gave $refused" }
+      check(harness.state == before && newExchanges == 0) { "I3: $at moved the flow in flight from $before to ${harness.state}" }
+      check(probesBefore.map { it.settlements } == settlementsBefore) { "I3: $at settled the flow in flight" }
+    }
+    handed?.let { (params, delivered) ->
+      val error = params["error"]
+      val iss = params["iss"]
+      when {
+        error != null -> {
+          // I4: an error parameter maps to its OAuth code and never reaches the exchange.
+          check(newExchanges == 0) { "I4: $at with error=$error started an exchange" }
+          check(settledNow.all { it.code == error }) { "I4: $at with error=$error settled $settledNow" }
         }
-        check(harness.ignored + runnerIgnored > ignoredBefore) { "I5: ${event.name}@$index was not ignored" }
+        (params["state"] ?: "match") != "match" -> {
+          check(newExchanges == 0) { "I4: $at with state=${params["state"]} started an exchange" }
+          check(settledNow.all { it.code == FlowModel.AUTHENTICATION_ERROR || it.code == FlowModel.END_SESSION_FAILED }) {
+            "I4: $at with state=${params["state"]} settled $settledNow"
+          }
+        }
+        delivered.kind != FlowKind.Authorize -> Unit
+        iss == "mismatch" && delivered.policy.expectedIssuer != null -> {
+          check(newExchanges == 0) { "I8: $at with iss=mismatch started an exchange" }
+          check(settledNow.all { it.code == FlowModel.AUTHENTICATION_ERROR }) { "I8: $at with iss=mismatch settled $settledNow" }
+        }
+        (iss == null || iss == "absent") && delivered.policy.required -> {
+          check(newExchanges == 0) { "I8: $at without the required iss started an exchange" }
+          check(settledNow.all { it.code == FlowModel.AUTHENTICATION_ERROR }) { "I8: $at without the required iss settled $settledNow" }
+        }
       }
     }
+    // I6: every exchange used the options of the call whose flow it completes.
+    check(harness.exchanges.all { it.expected != null && it.used == it.expected }) { "I6: after $at an exchange used another call's options" }
+    for (probe in settledNow) {
+      val code = probe.code ?: continue
+      check(code in allowedCodes) { "Codes: $at settled ${probe.label} with $code, which is not a code of this platform" }
+    }
+    if (before == FlowState.Settled && event.name in AFTER_SETTLED) {
+      // I5: nothing changes once the flow has settled.
+      check(harness.state == FlowState.Settled) { "I5: $at moved a settled flow to ${harness.state}" }
+      check(newExchanges == 0) { "I5: $at started an exchange" }
+      check(liveProbes.take(settlementsBefore.size).map { it.settlements } == settlementsBefore) { "I5: $at settled a promise" }
+      check(harness.ignored + runnerIgnored > ignoredBefore) { "I5: $at was not ignored" }
+    }
+    model?.let { compareWithModel(it, event, index) }
+  }
+
+  private fun compareWithModel(model: FlowModel, event: FlowEvent, index: Int) {
+    model.step(event, index)
+    val at = "${event.name}@$index"
+    check(harness.state == model.state) { "Model: after $at the state is ${harness.state}, the model says ${model.state}" }
+    check(harness.exchanges.map { it.code } == model.exchanges) {
+      "Model: after $at the exchanges are ${harness.exchanges.map { it.code }}, the model says ${model.exchanges}"
+    }
+    check(liveProbes.toString() == model.probes.toString()) { "Model: after $at the promises are $liveProbes, the model says ${model.probes}" }
+    check(cancelReturned == model.cancelReturned) { "Model: after $at cancel returned $cancelReturned, the model says ${model.cancelReturned}" }
+    check(harness.ignored + runnerIgnored == model.ignored) {
+      "Model: after $at ${harness.ignored + runnerIgnored} events were ignored, the model says ${model.ignored}"
+    }
+  }
+
+  private fun forgetPromises() {
+    epoch++
+    heldDiscoveries = 0
+    liveProbes.clear()
+    startProbes.clear()
+    settledProbe = null
   }
 
   private fun start(event: FlowEvent, label: String): Probe {
     val kind = if (event.params["flow"] == "logout") FlowKind.Logout else FlowKind.Authorize
     val skip = event.params["skipCodeExchange"] == "true"
     val policy = IssuerPolicy(EXPECTED_ISSUER, required = event.params["issRequired"] == "true")
+    val discovery = DiscoveryPlan(pending = event.params["discoveryPending"] == "true", fails = event.params["discovery"] == "error")
     val probe = Probe(label).also { liveProbes += it }
     if (kind == FlowKind.Authorize) lastSkip = skip
-    harness.start(kind, skip, policy, CallOptions.forCall(++calls), probe)
-    if (probe.settlements == 0) {
+    harness.start(kind, skip, policy, CallOptions.forCall(++calls), probe, discovery)
+    if (probe.code != FlowModel.IN_PROGRESS) {
       // Accepted: the browser this flow opens belongs to a new attempt with its own code.
       if (attempt > 0) {
         previousKind = attemptKind
@@ -247,6 +346,7 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
       attempt++
       attemptKind = kind
       attemptPolicy = policy
+      if (discovery.pending) heldDiscoveries++
     }
     return probe
   }
@@ -266,6 +366,16 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
       current()
     }
 
+  /**
+   * Whether the launch a result would be produced for may still deliver one: a launch's browser
+   * delivers into one process or module, so after that one died or reloaded it sends nothing more.
+   */
+  fun canDeliver(previous: Boolean): Boolean {
+    val launch = if (previous) attempt - 1 else attempt
+    val first = deliveredIn[launch] ?: return true
+    return first == epoch
+  }
+
   // An Auth Tab result code goes through the activity's own mapping, with a result URI that
   // would pass as that launch's redirect, so a code mapped like RESULT_OK reaches the exchange.
   private fun resultCode(code: String, launch: Launch) {
@@ -275,11 +385,14 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
         "verificationTimedOut" -> AuthTabIntent.RESULT_VERIFICATION_TIMED_OUT
         else -> AuthTabIntent.RESULT_UNKNOWN_CODE
       }
+    if (launch.kind == FlowKind.Authorize) stashed = null
     deliver(AuthTabResults.outcome(resultCode, hasResultUri = true) { redirectOutcome(mapOf("state" to "match"), launch) }, launch)
   }
 
-  private fun redirect(params: Map<String, String>, launch: Launch) {
+  private fun redirect(params: Map<String, String>, launch: Launch): Pair<Map<String, String>, Launch> {
+    if (launch.kind == FlowKind.Authorize) stashed = params to launch
     deliver(redirectOutcome(params, launch), launch)
+    return params to launch
   }
 
   private fun redirectOutcome(params: Map<String, String>, launch: Launch): RedirectOutcome {
@@ -308,6 +421,7 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
   }
 
   private fun deliver(outcome: RedirectOutcome, launch: Launch) {
+    deliveredIn.getOrPut(launch.attempt) { epoch }
     // As RNAppAuthActivity settles: a cancel and any logout result are never kept for recovery.
     val recoverable = launch.kind == FlowKind.Authorize && outcome !is RedirectOutcome.UserCancelled
     // Produced by that launch's browser, so addressed to it.
@@ -324,7 +438,6 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
     } else {
       check(unsettled.isEmpty()) { "I1: no live flow, yet promises are pending: $unsettled" }
     }
-    check(processDeaths <= 1)
   }
 
   companion object {
@@ -385,68 +498,137 @@ internal class FlowSequenceRunner(private val harness: FlowHarness, private val 
     }
 
     /**
-     * A random sequence from the fixture's vocabulary: [minEvents]..[maxEvents] events, `exchange`
-     * only while an exchange is in flight, at most one `processDeath`. Events are generated one at a
-     * time against the running harness, so `exchange` can follow the real state.
+     * A random sequence from the fixture's vocabulary, [minEvents]..[maxEvents] events long,
+     * generated one event at a time against the running harness. With probability [USEFUL_ODDS] the
+     * next event is one that moves the current state on; otherwise any event. `exchange` comes only
+     * while an exchange is in flight, `discovered` only while a discovery is held, at most
+     * [MAX_RESETS] process deaths and reloads, and a browser result only for a launch whose browser
+     * has not yet delivered into an earlier process or module.
      */
-    fun runRandom(harness: FlowHarness, random: Random, minEvents: Int, maxEvents: Int): List<FlowEvent> {
-      val runner = FlowSequenceRunner(harness, invariants = true)
+    fun runRandom(
+      harness: FlowHarness,
+      random: Random,
+      minEvents: Int,
+      maxEvents: Int,
+      allowedCodes: Set<String>,
+      reach: Reach = Reach(),
+    ): List<FlowEvent> {
+      val runner = FlowSequenceRunner(harness, invariants = true, allowedCodes = allowedCodes)
       val events = mutableListOf<FlowEvent>()
       val length = random.nextInt(minEvents, maxEvents + 1)
-      var died = false
-      while (events.size < length) {
-        val event = randomEvent(random, harness, died)
-        if (event.name == "processDeath") died = true
-        events += event
-        try {
-          runner.step(event, events.size - 1)
-        } catch (error: Throwable) {
-          throw AssertionError("${error.message}\nEvents: $events", error)
-        }
-      }
       try {
+        while (events.size < length) {
+          val event = randomEvent(random, harness, runner)
+          events += event
+          val before = harness.state
+          runner.step(event, events.size - 1)
+          reach.record(event, before, harness.state, runner)
+        }
         runner.checkEnd()
       } catch (error: Throwable) {
         throw AssertionError("${error.message}\nEvents: $events", error)
       }
+      reach.sequences++
       return events
     }
 
-    private fun randomEvent(random: Random, harness: FlowHarness, died: Boolean): FlowEvent {
-      if (harness.hasPendingExchange && harness.state == FlowState.Exchanging && random.nextInt(3) == 0) {
+    private fun randomEvent(random: Random, harness: FlowHarness, runner: FlowSequenceRunner): FlowEvent {
+      val state = harness.state
+      if (harness.hasPendingExchange && state == FlowState.Exchanging && random.nextInt(3) > 0) {
         val ok = random.nextBoolean()
         return FlowEvent("exchange", if (ok) mapOf("result" to "ok") else mapOf("result" to "error", "code" to "invalid_grant"))
       }
-      val names = PICKABLE.filter { it != "processDeath" || !died }
-      return when (val name = names[random.nextInt(names.size)]) {
-        "start", "startAgain" ->
-          FlowEvent(
-            name,
-            mapOf(
-              "flow" to if (random.nextInt(4) == 0) "logout" else "authorize",
-              "skipCodeExchange" to random.nextBoolean().toString(),
-              "issRequired" to random.nextBoolean().toString(),
-            ),
-          )
-        "presentFailed" -> FlowEvent(name, mapOf("reason" to listOf("browserNotFound", "sessionStartFailed").random(random)))
-        "redirect" -> {
-          val params =
-            mutableMapOf(
-              "state" to listOf("match", "match", "mismatch", "absent").random(random),
-              "iss" to listOf("match", "mismatch", "absent").random(random),
-            )
-          if (random.nextInt(4) == 0) params["error"] = "access_denied"
-          FlowEvent(name, params)
-        }
-        "resultCode" -> FlowEvent(name, mapOf("code" to listOf("verificationFailed", "verificationTimedOut", "unknown").random(random)))
-        else -> FlowEvent(name)
+      if (state == FlowState.Launching && runner.heldDiscoveryCount > 0 && random.nextBoolean()) return FlowEvent("discovered")
+      while (true) {
+        val names = if (random.nextDouble() < USEFUL_ODDS) USEFUL.getValue(state) else PICKABLE
+        val event = eventNamed(names[random.nextInt(names.size)], random, runner) ?: continue
+        return event
       }
     }
+
+    // Null when the event cannot come now; the caller picks again.
+    private fun eventNamed(name: String, random: Random, runner: FlowSequenceRunner): FlowEvent? =
+      when (name) {
+        "start", "startAgain" -> {
+          val params =
+            mutableMapOf(
+              "flow" to if (random.nextInt(4) == 0) "logout" else "authorize",
+              "skipCodeExchange" to (random.nextInt(4) == 0).toString(),
+              "issRequired" to random.nextBoolean().toString(),
+            )
+          if (random.nextDouble() < 0.15) params["discoveryPending"] = "true"
+          if (random.nextDouble() < 0.1) params["discovery"] = "error"
+          FlowEvent(name, params)
+        }
+        "presentFailed" -> FlowEvent(name, mapOf("reason" to listOf("browserNotFound", "sessionStartFailed").random(random)))
+        "processDeath", "reload" -> if (runner.resets < MAX_RESETS) FlowEvent(name) else null
+        "discovered" -> if (runner.heldDiscoveryCount > 0) FlowEvent(name) else null
+        "lateEvent" -> if (runner.canDeliver(previous = false)) FlowEvent(name) else null
+        // A redirect the current launch would accept.
+        "goodRedirect" -> if (runner.canDeliver(previous = false)) FlowEvent("redirect", mapOf("state" to "match", "iss" to "match")) else null
+        "redirect", "userCancel", "resultCode" -> {
+          val previous = runner.hasPreviousLaunch && random.nextDouble() < 0.15
+          if (!runner.canDeliver(previous)) {
+            null
+          } else {
+            val params = mutableMapOf<String, String>()
+            if (previous) params["launch"] = "previous"
+            when (name) {
+              "redirect" -> {
+                params["state"] = listOf("match", "match", "match", "match", "mismatch", "absent").random(random)
+                params["iss"] = listOf("match", "match", "match", "mismatch", "absent", "absent").random(random)
+                if (random.nextInt(6) == 0) params["error"] = "access_denied"
+              }
+              "resultCode" -> params["code"] = listOf("verificationFailed", "verificationTimedOut", "unknown").random(random)
+            }
+            FlowEvent(name, params)
+          }
+        }
+        else -> FlowEvent(name)
+      }
+
+    private const val USEFUL_ODDS = 0.6
+    private const val MAX_RESETS = 3
 
     private val PICKABLE =
       listOf(
         "start", "start", "startAgain", "presented", "presented", "presentFailed", "redirect", "redirect",
-        "userCancel", "cancel", "resultCode", "processDeath", "resume", "resume", "concurrentRefresh", "lateEvent",
+        "userCancel", "cancel", "resultCode", "processDeath", "reload", "resume", "resume", "concurrentRefresh",
+        "lateEvent", "discovered",
+      )
+
+    // Events that move each state on, or probe what it must refuse.
+    private val USEFUL: Map<FlowState, List<String>> =
+      mapOf(
+        FlowState.Idle to listOf("start", "start", "resume", "redirect"),
+        FlowState.Launching to listOf("presented", "presented", "presented", "presented", "presented", "presentFailed", "cancel", "startAgain", "reload"),
+        FlowState.AwaitingRedirect to listOf("goodRedirect", "goodRedirect", "goodRedirect", "redirect", "redirect", "userCancel", "resultCode", "cancel", "processDeath", "reload", "startAgain"),
+        FlowState.Validating to listOf("redirect"),
+        FlowState.Exchanging to listOf("startAgain", "processDeath", "reload", "redirect", "resume"),
+        FlowState.Orphaned to listOf("resume", "resume", "start", "redirect"),
+        FlowState.Settled to listOf("start", "redirect", "lateEvent", "resume", "cancel"),
       )
   }
+}
+
+/** How often the random run reached each state, each event and a few rare situations. */
+internal class Reach {
+  var sequences = 0
+  val states = sortedMapOf<String, Int>()
+  val events = sortedMapOf<String, Int>()
+  val situations = sortedMapOf<String, Int>()
+
+  fun record(event: FlowEvent, before: FlowState, after: FlowState, runner: FlowSequenceRunner) {
+    with(FlowSequenceRunner) { states.merge(after.fixtureName(), 1, Int::plus) }
+    events.merge(event.name, 1, Int::plus)
+    fun saw(what: String) = situations.merge(what, 1, Int::plus)
+    if (event.params["launch"] == "previous") saw("previousLaunch")
+    if ((event.name == "processDeath" || event.name == "reload") && runner.resets == 2) saw("secondReset")
+    if (event.params["discoveryPending"] == "true" && after != FlowState.Idle) saw("discoveryPending")
+    if ((event.name == "start" || event.name == "startAgain") && with(FlowSequenceRunner) { before.isLive() }) saw("refusedStart")
+    if (event.name == "resume" && before == FlowState.Orphaned) saw("resumeClaimed")
+    if (before != FlowState.Exchanging && after == FlowState.Exchanging) saw("exchangeStarted")
+  }
+
+  override fun toString(): String = "sequences=$sequences states=$states events=$events situations=$situations"
 }

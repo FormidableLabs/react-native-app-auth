@@ -15,6 +15,8 @@ final class CoreHarness: FlowHarness {
   // The launch each request `state` was presented for, so a result goes to the session of its launch.
   private var launchByState: [String: Int] = [:]
   private var launchOptions: [String: CallOptions] = [:]
+  // Indexes into the platform's pending discoveries, oldest first.
+  private var heldDiscoveries: [Int] = []
   private(set) var exchanges: [ExchangeRecord] = []
 
   init() {
@@ -26,16 +28,29 @@ final class CoreHarness: FlowHarness {
   var ignored: Int { ignoredBefore + core.ignoredEvents }
   var hasPendingExchange: Bool { platform.exchanges.count > finished }
 
-  func start(kind: FlowKind, skipCodeExchange: Bool, policy: IssuerPolicy, options: CallOptions, probe: Probe) {
+  func start(kind: FlowKind, skipCodeExchange: Bool, policy: IssuerPolicy, options: CallOptions, probe: Probe, discovery: DiscoveryPlan) {
     let id = options.headers["X-Call"]!
     calls[id] = options
     platform.discoveredPolicy = policy
+    // The fake reads both when the discovery starts, so a held one finishes with this plan.
+    platform.deferDiscovery = discovery.pending
+    platform.discoveryFailure = discovery.fails ? discoveryFailure : nil
+    let pendingBefore = platform.pendingDiscoveries.count
+    defer {
+      platform.deferDiscovery = false
+      platform.discoveryFailure = nil
+      if platform.pendingDiscoveries.count > pendingBefore { heldDiscoveries.append(pendingBefore) }
+    }
     // A distinct issuer per call, as each call discovers its own configuration.
     let issuer = "https://issuer.example/\(id)"
     switch kind {
     case .authorize: core.authorize(authorizeRequest(issuer, skipCodeExchange, options), reply: probe.settle)
     case .logout: core.logout(logoutRequest(issuer), reply: probe.settle)
     }
+  }
+
+  func discovered() {
+    platform.pendingDiscoveries[heldDiscoveries.removeFirst()]()
   }
 
   // As the adapter does: the session asks whether to open with its request's state, then reports
@@ -103,6 +118,13 @@ final class CoreHarness: FlowHarness {
     finished = 0
     launchByState.removeAll()
     launchOptions.removeAll()
+    heldDiscoveries.removeAll()
+  }
+
+  // The old module is invalidated, and its sessions go with it.
+  func reload() {
+    core.invalidate()
+    processDeath()
   }
 
   private func watch(_ platform: FakePlatform) {

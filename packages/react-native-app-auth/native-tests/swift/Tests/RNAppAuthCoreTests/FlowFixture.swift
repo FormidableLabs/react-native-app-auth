@@ -60,6 +60,8 @@ struct FlowFixture {
       "flow": ["authorize", "logout"],
       "skipCodeExchange": ["true", "false"],
       "issRequired": ["true", "false"],
+      "discovery": ["ok", "error"],
+      "discoveryPending": ["true", "false"],
     ]
     return [
       "start": start,
@@ -75,6 +77,8 @@ struct FlowFixture {
       "resume": [:],
       "concurrentRefresh": [:],
       "lateEvent": [:],
+      "reload": [:],
+      "discovered": [:],
     ]
   }()
 

@@ -59,6 +59,15 @@ struct ExchangeRecord {
   let expected: CallOptions?
 }
 
+/// How a start's discovery goes: `pending` holds it until `discovered`, `fails` makes it fail.
+struct DiscoveryPlan {
+  var pending = false
+  var fails = false
+}
+
+/// The rejection a failed discovery gives the flow waiting for it.
+let discoveryFailure = Failure(code: "service_configuration_fetch_error", message: "Failed to fetch configuration")
+
 /// The system under test as the fixture runner drives it. Two bindings exist: the bare coordinator
 /// with fake command sinks (`CoordinatorHarness`) and the module core over a fake platform
 /// (`CoreHarness`).
@@ -69,7 +78,10 @@ protocol FlowHarness: AnyObject {
   var exchanges: [ExchangeRecord] { get }
   var hasPendingExchange: Bool { get }
 
-  func start(kind: FlowKind, skipCodeExchange: Bool, policy: IssuerPolicy, options: CallOptions, probe: Probe)
+  func start(kind: FlowKind, skipCodeExchange: Bool, policy: IssuerPolicy, options: CallOptions, probe: Probe, discovery: DiscoveryPlan)
+
+  /// The oldest discovery that a start held finishes, with the result its plan named.
+  func discovered()
 
   /// The session of the last launch opened, for a request whose `state` is `state`. Returns false
   /// when no launch was requested in this process, or the flow no longer wanted it.
@@ -90,6 +102,9 @@ protocol FlowHarness: AnyObject {
 
   /// Everything in memory is gone: a new coordinator, and no session survives.
   func processDeath()
+
+  /// A JS reload: the module goes away and a new one starts. On iOS nothing survives it either.
+  func reload()
 }
 
 /// The coordinator alone; its commands go to fake sinks that record launches and exchanges.
@@ -103,6 +118,7 @@ final class CoordinatorHarness: FlowHarness {
   private var coordinator = FlowCoordinator<Call>()
   private var ignoredBefore = 0
   private var pendingLaunch: Flow<Call>?
+  private var heldDiscoveries: [(flow: Flow<Call>, fails: Bool)] = []
   private var pendingExchange: Flow<Call>?
   private var launchOptions: [String: CallOptions] = [:]
   private(set) var exchanges: [ExchangeRecord] = []
@@ -111,13 +127,29 @@ final class CoordinatorHarness: FlowHarness {
   var ignored: Int { ignoredBefore + coordinator.ignoredEvents }
   var hasPendingExchange: Bool { pendingExchange != nil }
 
-  func start(kind: FlowKind, skipCodeExchange: Bool, policy: IssuerPolicy, options: CallOptions, probe: Probe) {
+  func start(kind: FlowKind, skipCodeExchange: Bool, policy: IssuerPolicy, options: CallOptions, probe: Probe, discovery: DiscoveryPlan) {
     switch coordinator.start(kind: kind, skipCodeExchange: skipCodeExchange, context: Call(probe: probe, options: options)) {
     case .rejected(let failure):
       probe.reject(failure)
     case .started(let flow, let commands):
       flow.issuerPolicy = policy
-      run(commands)
+      // As the core does: the launch waits for discovery, which may fail instead.
+      if discovery.pending {
+        heldDiscoveries.append((flow, discovery.fails))
+      } else if discovery.fails {
+        run(coordinator.launchFailed(flow, failure: .rejected(discoveryFailure)))
+      } else {
+        run(commands)
+      }
+    }
+  }
+
+  func discovered() {
+    let (flow, fails) = heldDiscoveries.removeFirst()
+    if fails {
+      run(coordinator.launchFailed(flow, failure: .rejected(discoveryFailure)))
+    } else if coordinator.isLaunching(flow) {
+      pendingLaunch = flow
     }
   }
 
@@ -166,7 +198,12 @@ final class CoordinatorHarness: FlowHarness {
     coordinator = FlowCoordinator()
     pendingLaunch = nil
     pendingExchange = nil
+    heldDiscoveries.removeAll()
     launchOptions.removeAll()
+  }
+
+  func reload() {
+    processDeath()
   }
 
   private func run(_ commands: [FlowCommand<Call>]) {

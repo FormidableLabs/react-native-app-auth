@@ -76,6 +76,9 @@ internal class FakeIntent(val code: String, private val serial: Int) {
  */
 internal class ExchangeRecord(val code: String, val used: CallOptions, val expected: CallOptions?)
 
+/** How a start's discovery goes: [pending] holds it until `discovered`, [fails] makes it fail. */
+internal data class DiscoveryPlan(val pending: Boolean = false, val fails: Boolean = false)
+
 /**
  * The system under test as the fixture runner drives it. Two bindings exist: the bare coordinator
  * with fake command sinks ([CoordinatorHarness]) and the module core with a fake platform.
@@ -88,7 +91,10 @@ internal interface FlowHarness {
   val exchanges: List<ExchangeRecord>
   val hasPendingExchange: Boolean
 
-  fun start(kind: FlowKind, skipCodeExchange: Boolean, policy: IssuerPolicy, options: CallOptions, probe: Probe)
+  fun start(kind: FlowKind, skipCodeExchange: Boolean, policy: IssuerPolicy, options: CallOptions, probe: Probe, discovery: DiscoveryPlan)
+
+  /** The oldest discovery that a start held finishes, with the result its plan named. */
+  fun discovered()
 
   /**
    * The browser of the last launch opened, for a request whose `state` is [state]. Returns false
@@ -111,6 +117,9 @@ internal interface FlowHarness {
 
   /** Everything in memory is gone: a new stash and a new coordinator. */
   fun processDeath()
+
+  /** A JS reload: a new module with a new coordinator, in the same process with the same stash. */
+  fun reload()
 }
 
 /** The coordinator alone; its commands go to fake sinks that record launches and exchanges. */
@@ -122,6 +131,7 @@ internal class CoordinatorHarness : FlowHarness {
   private var coordinator = FlowCoordinator<Call>(stash)
   private var ignoredBefore = 0
   private var pendingLaunch: Flow<Call>? = null
+  private val heldDiscoveries = ArrayDeque<Pair<Flow<Call>, Boolean>>()
   private var pendingExchange: FlowCommand.Exchange<Call>? = null
   private val launchOptions = mutableMapOf<String, CallOptions>()
   private var resumedOptions: CallOptions? = null
@@ -131,14 +141,35 @@ internal class CoordinatorHarness : FlowHarness {
   override val ignored: Int get() = ignoredBefore + coordinator.ignoredEvents
   override val hasPendingExchange: Boolean get() = pendingExchange != null
 
-  override fun start(kind: FlowKind, skipCodeExchange: Boolean, policy: IssuerPolicy, options: CallOptions, probe: Probe) {
+  override fun start(
+    kind: FlowKind,
+    skipCodeExchange: Boolean,
+    policy: IssuerPolicy,
+    options: CallOptions,
+    probe: Probe,
+    discovery: DiscoveryPlan,
+  ) {
     // The call keeps its own copy, as the module parses each request into a new object.
     when (val result = coordinator.start(kind, skipCodeExchange, Call(probe, options.copy(), options))) {
       is StartResult.Rejected -> probe.reject(result.failure.code)
       is StartResult.Started -> {
         result.flow.issuerPolicy = policy
-        run(result.commands)
+        // As the module does: the launch waits for discovery, which may fail instead.
+        when {
+          discovery.pending -> heldDiscoveries.addLast(result.flow to discovery.fails)
+          discovery.fails -> run(coordinator.launchFailed(result.flow, discoveryFailure()))
+          else -> run(result.commands)
+        }
       }
+    }
+  }
+
+  override fun discovered() {
+    val (flow, fails) = heldDiscoveries.removeFirst()
+    if (fails) {
+      run(coordinator.launchFailed(flow, discoveryFailure()))
+    } else if (coordinator.isLaunching(flow)) {
+      pendingLaunch = flow
     }
   }
 
@@ -182,11 +213,16 @@ internal class CoordinatorHarness : FlowHarness {
   override fun concurrentRefresh(options: CallOptions, probe: Probe) = probe.resolve("refreshed")
 
   override fun processDeath() {
-    ignoredBefore += coordinator.ignoredEvents
     stash = RecoveryStash { it.token }
+    reload()
+  }
+
+  override fun reload() {
+    ignoredBefore += coordinator.ignoredEvents
     coordinator = FlowCoordinator(stash)
     pendingLaunch = null
     pendingExchange = null
+    heldDiscoveries.clear()
     launchOptions.clear()
   }
 
@@ -204,3 +240,7 @@ internal class CoordinatorHarness : FlowHarness {
     }
   }
 }
+
+/** The rejection a failed discovery gives the flow waiting for it. */
+internal fun discoveryFailure(): LaunchFailure.Rejected =
+  LaunchFailure.Rejected(Failure("service_configuration_fetch_error", "Failed to fetch configuration"))
