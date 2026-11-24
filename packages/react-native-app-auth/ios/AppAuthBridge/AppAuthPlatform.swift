@@ -21,8 +21,8 @@ func onMain(_ work: @escaping @MainActor () -> Void) {
 final class AppAuthPlatform: Platform {
   /// The view controller to present from, or nil when no window is in the foreground.
   private let presenter: () -> UIViewController?
-  /// Makes the module the AppDelegate's redirect receiver for this launch; false when the
-  /// AppDelegate does not adopt `RNAppAuthAuthorizationFlowManager`.
+  /// Makes the module the redirect receiver for this launch; false when neither the AppDelegate
+  /// (`RNAppAuthAuthorizationFlowManager`) nor an Expo AppDelegate subscriber forwards redirects.
   private let redirectForwarding: () -> Bool
 
   private var sessions: [String: OIDExternalUserAgentSession] = [:]
@@ -346,7 +346,8 @@ final class AppAuthPlatform: Platform {
                 code: ErrorCode.configurationError,
                 message:
                   "iosCustomBrowser needs the AppDelegate to adopt RNAppAuthAuthorizationFlowManager and forward "
-                  + "application:openURL:options: to authorizationFlowManagerDelegate")))
+                  + "application:openURL:options: to authorizationFlowManagerDelegate, or, in an Expo app, "
+                  + "the ExpoAdapterRNAppAuth pod (autolinked by Expo) must be installed")))
         }
         return Self.customBrowser(browser)
       }

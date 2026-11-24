@@ -1,7 +1,7 @@
 #import "RNAppAuth.h"
 #import <React/RCTInvalidating.h>
-#import "RNAppAuthAuthorizationFlowManager.h"
 #import "RNAppAuthPresentation.h"
+#import "RNAppAuthRedirects.h"
 #import <RNAppAuthSpec/RNAppAuthSpec.h>
 #if __has_include(<react_native_app_auth/react_native_app_auth-Swift.h>)
 #import <react_native_app_auth/react_native_app_auth-Swift.h>
@@ -53,15 +53,10 @@ RCT_EXPORT_MODULE(RNAppAuth)
         _core = [[RNAppAuthCoreBridge alloc] initWithPresenter:^UIViewController * {
             return RNAppAuthPresentingViewController(UIApplication.sharedApplication);
         } redirectForwarding:^BOOL {
-            // Looked up per launch. An AppDelegate that adopts the protocol forwards the
-            // redirect of a custom browser to this module; the default path does not need it.
+            // Looked up per launch. A forwarding AppDelegate or an Expo AppDelegate subscriber
+            // passes the redirect of a custom browser to this module; the default path needs neither.
             RNAppAuth *module = weakSelf;
-            id<UIApplicationDelegate> delegate = UIApplication.sharedApplication.delegate;
-            if (module == nil || ![delegate conformsToProtocol:@protocol(RNAppAuthAuthorizationFlowManager)]) {
-                return NO;
-            }
-            ((id<RNAppAuthAuthorizationFlowManager>)delegate).authorizationFlowManagerDelegate = module;
-            return YES;
+            return module != nil && RNAppAuthRouteRedirectsTo(module, UIApplication.sharedApplication.delegate);
         }];
     }
     return _core;

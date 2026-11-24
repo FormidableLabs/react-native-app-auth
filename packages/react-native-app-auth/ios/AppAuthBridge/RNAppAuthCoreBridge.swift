@@ -16,8 +16,8 @@ public final class RNAppAuthCoreBridge: NSObject {
   private let core: AppAuthCore
 
   /// `presenter` returns the view controller to present from, or nil without a foreground window.
-  /// `redirectForwarding` makes the module the AppDelegate's redirect receiver and returns whether
-  /// the AppDelegate adopts `RNAppAuthAuthorizationFlowManager`.
+  /// `redirectForwarding` makes the module the redirect receiver and returns whether the AppDelegate
+  /// (`RNAppAuthAuthorizationFlowManager`) or an Expo AppDelegate subscriber forwards redirects.
   @objc(initWithPresenter:redirectForwarding:)
   public init(presenter: @escaping () -> UIViewController?, redirectForwarding: @escaping () -> Bool) {
     platform = AppAuthPlatform(presenter: presenter, redirectForwarding: redirectForwarding)
