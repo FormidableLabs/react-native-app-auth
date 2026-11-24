@@ -16,7 +16,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Results:** `idToken`, `refreshToken` and `accessTokenExpirationDate` can be absent. After `refresh`, keep the old refresh token when the result has none. Every `additionalParameters` map is always present.
 - **Errors:** a closed browser is now `user_cancelled` on both platforms. Configuration errors reject with `configuration_error` and never throw synchronously.
 - **Android:** sign-in opens in an Auth Tab on recent Chrome; set `androidUseAuthTab: false` to keep Custom Tabs.
-- **Revoke:** `revoke` resolves nothing and rejects with `revoke_failed` when the endpoint does not answer 2xx; stop reading a `Response`.
+- **Revoke:** `revoke` resolves nothing and rejects with `revoke_failed` when the endpoint does not answer 2xx, a redirect included; stop reading a `Response`. It now runs in the native module, so mock its `revoke` in Jest.
 
 ## Dependencies
 
@@ -304,7 +304,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Configuration errors reject
 
-- **What changed:** every call reports a configuration error by rejecting with `configuration_error`; none throws synchronously. This covers the argument checks in JavaScript (9.x threw a plain `Error` without a `code` from `authorize`, `register`, `refresh` and `logout`, and rejected with one from `revoke`), a missing configuration object (9.x: a `TypeError`), and the linking error when the native module is missing (also from `cancel` and, on Android, `resumePendingAuthorize`). The messages are unchanged. When the discovery document has no `revocation_endpoint`, `revoke` now rejects with `service_configuration_fetch_error`.
+- **What changed:** every call reports a configuration error by rejecting with `configuration_error`; none throws synchronously. This covers the argument checks in JavaScript (9.x threw a plain `Error` without a `code` from `authorize`, `register`, `refresh` and `logout`, and rejected with one from `revoke`), a missing configuration object (9.x: a `TypeError`), and the linking error when the native module is missing (also from `cancel`, `revoke` and, on Android, `resumePendingAuthorize`). The messages are unchanged. When the discovery document has no `revocation_endpoint`, `revoke` now rejects with `service_configuration_fetch_error`.
 - **Who is affected:** apps that call without `await` and wrap the call in `try`/`catch`, or that test for a synchronous throw. Apps that check `isAppAuthError`, which is now true for these errors.
 - **What to do:** `await` the call inside `try`/`catch`, or use `.catch()`. Handle `configuration_error` as a bug in the configuration.
 
@@ -346,9 +346,9 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Importing without the native module
 
-- **What changed:** importing the package without the native module (Jest, web, Expo Go) never throws. A call that needs the module then rejects with `configuration_error` and a linking message. On platforms other than Android `prefetchConfiguration` resolves `false` and `resumePendingAuthorize` resolves `null`, without calling native code.
-- **Who is affected:** tests and web builds.
-- **What to do:** nothing.
+- **What changed:** importing the package without the native module (Jest, web, Expo Go) never throws. A call that needs the module then rejects with `configuration_error` and a linking message. `revoke` now needs it too: 9.x ran it in JavaScript with `fetch`. On platforms other than Android `prefetchConfiguration` resolves `false` and `resumePendingAuthorize` resolves `null`, without calling native code.
+- **Who is affected:** tests and web builds, and apps that call `revoke` on the web or in Expo Go.
+- **What to do:** in Jest, mock the native module's `revoke` as you mock the other calls.
 
 ## Results
 
@@ -410,21 +410,27 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Revoke refuses `http://` without the flag
 
-- **What changed:** `revoke` rejects with `configuration_error`, before sending anything, when the issuer or the revocation endpoint (configured or discovered) is `http://` and `dangerouslyAllowInsecureHttpRequests` is not `true`, on both platforms. Other schemes are always refused. 9.x sent the token, and with `includeBasicAuth` the client secret, to any URL.
+- **What changed:** without `dangerouslyAllowInsecureHttpRequests: true`, `revoke` sends nothing to a plain `http://` issuer or revocation endpoint, on both platforms. A configured `http://` issuer or endpoint rejects with `configuration_error`; an `http://` endpoint from the discovery document rejects with `revoke_failed`. Other schemes are always refused. 9.x sent the token, and with `includeBasicAuth` the client secret, to any URL.
 - **Who is affected:** apps that revoke against a plain `http://` server, usually a local test server.
 - **What to do:** pass `dangerouslyAllowInsecureHttpRequests: true` in development only.
 
 ### Revoke errors and result
 
-- **What changed:** `revoke` resolves with no value when the revocation endpoint answers 2xx. Any other status rejects with the new code `revoke_failed`, whose message names the status, and so does a request that cannot be sent (the original error is the `cause`). 9.x resolved the `fetch` `Response`, also for an HTTP error, and rejected a send failure without a `code`. A discovery failure (no response, a status other than 2xx, invalid JSON, no `revocation_endpoint`) now rejects with `service_configuration_fetch_error`, with the original error as the `cause`; 9.x rejected with the original error. An issuer with a trailing slash no longer gives a `//.well-known` discovery URL.
+- **What changed:** `revoke` resolves with no value when the revocation endpoint answers 2xx. Any other status rejects with the new code `revoke_failed`, whose message names the status, and so does a request that cannot be sent (the platform's message is in `nativeError`, as for the other calls). 9.x resolved the `fetch` `Response`, also for an HTTP error, and rejected a send failure without a `code`. A discovery failure (no response, a status other than 2xx, an unreadable document, no `revocation_endpoint`) now rejects with `service_configuration_fetch_error`, as discovery does for the other calls; 9.x rejected with the original error. An issuer with a trailing slash no longer gives a `//.well-known` discovery URL.
 - **Who is affected:** apps that read the `Response` of `revoke` or inspect its errors.
 - **What to do:** `await revoke(...)` inside `try`/`catch`, and handle `revoke_failed`. Remove `response.ok` checks.
 
 ### Revoke has a timeout
 
-- **What changed:** `revoke` reads `connectionTimeoutSeconds` and aborts each request (discovery and revocation) after it, default 15 seconds on both platforms. 9.x had no timeout: on Android a stalled server kept `revoke` waiting with no end, and iOS stopped after 60 seconds. A timeout rejects with `revoke_failed`, or `service_configuration_fetch_error` during discovery. `revoke` still follows HTTP redirects, unlike the native calls: React Native's `fetch` cannot refuse them.
+- **What changed:** `revoke` reads `connectionTimeoutSeconds` and aborts each request (discovery and revocation) after it, default 15 seconds on both platforms. 9.x had no timeout: on Android a stalled server kept `revoke` waiting with no end, and iOS stopped after 60 seconds. A timeout rejects with `revoke_failed`, or `service_configuration_fetch_error` during discovery.
 - **Who is affected:** apps that revoke against a slow server, or that pass an invalid `connectionTimeoutSeconds` in the config they also pass to `revoke` (it now rejects with `configuration_error`).
-- **What to do:** set `connectionTimeoutSeconds` if 15 seconds is too short. Configure the final revocation URL, not one that redirects.
+- **What to do:** set `connectionTimeoutSeconds` if 15 seconds is too short.
+
+### Revoke follows no redirect
+
+- **What changed:** `revoke` sends its request from the native module, like the other calls, and follows no HTTP redirect on either platform. A 3xx answer rejects with `revoke_failed`. 9.x used React Native's `fetch`, which follows redirects, so a redirect sent the token, and with `includeBasicAuth` the client credentials, to the new address.
+- **Who is affected:** apps whose provider redirects the revocation URL, for example to add a trailing slash.
+- **What to do:** put the final URL in `serviceConfiguration.revocationEndpoint`.
 
 ### Prefetch resolves a boolean
 
