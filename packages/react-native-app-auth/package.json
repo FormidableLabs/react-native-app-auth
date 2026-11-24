@@ -43,6 +43,8 @@
     "lib",
     "android",
     "ios",
+    "expo",
+    "expo-module.config.json",
     "plugin/build",
     "plugin/src",
     "app.plugin.js",
