@@ -33,12 +33,13 @@ final class RequestParserTests: XCTestCase {
       case "refresh": read = Self.fields(try RequestParser.parseRefresh(request))
       case "registerClient": read = Self.fields(try RequestParser.parseRegister(request))
       case "logout": read = Self.fields(try RequestParser.parseLogout(request))
+      case "revoke": read = Self.fields(try RequestParser.parseRevoke(request))
       default: XCTFail("\(id): \(method) has no iOS parser"); continue
       }
       XCTAssertEqual(read as NSDictionary, Self.expected(request, method) as NSDictionary, id)
       parsed += 1
     }
-    XCTAssertEqual(parsed, 12)
+    XCTAssertEqual(parsed, 15)
   }
 
   func testRejectsAWrongTypedValueNamingTheKey() {
@@ -195,6 +196,7 @@ final class RequestParserTests: XCTestCase {
         case "refresh": _ = try RequestParser.parseRefresh(request)
         case "registerClient": _ = try RequestParser.parseRegister(request)
         case "logout": _ = try RequestParser.parseLogout(request)
+        case "revoke": _ = try RequestParser.parseRevoke(request)
         default: XCTFail("\(id): no iOS parser"); continue
         }
         outcome = "accepts"
@@ -225,7 +227,8 @@ final class RequestParserTests: XCTestCase {
   }
 
   /// What the parser should read from a fixture request: no nulls, no Android-only keys, no
-  /// revocation endpoint (JS revokes), and the contract defaults filled in.
+  /// endpoint configuration's revocation endpoint (revoke sends its own key), and the contract
+  /// defaults filled in.
   static func expected(_ request: [String: Any], _ method: String) -> [String: Any] {
     var expected = request.filter { !($0.value is NSNull) && !androidOnly.contains($0.key) }
     if var configuration = expected["serviceConfiguration"] as? [String: Any] {
@@ -246,6 +249,8 @@ final class RequestParserTests: XCTestCase {
       expected["iosCustomBrowser"] = nil
     case "registerClient":
       defaults["connectionTimeoutSeconds"] = defaultTimeout
+    case "revoke":
+      break
     default:
       defaults["iosPrefersEphemeralSession"] = false
     }
@@ -301,6 +306,20 @@ final class RequestParserTests: XCTestCase {
     fields["dangerouslyAllowInsecureHttpRequests"] = request.dangerouslyAllowInsecureHttpRequests
     fields["iosCustomBrowser"] = request.iosCustomBrowser
     fields["iosPrefersEphemeralSession"] = request.iosPrefersEphemeralSession
+    return fields
+  }
+
+  static func fields(_ request: RevokeRequest) -> [String: Any] {
+    var fields: [String: Any] = [:]
+    fields["issuer"] = request.issuer
+    fields["revocationEndpoint"] = request.revocationEndpoint
+    fields["clientId"] = request.clientId
+    fields["clientSecret"] = request.clientSecret
+    fields["tokenToRevoke"] = request.tokenToRevoke
+    fields["sendClientId"] = request.sendClientId
+    fields["includeBasicAuth"] = request.includeBasicAuth
+    fields["dangerouslyAllowInsecureHttpRequests"] = request.dangerouslyAllowInsecureHttpRequests
+    fields["connectionTimeoutSeconds"] = request.timeout
     return fields
   }
 

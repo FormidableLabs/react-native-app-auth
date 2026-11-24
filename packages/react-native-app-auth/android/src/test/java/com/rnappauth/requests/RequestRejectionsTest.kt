@@ -43,6 +43,7 @@ class RequestRejectionsTest(
           "refresh" -> RequestParser.parseRefresh(map)
           "registerClient" -> RequestParser.parseRegister(map)
           "logout" -> RequestParser.parseLogout(map)
+          "revoke" -> RequestParser.parseRevoke(map)
           else -> error("$id: no rows are expected for $nativeMethod")
         }
         "accepts"

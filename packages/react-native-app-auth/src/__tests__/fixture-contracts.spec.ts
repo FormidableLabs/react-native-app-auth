@@ -5,12 +5,16 @@ import { join } from 'path';
 import { TurboModuleRegistry } from 'react-native';
 import shapes from '../../test-fixtures/result-shapes.json';
 import defaults from '../../test-fixtures/request-defaults.json';
-import { prefetchConfiguration, resumePendingAuthorize } from '../index';
+import { prefetchConfiguration, resumePendingAuthorize, revoke } from '../index';
 import type { AuthConfiguration } from '../types';
 import { setPlatform } from './helpers';
 
 jest.mock('react-native', () => {
-  const RNAppAuth = { prefetchConfiguration: jest.fn(), resumePendingAuthorize: jest.fn() };
+  const RNAppAuth = {
+    prefetchConfiguration: jest.fn(),
+    resumePendingAuthorize: jest.fn(),
+    revoke: jest.fn(),
+  };
   return {
     TurboModuleRegistry: { get: (name: string) => (name === 'RNAppAuth' ? RNAppAuth : null) },
     Platform: { OS: 'ios' },
@@ -109,4 +113,18 @@ describe('result shapes answered in JS', () => {
       warn.mockRestore();
     }
   });
+
+  it.each(['ios', 'android'] as const)(
+    'maps the native revoke value on %s to the fixture value',
+    async (platform) => {
+      setPlatform(platform);
+      const revokeShape = shapes.results.revoke.shape;
+      native.revoke!.mockResolvedValueOnce(revokeShape.native[platform]);
+      const resolved = await revoke(
+        { clientId: 'fixture-client', issuer: 'https://fixture.example' },
+        { tokenToRevoke: 'fixture-token' }
+      );
+      expect(typeof resolved).toBe(revokeShape.js);
+    }
+  );
 });

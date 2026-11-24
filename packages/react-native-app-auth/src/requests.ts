@@ -102,3 +102,21 @@ export type LogoutRequest = Discovery & {
   androidPrefersEphemeralSession: boolean;
   androidUseAuthTab: boolean;
 };
+
+/**
+ * 10.0: revoke runs in the native cores, which follow no redirect. One of `revocationEndpoint`
+ * (used as is) or `issuer` (for discovery) is present. Unlike the other requests, JS resolves the
+ * timeout: 15 seconds on both platforms unless the app set it.
+ */
+export type RevokeRequest = {
+  issuer?: string;
+  revocationEndpoint?: string;
+  clientId: string;
+  /** Present only with `includeBasicAuth`. */
+  clientSecret?: string;
+  tokenToRevoke: string;
+  sendClientId: boolean;
+  includeBasicAuth: boolean;
+  dangerouslyAllowInsecureHttpRequests: boolean;
+  connectionTimeoutSeconds: number;
+};

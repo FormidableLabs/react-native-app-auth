@@ -16,6 +16,8 @@ import type {
   RefreshConfiguration,
   RegistrationConfiguration,
   ResumePendingAuthorizeConfiguration,
+  RevokeAuthConfiguration,
+  RevokeConfiguration,
 } from './types';
 import type {
   AuthorizeRequest,
@@ -24,7 +26,9 @@ import type {
   RefreshRequest,
   RegisterRequest,
   ResumePendingAuthorizeRequest,
+  RevokeRequest,
 } from './requests';
+import { DEFAULT_TIMEOUT_ANDROID } from './constants';
 
 const withDefault = <T>(value: T | undefined, fallback: T): T =>
   value === undefined ? fallback : value;
@@ -159,3 +163,25 @@ export const buildLogoutRequest = (
     androidPrefersEphemeralSession: withDefault(config.androidPrefersEphemeralSession, false),
     androidUseAuthTab: withDefault(config.androidUseAuthTab, true),
   });
+
+export const buildRevokeRequest = (
+  config: RevokeAuthConfiguration,
+  revokeConfig: RevokeConfiguration
+): RevokeRequest => {
+  const revocationEndpoint = config.serviceConfiguration?.revocationEndpoint || undefined;
+  const includeBasicAuth = withDefault(revokeConfig.includeBasicAuth, false);
+  return definedOnly({
+    issuer: revocationEndpoint ? undefined : config.issuer,
+    revocationEndpoint,
+    clientId: config.clientId,
+    clientSecret: includeBasicAuth ? config.clientSecret : undefined,
+    tokenToRevoke: revokeConfig.tokenToRevoke,
+    sendClientId: withDefault(revokeConfig.sendClientId, false),
+    includeBasicAuth,
+    dangerouslyAllowInsecureHttpRequests: withDefault(
+      config.dangerouslyAllowInsecureHttpRequests,
+      false
+    ),
+    connectionTimeoutSeconds: config.connectionTimeoutSeconds ?? DEFAULT_TIMEOUT_ANDROID,
+  });
+};

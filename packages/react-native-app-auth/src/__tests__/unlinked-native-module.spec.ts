@@ -8,6 +8,7 @@ import {
   refresh,
   register,
   resumePendingAuthorize,
+  revoke,
 } from '../index';
 import type { AuthConfiguration } from '../types';
 import { setPlatform, unchecked } from './helpers';
@@ -66,6 +67,7 @@ describe('without the native module', () => {
         'logout',
         () => logout(config, { idToken: 'fixture-id-token', postLogoutRedirectUrl: config.redirectUrl }),
       ],
+      ['revoke', () => revoke(config, { tokenToRevoke: 'fixture-token' })],
     ])('%s rejects with the linking error when called', async (_, call) => {
       const error = await rejectionOf(call);
       expect(error).toBeInstanceOf(Error);

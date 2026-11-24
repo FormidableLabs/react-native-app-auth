@@ -18,6 +18,7 @@ jest.mock('react-native', () => {
     refresh: jest.fn(),
     logout: jest.fn(),
     cancel: jest.fn(),
+    revoke: jest.fn(),
   };
   return {
     TurboModuleRegistry: {

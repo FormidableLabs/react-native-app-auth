@@ -319,7 +319,7 @@ export interface AppAuthError extends Error {
  *   refresh(config: AnyAuthConfiguration, refreshConfig: RefreshConfiguration): Promise<RefreshResult>;
  *   revoke(config: RevokeAuthConfiguration, revokeConfig: RevokeConfiguration): Promise<void>;
  *                                                                                  // 10.0: rejects revoke_failed unless 2xx;
- *                                                                                  // http only with the flag
+ *                                                                                  // http only with the flag; 10.0: native, no redirect followed
  *   logout(config: EndSessionConfiguration, logoutConfig: LogoutConfiguration): Promise<EndSessionResult>;
  *   cancel(): Promise<boolean>;                                                    // 10.0: new
  *

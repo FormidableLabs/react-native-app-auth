@@ -872,6 +872,99 @@
       }
     },
     {
+      "id": "revoke/issuer-only",
+      "method": "revoke",
+      "nativeMethod": "revoke",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "clientId": "client-id"
+        },
+        {
+          "tokenToRevoke": "refresh-token"
+        }
+      ],
+      "request": {
+        "issuer": "https://issuer.example",
+        "clientId": "client-id",
+        "tokenToRevoke": "refresh-token",
+        "sendClientId": false,
+        "includeBasicAuth": false,
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "connectionTimeoutSeconds": 15
+      }
+    },
+    {
+      "id": "revoke/explicit-endpoint",
+      "method": "revoke",
+      "nativeMethod": "revoke",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "args": [
+        {
+          "issuer": "https://issuer.example",
+          "serviceConfiguration": {
+            "revocationEndpoint": "https://issuer.example/revoke"
+          },
+          "clientId": "client-id",
+          "clientSecret": "client-secret"
+        },
+        {
+          "tokenToRevoke": "access-token"
+        }
+      ],
+      "request": {
+        "revocationEndpoint": "https://issuer.example/revoke",
+        "clientId": "client-id",
+        "tokenToRevoke": "access-token",
+        "sendClientId": false,
+        "includeBasicAuth": false,
+        "dangerouslyAllowInsecureHttpRequests": false,
+        "connectionTimeoutSeconds": 15
+      }
+    },
+    {
+      "id": "revoke/everything-set",
+      "method": "revoke",
+      "nativeMethod": "revoke",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "args": [
+        {
+          "serviceConfiguration": {
+            "revocationEndpoint": "http://issuer.example/revoke"
+          },
+          "clientId": "client-id",
+          "clientSecret": "client-secret",
+          "dangerouslyAllowInsecureHttpRequests": true,
+          "connectionTimeoutSeconds": 2.5
+        },
+        {
+          "tokenToRevoke": "refresh-token",
+          "sendClientId": true,
+          "includeBasicAuth": true
+        }
+      ],
+      "request": {
+        "revocationEndpoint": "http://issuer.example/revoke",
+        "clientId": "client-id",
+        "clientSecret": "client-secret",
+        "tokenToRevoke": "refresh-token",
+        "sendClientId": true,
+        "includeBasicAuth": true,
+        "dangerouslyAllowInsecureHttpRequests": true,
+        "connectionTimeoutSeconds": 2.5
+      }
+    },
+    {
       "id": "cancel/no-argument",
       "method": "cancel",
       "nativeMethod": "cancel",

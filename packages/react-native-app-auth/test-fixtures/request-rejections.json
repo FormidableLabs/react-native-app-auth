@@ -21,6 +21,8 @@
     { "id": "additional-parameter-number", "case": "authorize/minimal", "config": { "additionalParameters": { "prompt": 1 } }, "request": { "additionalParameters": { "prompt": 1 } }, "js": "sends", "android": "rejects", "ios": "rejects" },
     { "id": "refresh-token-number", "case": "refresh/minimal", "arg": 1, "config": { "refreshToken": 5 }, "request": { "refreshToken": 5 }, "js": "sends", "android": "rejects", "ios": "rejects" },
     { "id": "redirect-urls-string", "case": "register/minimal", "config": { "redirectUrls": "com.example.app:/oauthredirect" }, "request": { "redirectUrls": "com.example.app:/oauthredirect" }, "js": "throws", "android": "rejects", "ios": "rejects" },
-    { "id": "id-token-number", "case": "logout/minimal", "arg": 1, "config": { "idToken": 5 }, "request": { "idToken": 5 }, "js": "sends", "android": "rejects", "ios": "rejects" }
+    { "id": "id-token-number", "case": "logout/minimal", "arg": 1, "config": { "idToken": 5 }, "request": { "idToken": 5 }, "js": "sends", "android": "rejects", "ios": "rejects" },
+    { "id": "token-to-revoke-number", "case": "revoke/issuer-only", "arg": 1, "config": { "tokenToRevoke": 7 }, "request": { "tokenToRevoke": 7 }, "js": "sends", "android": "rejects", "ios": "rejects" },
+    { "id": "send-client-id-string", "case": "revoke/issuer-only", "arg": 1, "config": { "sendClientId": "yes" }, "request": { "sendClientId": "yes" }, "js": "sends", "android": "rejects", "ios": "rejects" }
   ]
 }

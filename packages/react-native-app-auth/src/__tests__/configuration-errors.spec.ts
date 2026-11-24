@@ -12,6 +12,7 @@ jest.mock('react-native', () => {
     refresh: jest.fn(),
     logout: jest.fn(),
     cancel: jest.fn(),
+    revoke: jest.fn(),
   };
   return {
     TurboModuleRegistry: { get: (name: string) => (name === 'RNAppAuth' ? RNAppAuth : null) },
@@ -63,18 +64,11 @@ const rows = (platforms: PlatformOSType[], list: Case[]) =>
   platforms.flatMap(platform => list.map(([method, why, args, message]) => ({ platform, method, why, args, message })));
 
 describe('a configuration error', () => {
-  const originalFetch = global.fetch;
-
   beforeEach(() => {
-    global.fetch = jest.fn();
     for (const mock of Object.values(nativeModule)) {
       mock.mockReset();
       mock.mockResolvedValue(null);
     }
-  });
-
-  afterAll(() => {
-    global.fetch = originalFetch;
   });
 
   it.each([...rows(['ios', 'android'], cases), ...rows(['android'], androidCases)])(
@@ -97,7 +91,6 @@ describe('a configuration error', () => {
       expect(api.isAppAuthError(error)).toBe(true);
 
       expect(Object.values(nativeModule).filter(mock => mock.mock.calls.length > 0)).toStrictEqual([]);
-      expect(global.fetch).not.toHaveBeenCalled();
     }
   );
 });

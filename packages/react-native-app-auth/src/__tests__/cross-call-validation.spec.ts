@@ -12,6 +12,7 @@ jest.mock('react-native', () => {
     refresh: jest.fn(),
     logout: jest.fn(),
     cancel: jest.fn(),
+    revoke: jest.fn(),
   };
   return {
     TurboModuleRegistry: { get: (name: string) => (name === 'RNAppAuth' ? RNAppAuth : null) },
@@ -122,6 +123,7 @@ describe('validation is the same for every call that takes the option', () => {
       'refresh',
       'register',
       'resumePendingAuthorize',
+      'revoke',
     ]);
     expect(methods('clientAuthMethod')).toStrictEqual([
       'authorize',

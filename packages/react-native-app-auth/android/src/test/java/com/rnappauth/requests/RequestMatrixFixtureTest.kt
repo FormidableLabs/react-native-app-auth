@@ -87,6 +87,7 @@ class RequestMatrixFixtureTest(
         "resumePendingAuthorize" -> RequestParser.parseResumePendingAuthorize(input)
         "refresh" -> RequestParser.parseRefresh(input)
         "logout" -> RequestParser.parseLogout(input)
+        "revoke" -> RequestParser.parseRevoke(input)
         else -> error("$id: unknown spec method $nativeMethod")
       }
     val fields =

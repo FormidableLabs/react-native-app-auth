@@ -8,6 +8,7 @@ import {
   buildRefreshRequest,
   buildRegisterRequest,
   buildResumePendingAuthorizeRequest,
+  buildRevokeRequest,
 } from './adapter';
 import { configurationError, wrapNativeAuthPromise } from './errors';
 import type {
@@ -25,7 +26,10 @@ import type {
   RegistrationConfiguration,
   RegistrationResponse,
   ResumePendingAuthorizeConfiguration,
+  RevokeAuthConfiguration,
+  RevokeConfiguration,
 } from './types';
+import { validateRevoke } from './revoke';
 import {
   validateAdditionalHeaders,
   validateAuthorizationParameters,
@@ -47,7 +51,6 @@ import {
 
 export { DEFAULT_TIMEOUT_ANDROID, DEFAULT_TIMEOUT_IOS, SECOND_IN_MS } from './constants';
 export { isAppAuthError } from './errors';
-export { revoke } from './revoke';
 export type {
   AdditionalHeaders,
   AndroidBrowser,
@@ -223,6 +226,21 @@ export const refresh = async (
   validateRefreshToken(refreshConfig.refreshToken);
 
   return callNative(module => module.refresh(request));
+};
+
+/**
+ * Revokes a token (RFC 7009) in the native core, which follows no redirect. Resolves when the
+ * endpoint answers 2xx; rejects with `revoke_failed` for any other status (3xx included), a network
+ * failure or the timeout, with `service_configuration_fetch_error` when discovery fails, and with
+ * `configuration_error` for invalid input.
+ */
+export const revoke = async (
+  config: RevokeAuthConfiguration,
+  revokeConfig: RevokeConfiguration
+): Promise<void> => {
+  validateRevoke(config, revokeConfig);
+  const request = buildRevokeRequest(config, revokeConfig);
+  await callNative(module => module.revoke(request));
 };
 
 export const logout = async (

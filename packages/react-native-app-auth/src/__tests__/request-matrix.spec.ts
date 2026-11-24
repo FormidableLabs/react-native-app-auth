@@ -7,6 +7,7 @@ import {
   buildRefreshRequest,
   buildRegisterRequest,
   buildResumePendingAuthorizeRequest,
+  buildRevokeRequest,
 } from '../adapter';
 import * as api from '../index';
 import type { Spec } from '../NativeRNAppAuth';
@@ -21,6 +22,7 @@ jest.mock('react-native', () => {
     refresh: jest.fn(),
     logout: jest.fn(),
     cancel: jest.fn(),
+    revoke: jest.fn(),
   };
   return {
     TurboModuleRegistry: { get: (name: string) => (name === 'RNAppAuth' ? RNAppAuth : null) },
@@ -53,6 +55,7 @@ const builders = {
   resumePendingAuthorize: buildResumePendingAuthorizeRequest as Loose,
   refresh: buildRefreshRequest as Loose,
   logout: buildLogoutRequest as Loose,
+  revoke: buildRevokeRequest as Loose,
 };
 const publicApi = api as unknown as Record<Method, Loose>;
 const nativeModule = TurboModuleRegistry.get('RNAppAuth') as unknown as Record<
