@@ -15,11 +15,15 @@ import com.rnappauth.flow.Settlement
 import com.rnappauth.protocol.AppAuthProtocol
 import com.rnappauth.protocol.AppAuthRequests
 import com.rnappauth.protocol.ConnectionOptions
+import com.rnappauth.protocol.HttpConnectionBuilder
+import com.rnappauth.protocol.Revocation
 import com.rnappauth.requests.AuthorizeRequest
 import com.rnappauth.requests.LogoutRequest
 import com.rnappauth.requests.RefreshRequest
 import com.rnappauth.requests.RegisterRequest
+import com.rnappauth.requests.RevokeRequest
 import com.rnappauth.requests.ServiceConfigurationRequest
+import kotlin.concurrent.thread
 
 /** The [Platform] the module runs on: AppAuth for the protocol, our activities for the browser step. */
 internal class AndroidPlatform(context: Context, currentActivity: () -> Activity?) : Platform {
@@ -65,6 +69,10 @@ internal class AndroidPlatform(context: Context, currentActivity: () -> Activity
     connection: ConnectionOptions,
     done: (Settlement) -> Unit,
   ) = protocol.register(configuration, request, connection, done)
+
+  override fun revoke(endpoint: String, request: RevokeRequest, connection: ConnectionOptions, done: (Settlement) -> Unit) {
+    thread(name = "RNAppAuth revoke") { done(Revocation.post(endpoint, request, HttpConnectionBuilder(connection))) }
+  }
 
   override fun warmUp(authorizationEndpoint: String?, browsers: List<String>?) =
     warmup.warmUp(authorizationEndpoint, browsers)

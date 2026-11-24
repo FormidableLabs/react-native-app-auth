@@ -6,11 +6,14 @@ struct ServiceConfig {
   let issuerPolicy: IssuerPolicy
   /// What a logout needs; nil when the app or the discovery document gave none.
   let endSessionEndpoint: String?
+  /// The discovery document's `revocation_endpoint` when it is a non-empty string.
+  let revocationEndpoint: String?
   let native: Any
 
-  init(issuerPolicy: IssuerPolicy, endSessionEndpoint: String?, native: Any) {
+  init(issuerPolicy: IssuerPolicy, endSessionEndpoint: String?, revocationEndpoint: String? = nil, native: Any) {
     self.issuerPolicy = issuerPolicy
     self.endSessionEndpoint = endSessionEndpoint
+    self.revocationEndpoint = revocationEndpoint
     self.native = native
   }
 }
@@ -77,6 +80,9 @@ protocol Platform: AnyObject {
   func register(
     _ configuration: ServiceConfig, request: RegisterRequest, connection: ConnectionOptions,
     done: @escaping (Settlement) -> Void)
+
+  /// Posts the RFC 7009 request to `endpoint` on a session made for this call (`Revocation.post`).
+  func revoke(endpoint: String, request: RevokeRequest, connection: ConnectionOptions, done: @escaping (Settlement) -> Void)
 
   /// Asks for time to finish one network call in the background; returns its id.
   func beginBackgroundWork(_ name: String) -> Int

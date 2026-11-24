@@ -107,3 +107,20 @@ internal data class LogoutRequest(
   val androidPrefersEphemeralSession: Boolean,
   val androidUseAuthTab: Boolean,
 )
+
+/**
+ * Token revocation (RFC 7009). JS resolves the endpoint choice and the timeout: it sends
+ * [revocationEndpoint] when the app set one, otherwise [issuer], and always a timeout.
+ * [clientSecret] is sent only with [includeBasicAuth].
+ */
+internal data class RevokeRequest(
+  val issuer: String?,
+  val revocationEndpoint: String?,
+  val clientId: String,
+  val clientSecret: String?,
+  val tokenToRevoke: String,
+  val sendClientId: Boolean,
+  val includeBasicAuth: Boolean,
+  val connectionTimeoutMillis: Double,
+  val dangerouslyAllowInsecureHttpRequests: Boolean,
+)

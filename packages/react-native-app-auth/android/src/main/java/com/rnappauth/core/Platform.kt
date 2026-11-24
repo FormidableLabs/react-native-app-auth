@@ -10,6 +10,7 @@ import com.rnappauth.requests.AuthorizeRequest
 import com.rnappauth.requests.LogoutRequest
 import com.rnappauth.requests.RefreshRequest
 import com.rnappauth.requests.RegisterRequest
+import com.rnappauth.requests.RevokeRequest
 import com.rnappauth.requests.ServiceConfigurationRequest
 
 /**
@@ -22,6 +23,8 @@ internal class ServiceConfig(
   val endSessionEndpoint: String?,
   val issuerPolicy: IssuerPolicy,
   val native: Any,
+  /** The discovery document's `revocation_endpoint` when it is a non-empty string; null otherwise. */
+  val revocationEndpoint: String? = null,
 )
 
 internal sealed interface ConfigurationResult {
@@ -98,6 +101,13 @@ internal interface Platform {
   fun refresh(configuration: ServiceConfig, request: RefreshRequest, connection: ConnectionOptions, done: (Settlement) -> Unit)
 
   fun register(configuration: ServiceConfig, request: RegisterRequest, connection: ConnectionOptions, done: (Settlement) -> Unit)
+
+  /**
+   * Posts the revocation of [request] to [endpoint] with [connection]: redirects are not followed,
+   * plain `http://` needs the call's flag, and the timeout is the call's. Settles with `null` for a
+   * 2xx answer, otherwise `revoke_failed`.
+   */
+  fun revoke(endpoint: String, request: RevokeRequest, connection: ConnectionOptions, done: (Settlement) -> Unit)
 
   /**
    * Warms up the browser that [browsers] (`androidAllowCustomBrowsers`) selects, and pre-loads

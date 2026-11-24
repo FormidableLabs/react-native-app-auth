@@ -27,6 +27,13 @@ final class FakePlatform: Platform {
     let done: (Settlement) -> Void
   }
 
+  struct RevokeCall {
+    let endpoint: String
+    let request: RevokeRequest
+    let connection: ConnectionOptions
+    let done: (Settlement) -> Void
+  }
+
   struct Network {
     let configuration: ServiceConfig
     let connection: ConnectionOptions
@@ -37,6 +44,8 @@ final class FakePlatform: Platform {
   var discoveredPolicy = IssuerPolicy.none
   /// The end-session endpoint the next discovery reports.
   var discoveredEndSessionEndpoint: String? = "https://issuer.example/logout"
+  /// The revocation endpoint the next discovery reports for an issuer.
+  var discoveredRevocationEndpoint: (String) -> String? = { "\($0)/revoke" }
   /// When set, discovery fails with it.
   var discoveryFailure: Failure?
   /// When true, discovery waits for the test to call `pendingDiscoveries`.
@@ -54,6 +63,7 @@ final class FakePlatform: Platform {
   private(set) var exchanges: [Exchange] = []
   private(set) var refreshes: [Network] = []
   private(set) var registrations: [Network] = []
+  private(set) var revocations: [RevokeCall] = []
   private(set) var begunWork: [String] = []
   private(set) var endedWork: [Int] = []
   private(set) var warnings: [String] = []
@@ -69,7 +79,10 @@ final class FakePlatform: Platform {
   func fetchConfiguration(issuer: String, connection: ConnectionOptions, done: @escaping (ConfigurationResult) -> Void) {
     discoveries.append(Discovery(issuer: issuer, connection: connection))
     let result: ConfigurationResult =
-      discoveryFailure.map { .failed($0) } ?? .found(ServiceConfig(issuerPolicy: discoveredPolicy, endSessionEndpoint: discoveredEndSessionEndpoint, native: issuer))
+      discoveryFailure.map { .failed($0) } ?? .found(
+        ServiceConfig(
+          issuerPolicy: discoveredPolicy, endSessionEndpoint: discoveredEndSessionEndpoint,
+          revocationEndpoint: discoveredRevocationEndpoint(issuer), native: issuer))
     if deferDiscovery {
       pendingDiscoveries.append { done(result) }
     } else {
@@ -125,6 +138,10 @@ final class FakePlatform: Platform {
     done: @escaping (Settlement) -> Void
   ) {
     registrations.append(Network(configuration: configuration, connection: connection, done: done))
+  }
+
+  func revoke(endpoint: String, request: RevokeRequest, connection: ConnectionOptions, done: @escaping (Settlement) -> Void) {
+    revocations.append(RevokeCall(endpoint: endpoint, request: request, connection: connection, done: done))
   }
 
   func beginBackgroundWork(_ name: String) -> Int {

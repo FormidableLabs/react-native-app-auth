@@ -9,6 +9,7 @@ import com.rnappauth.requests.AuthorizeRequest
 import com.rnappauth.requests.LogoutRequest
 import com.rnappauth.requests.RefreshRequest
 import com.rnappauth.requests.RegisterRequest
+import com.rnappauth.requests.RevokeRequest
 import com.rnappauth.requests.ServiceConfigurationRequest
 
 /**
@@ -32,10 +33,14 @@ internal class FakePlatform : Platform {
 
   class TokenCall(val configuration: ServiceConfig, val connection: ConnectionOptions, val done: (Settlement) -> Unit)
 
+  class Revocation(val endpoint: String, val request: RevokeRequest, val connection: ConnectionOptions, val done: (Settlement) -> Unit)
+
   class Fetch(val issuer: String, val connection: ConnectionOptions, val done: (ConfigurationResult) -> Unit)
 
   var discoveredPolicy = IssuerPolicy("https://issuer.example", required = false)
   var discoveredEndSessionEndpoint: String? = "https://issuer.example/logout"
+  /** The discovered document's revocation endpoint; null means the document names none. */
+  var discoveredRevocationEndpoint: ((String) -> String?) = { issuer -> "$issuer/revoke" }
   var discoveryFailure: Failure? = null
   var holdDiscovery = false
 
@@ -45,6 +50,7 @@ internal class FakePlatform : Platform {
   val exchanges = mutableListOf<Exchange>()
   val refreshes = mutableListOf<TokenCall>()
   val registrations = mutableListOf<TokenCall>()
+  val revocations = mutableListOf<Revocation>()
   val warmUps = mutableListOf<String?>()
   val warmUpBrowsers = mutableListOf<List<String>?>()
   var releases = 0
@@ -80,7 +86,13 @@ internal class FakePlatform : Platform {
         ConfigurationResult.Failed(failure)
       } else {
         ConfigurationResult.Found(
-          ServiceConfig("${fetch.issuer}/authorize", discoveredEndSessionEndpoint, discoveredPolicy, "discovered:${fetch.issuer}"),
+          ServiceConfig(
+            "${fetch.issuer}/authorize",
+            discoveredEndSessionEndpoint,
+            discoveredPolicy,
+            "discovered:${fetch.issuer}",
+            discoveredRevocationEndpoint(fetch.issuer),
+          ),
         )
       },
     )
@@ -128,6 +140,10 @@ internal class FakePlatform : Platform {
 
   override fun register(configuration: ServiceConfig, request: RegisterRequest, connection: ConnectionOptions, done: (Settlement) -> Unit) {
     registrations += TokenCall(configuration, connection, done)
+  }
+
+  override fun revoke(endpoint: String, request: RevokeRequest, connection: ConnectionOptions, done: (Settlement) -> Unit) {
+    revocations += Revocation(endpoint, request, connection, done)
   }
 
   override fun warmUp(authorizationEndpoint: String?, browsers: List<String>?) {

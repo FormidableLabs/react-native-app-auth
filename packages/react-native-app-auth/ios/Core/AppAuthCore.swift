@@ -77,6 +77,37 @@ final class AppAuthCore {
     }
   }
 
+  /// RFC 7009 revocation, with no flow slot. An explicit endpoint is used as it is; otherwise the
+  /// discovery document's `revocation_endpoint`. No headers: the request carries none.
+  func revoke(_ request: RevokeRequest, reply: @escaping Reply) {
+    let connection = ConnectionOptions(
+      headers: [:], timeout: request.timeout, allowInsecureHttp: request.dangerouslyAllowInsecureHttpRequests)
+    network("revoke", reply) { [weak self] done in
+      guard let self else { return }
+      if let explicit = request.revocationEndpoint {
+        self.platform.revoke(endpoint: explicit, request: request, connection: connection, done: done)
+        return
+      }
+      guard let issuer = request.issuer else {
+        done(.rejected(Failure(code: ErrorCode.configurationError, message: "Pass an issuer or a revocationEndpoint")))
+        return
+      }
+      self.platform.fetchConfiguration(issuer: issuer, connection: connection) { [weak self] result in
+        guard let self, !self.invalidated else { return }
+        switch result {
+        case .failed(let failure):
+          done(.rejected(failure))
+        case .found(let configuration):
+          guard let endpoint = configuration.revocationEndpoint else {
+            done(.rejected(Failure(code: ErrorMapping.serviceConfigurationFetchError, message: Self.noRevocationEndpoint)))
+            return
+          }
+          self.platform.revoke(endpoint: endpoint, request: request, connection: connection, done: done)
+        }
+      }
+    }
+  }
+
   func authorize(_ request: AuthorizeRequest, reply: @escaping Reply) {
     let exchange = ConnectionOptions.of(.token, request.connection)
     let discovery = ConnectionOptions.of(.authorize, request.connection)
@@ -171,6 +202,7 @@ final class AppAuthCore {
   }
 
   static let noEndSessionEndpoint = "The service configuration has no endSessionEndpoint"
+  static let noRevocationEndpoint = "The openid config does not specify a revocation endpoint"
 
   private typealias Open = (
     Platform, ServiceConfig, @escaping (String?) -> Bool, @escaping (LaunchOutcome) -> Void, @escaping (Delivery) -> Void

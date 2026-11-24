@@ -18,6 +18,7 @@ import com.rnappauth.requests.PrefetchConfigurationRequest
 import com.rnappauth.requests.RefreshRequest
 import com.rnappauth.requests.RegisterRequest
 import com.rnappauth.requests.ResumePendingAuthorizeRequest
+import com.rnappauth.requests.RevokeRequest
 import com.rnappauth.requests.ServiceConfigurationRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -692,6 +693,126 @@ class AppAuthCoreTest {
 
   private fun endpoints() =
     ServiceConfigurationRequest("https://explicit.example/authorize", "https://explicit.example/token", null, null)
+
+  // ---- Revoke: the endpoint, discovery and the cache; no flow slot ----
+
+  @Test
+  fun revokeUsesAnExplicitEndpointAsIsWithoutDiscovery() {
+    val probe = Probe("revoke")
+    core.revoke(revoke(issuer = "https://issuer.example", endpoint = "https://explicit.example/revoke"), probe::settle)
+    val posted = platform.revocations.single()
+    assertEquals("https://explicit.example/revoke", posted.endpoint)
+    assertTrue(platform.fetches.isEmpty())
+    // An explicit endpoint needs no authorization and token endpoints.
+    assertTrue(platform.explicitConfigurations.isEmpty())
+    posted.done(Settlement.Success(null))
+    assertEquals("null", probe.outcome)
+  }
+
+  @Test
+  fun revokeDiscoversTheEndpointWithItsOwnConnection() {
+    core.revoke(revoke(timeoutSeconds = 4.0, insecure = true), Probe("revoke")::settle)
+    val fetch = platform.fetches.single()
+    assertEquals("https://issuer.example", fetch.issuer)
+    val posted = platform.revocations.single()
+    assertEquals("https://issuer.example/revoke", posted.endpoint)
+    // Revoke sends no custom or additional headers.
+    for (connection in listOf(fetch.connection, posted.connection)) {
+      assertEquals(ConnectionOptions(emptyMap(), 4000, allowInsecureHttp = true), connection)
+    }
+  }
+
+  @Test
+  fun revokeRejectsADiscoveryFailureWithoutPosting() {
+    platform.discoveryFailure = Failure("service_configuration_fetch_error", "Network error")
+    val probe = Probe("revoke")
+    core.revoke(revoke(), probe::settle)
+    assertEquals("error:service_configuration_fetch_error", probe.outcome)
+    assertTrue(platform.revocations.isEmpty())
+  }
+
+  @Test
+  fun revokeRejectsAnHttpIssuerWithoutTheFlagWithoutPosting() {
+    val probe = Probe("revoke")
+    core.revoke(revoke(issuer = "http://issuer.example"), probe::settle)
+    assertEquals("error:service_configuration_fetch_error", probe.outcome)
+    assertTrue(platform.revocations.isEmpty())
+  }
+
+  @Test
+  fun revokeRejectsADocumentWithoutARevocationEndpoint() {
+    platform.discoveredRevocationEndpoint = { null }
+    val failures = mutableListOf<Failure>()
+    core.revoke(revoke()) { settlement -> failures += (settlement as Settlement.Rejected).failure }
+    assertEquals("service_configuration_fetch_error", failures.single().code)
+    assertEquals("The openid config does not specify a revocation endpoint", failures.single().message)
+    assertTrue(platform.revocations.isEmpty())
+  }
+
+  @Test
+  fun revokeUsesTheDocumentPrefetchCached() {
+    core.prefetchConfiguration(prefetch(), Probe("prefetch")::settle)
+    core.revoke(revoke(), Probe("revoke")::settle)
+    assertEquals(1, platform.fetches.size)
+    assertEquals("https://issuer.example/revoke", platform.revocations.single().endpoint)
+  }
+
+  @Test
+  fun endpointsPrefetchRememberedNeitherBlockNorLoseToRevokesDiscovery() {
+    core.prefetchConfiguration(prefetch(serviceConfiguration = endpoints()), Probe("prefetch")::settle)
+    core.revoke(revoke(), Probe("revoke")::settle)
+    assertEquals(1, platform.fetches.size)
+    assertEquals("https://issuer.example/revoke", platform.revocations.single().endpoint)
+    // The remembered endpoints still serve the issuer's other calls.
+    core.refresh(refresh(), Probe("refresh")::settle)
+    assertEquals("explicit:https://explicit.example/authorize", platform.refreshes.single().configuration.native)
+    assertEquals(1, platform.fetches.size)
+  }
+
+  @Test
+  fun revokePassesTheRejectionThrough() {
+    val failures = mutableListOf<Failure>()
+    core.revoke(revoke(endpoint = "https://explicit.example/revoke")) { settlement -> failures += (settlement as Settlement.Rejected).failure }
+    platform.revocations.single().done(Settlement.Rejected(Failure("revoke_failed", "Token revocation failed with HTTP status 307")))
+    assertEquals("Token revocation failed with HTTP status 307", failures.single().message)
+  }
+
+  @Test
+  fun revokeDoesNotTakeTheFlowSlot() {
+    val authorize = Probe("authorize")
+    core.authorize(authorize(), authorize::settle)
+    platform.present()
+    assertEquals(FlowState.AwaitingRedirect, core.flowState)
+    val during = Probe("revoke during authorize")
+    core.revoke(revoke(), during::settle)
+    platform.revocations.single().done(Settlement.Success(null))
+    assertEquals("null", during.outcome)
+    assertEquals(FlowState.AwaitingRedirect, core.flowState)
+    assertEquals("pending", authorize.outcome)
+
+    // A revoke in flight does not block an interactive flow either.
+    val fresh = AppAuthCore(FakePlatform(), RecoveryStash { it.token })
+    fresh.revoke(revoke(), Probe("pending revoke")::settle)
+    fresh.authorize(authorize(), Probe("authorize after revoke")::settle)
+    assertEquals(FlowState.Launching, fresh.flowState)
+  }
+
+  private fun revoke(
+    issuer: String? = "https://issuer.example",
+    endpoint: String? = null,
+    timeoutSeconds: Double = 15.0,
+    insecure: Boolean = false,
+  ) = RevokeRequest(
+    issuer = issuer,
+    revocationEndpoint = endpoint,
+    clientId = "client",
+    clientSecret = null,
+    tokenToRevoke = "token",
+    sendClientId = false,
+    includeBasicAuth = false,
+    connectionTimeoutMillis = timeoutSeconds * 1000,
+    dangerouslyAllowInsecureHttpRequests = insecure,
+  )
 
   private fun authorize(
     issuer: String = "https://issuer.example",

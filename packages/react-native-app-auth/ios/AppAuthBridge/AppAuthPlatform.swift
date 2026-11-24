@@ -65,7 +65,8 @@ final class AppAuthPlatform: Platform {
             .found(
               ServiceConfig(
                 issuerPolicy: Self.issuerPolicy(configuration),
-                endSessionEndpoint: configuration.endSessionEndpoint?.absoluteString, native: configuration)))
+                endSessionEndpoint: configuration.endSessionEndpoint?.absoluteString,
+                revocationEndpoint: Self.revocationEndpoint(configuration), native: configuration)))
         }
       }
     }
@@ -82,6 +83,24 @@ final class AppAuthPlatform: Platform {
     default: supported = false
     }
     return IssuerPolicy(expectedIssuer: document["issuer"] as? String, required: supported)
+  }
+
+  /// AppAuth-iOS has no revocation endpoint property; the document's `revocation_endpoint` when it
+  /// is a non-empty string.
+  static func revocationEndpoint(_ configuration: OIDServiceConfiguration) -> String? {
+    guard let endpoint = configuration.discoveryDocument?.discoveryDictionary["revocation_endpoint"] as? String,
+      !endpoint.isEmpty
+    else { return nil }
+    return endpoint
+  }
+
+  func revoke(endpoint: String, request: RevokeRequest, connection: ConnectionOptions, done: @escaping (Settlement) -> Void) {
+    let session = NetworkSession.make(connection)
+    Revocation.post(endpoint: endpoint, request: request, session: session) { settlement in
+      onMain { done(settlement) }
+    }
+    // The task keeps running; the session goes once it ends.
+    session.finishTasksAndInvalidate()
   }
 
   // MARK: Sessions

@@ -24,6 +24,7 @@ import net.openid.appauth.browser.BrowserMatcher
 /** Builds AppAuth's request and configuration objects from parsed requests, as 9.x built them. */
 internal object AppAuthRequests {
   private const val ISS_PARAMETER_SUPPORTED = "authorization_response_iss_parameter_supported"
+  private const val REVOCATION_ENDPOINT = "revocation_endpoint"
   private val NO_BROWSER = BrowserMatcher { false }
 
   /** Endpoints passed by the app. The issuer check needs a discovered issuer, so it does not apply. */
@@ -47,7 +48,12 @@ internal object AppAuthRequests {
       native.endSessionEndpoint?.toString(),
       issuerPolicy(native),
       native,
+      revocationEndpoint(native),
     )
+
+  /** The document's `revocation_endpoint` when it is a non-empty string; AppAuth does not read it. */
+  fun revocationEndpoint(configuration: AuthorizationServiceConfiguration): String? =
+    (configuration.discoveryDoc?.docJson?.opt(REVOCATION_ENDPOINT) as? String)?.takeIf { it.isNotEmpty() }
 
   /** RFC 9207 policy from the discovery document; none when the endpoints were passed explicitly. */
   fun issuerPolicy(configuration: AuthorizationServiceConfiguration?): IssuerPolicy {

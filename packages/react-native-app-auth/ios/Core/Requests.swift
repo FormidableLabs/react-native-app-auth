@@ -211,3 +211,35 @@ struct LogoutRequest {
     self.iosPrefersEphemeralSession = iosPrefersEphemeralSession
   }
 }
+
+/// RFC 7009 revocation. `revocationEndpoint` wins over discovery from `issuer`. No headers: the
+/// request carries only its timeout and the insecure-http flag.
+struct RevokeRequest {
+  var issuer: String?
+  var revocationEndpoint: String?
+  var clientId: String
+  /// Sent only with `includeBasicAuth`, in an HTTP Basic header.
+  var clientSecret: String?
+  var tokenToRevoke: String
+  var sendClientId: Bool
+  var includeBasicAuth: Bool
+  /// Seconds, resolved in JS.
+  var timeout: TimeInterval
+  var dangerouslyAllowInsecureHttpRequests: Bool
+
+  init(
+    issuer: String?, revocationEndpoint: String? = nil, clientId: String, clientSecret: String? = nil,
+    tokenToRevoke: String, sendClientId: Bool = false, includeBasicAuth: Bool = false, timeout: TimeInterval = 15,
+    dangerouslyAllowInsecureHttpRequests: Bool = false
+  ) {
+    self.issuer = issuer
+    self.revocationEndpoint = revocationEndpoint
+    self.clientId = clientId
+    self.clientSecret = clientSecret
+    self.tokenToRevoke = tokenToRevoke
+    self.sendClientId = sendClientId
+    self.includeBasicAuth = includeBasicAuth
+    self.timeout = timeout
+    self.dangerouslyAllowInsecureHttpRequests = dangerouslyAllowInsecureHttpRequests
+  }
+}

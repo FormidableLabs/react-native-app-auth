@@ -461,6 +461,95 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(platform.endedWork, [1])
   }
 
+  // MARK: - Revoke
+
+  func testRevokeUsesAnExplicitEndpointAsIsWithoutDiscovery() throws {
+    let probe = revoke(endpoint: "https://other.example/oauth/revoke?tenant=a", timeout: 7, insecure: true)
+    XCTAssertEqual(platform.discoveries.count, 0)
+    XCTAssertEqual(platform.explicitConfigurations.count, 0)
+    XCTAssertEqual(platform.revocations.map(\.endpoint), ["https://other.example/oauth/revoke?tenant=a"])
+    XCTAssertEqual(try revocation(0).connection, ConnectionOptions(headers: [:], timeout: 7, allowInsecureHttp: true))
+    try revocation(0).done(.success(nil))
+    XCTAssertEqual(probe.outcome, "null")
+  }
+
+  func testRevokeDiscoversTheEndpointWithItsOwnConnection() throws {
+    let probe = revoke(timeout: 9)
+    XCTAssertEqual(platform.discoveries.map(\.issuer), ["https://issuer.example"])
+    XCTAssertEqual(try XCTUnwrap(platform.discoveries.first).connection, ConnectionOptions(headers: [:], timeout: 9, allowInsecureHttp: false))
+    XCTAssertEqual(platform.revocations.map(\.endpoint), ["https://issuer.example/revoke"])
+    XCTAssertEqual(try revocation(0).connection, try XCTUnwrap(platform.discoveries.first).connection)
+    XCTAssertEqual(try revocation(0).request.tokenToRevoke, "token")
+    try revocation(0).done(.success(nil))
+    XCTAssertEqual(probe.outcome, "null")
+  }
+
+  func testRevokeRejectsADiscoveryFailureWithoutPosting() throws {
+    let failure = Failure(code: ErrorMapping.serviceConfigurationFetchError, message: "offline", nativeError: "The Internet connection appears to be offline.")
+    platform.discoveryFailure = failure
+    let probe = revoke()
+    XCTAssertEqual(probe.failure, failure)
+    XCTAssertEqual(platform.revocations.count, 0)
+  }
+
+  func testRevokeRejectsADocumentWithoutARevocationEndpoint() throws {
+    platform.discoveredRevocationEndpoint = { _ in nil }
+    let probe = revoke()
+    XCTAssertEqual(
+      probe.failure,
+      Failure(code: ErrorMapping.serviceConfigurationFetchError, message: "The openid config does not specify a revocation endpoint"))
+    XCTAssertEqual(platform.revocations.count, 0)
+  }
+
+  func testRevokeWithoutIssuerOrEndpointIsAConfigurationError() throws {
+    let probe = Probe("revoke")
+    core.revoke(RevokeRequest(issuer: nil, clientId: "client", tokenToRevoke: "token"), reply: probe.settle)
+    XCTAssertEqual(probe.code, ErrorCode.configurationError)
+    XCTAssertEqual(platform.discoveries.count + platform.revocations.count, 0)
+    XCTAssertEqual(core.openBackgroundWork, 0)
+  }
+
+  func testRevokePassesTheRejectionThrough() throws {
+    let probe = revoke()
+    let failure = Failure(code: Revocation.revokeFailed, message: "Token revocation failed with HTTP status 400")
+    try revocation(0).done(.rejected(failure))
+    XCTAssertEqual(probe.failure, failure)
+  }
+
+  func testRevokeDoesNotTakeTheFlowSlot() throws {
+    let a = authorize()
+    present(0, state: "s")
+    let probe = revoke()
+    try revocation(0).done(.success(nil))
+    XCTAssertEqual(probe.outcome, "null")
+    XCTAssertEqual(a.outcome, "pending")
+    XCTAssertEqual(core.flowState, .awaitingRedirect)
+  }
+
+  func testRevokeHasItsOwnBackgroundWorkFromBeforeDiscovery() throws {
+    platform.deferDiscovery = true
+    let discovered = revoke()
+    let explicit = revoke(endpoint: "https://issuer.example/r")
+    XCTAssertEqual(platform.begunWork, ["revoke", "revoke"])
+    XCTAssertEqual(core.openBackgroundWork, 2)
+    try revocation(0).done(.success(nil))
+    platform.runPendingDiscoveries()
+    try revocation(1).done(.success(nil))
+    XCTAssertEqual(platform.endedWork, [2, 1])
+    XCTAssertEqual(core.openBackgroundWork, 0)
+    XCTAssertEqual([discovered.outcome, explicit.outcome], ["null", "null"])
+  }
+
+  func testInvalidateDuringRevokeDiscoveryDropsIt() throws {
+    platform.deferDiscovery = true
+    let probe = revoke()
+    core.invalidate()
+    platform.runPendingDiscoveries()
+    XCTAssertEqual(platform.revocations.count, 0)
+    XCTAssertEqual(probe.settlements, 0)
+    XCTAssertEqual(core.openBackgroundWork, 0)
+  }
+
   // MARK: - Configuration errors
 
   func testADiscoveryFailureRejectsTheCall() {
@@ -553,6 +642,20 @@ final class AppAuthCoreTests: XCTestCase {
 
   private func logoutRequest() -> LogoutRequest {
     LogoutRequest(issuer: "https://issuer.example", idToken: "id-token", postLogoutRedirectUrl: "com.example:/logout")
+  }
+
+  private func revocation(_ index: Int) throws -> FakePlatform.RevokeCall {
+    try XCTUnwrap(platform.revocations.indices.contains(index) ? platform.revocations[index] : nil)
+  }
+
+  private func revoke(endpoint: String? = nil, timeout: TimeInterval = 15, insecure: Bool = false) -> Probe {
+    let probe = Probe("revoke")
+    core.revoke(
+      RevokeRequest(
+        issuer: "https://issuer.example", revocationEndpoint: endpoint, clientId: "client", tokenToRevoke: "token",
+        timeout: timeout, dangerouslyAllowInsecureHttpRequests: insecure),
+      reply: probe.settle)
+    return probe
   }
 
   private func authorize(connection: Connection = Connection()) -> Probe {

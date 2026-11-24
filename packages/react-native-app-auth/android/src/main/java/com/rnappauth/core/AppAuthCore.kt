@@ -21,6 +21,7 @@ import com.rnappauth.requests.PrefetchConfigurationRequest
 import com.rnappauth.requests.RefreshRequest
 import com.rnappauth.requests.RegisterRequest
 import com.rnappauth.requests.ResumePendingAuthorizeRequest
+import com.rnappauth.requests.RevokeRequest
 import com.rnappauth.requests.ServiceConfigurationRequest
 import java.util.concurrent.ConcurrentHashMap
 
@@ -124,6 +125,53 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
       when (result) {
         is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
         is ConfigurationResult.Found -> platform.refresh(result.configuration, request, connection, reply::settle)
+      }
+    }
+  }
+
+  /**
+   * Token revocation. It takes no flow slot, like refresh. An explicit endpoint is used as it is;
+   * otherwise the issuer's discovery document names it, from the cache when a cached document does.
+   */
+  fun revoke(request: RevokeRequest, reply: Reply) {
+    val connection =
+      ConnectionOptions.of(
+        null,
+        null,
+        null,
+        request.connectionTimeoutMillis,
+        request.dangerouslyAllowInsecureHttpRequests,
+      )
+    val explicit = request.revocationEndpoint
+    if (explicit != null) {
+      platform.revoke(explicit, request, connection, reply::settle)
+      return
+    }
+    val issuer = request.issuer
+    if (issuer == null) {
+      reply.settle(Settlement.Rejected(Failure(CONFIGURATION_ERROR, "Pass an issuer or a revocationEndpoint")))
+      return
+    }
+    val key = CacheKey(issuer, connection.allowInsecureHttp)
+    val cached = configurations[key]?.revocationEndpoint
+    if (cached != null) {
+      platform.revoke(cached, request, connection, reply::settle)
+      return
+    }
+    // A cached entry without one may hold endpoints prefetch remembered, which name no revocation
+    // endpoint: discover, and keep that entry for the issuer's other calls.
+    platform.fetchConfiguration(issuer, connection) { result ->
+      when (result) {
+        is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
+        is ConfigurationResult.Found -> {
+          configurations.putIfAbsent(key, result.configuration)
+          val endpoint = result.configuration.revocationEndpoint
+          if (endpoint == null) {
+            reply.settle(Settlement.Rejected(Failure(SERVICE_CONFIGURATION_FETCH_ERROR, NO_REVOCATION_ENDPOINT)))
+          } else {
+            platform.revoke(endpoint, request, connection, reply::settle)
+          }
+        }
       }
     }
   }
@@ -341,6 +389,10 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
     const val CONFIGURATION_ERROR = "configuration_error"
 
     const val NO_END_SESSION_ENDPOINT = "The service configuration has no endSessionEndpoint"
+
+    const val SERVICE_CONFIGURATION_FETCH_ERROR = "service_configuration_fetch_error"
+
+    const val NO_REVOCATION_ENDPOINT = "The openid config does not specify a revocation endpoint"
 
     const val DROPPED_LOGOUT_WARNING =
       "A logout finished in the browser after the app was reloaded or restarted, so its result was dropped. " +
