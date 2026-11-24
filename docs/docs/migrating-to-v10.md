@@ -130,9 +130,9 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### SDK 58 support, without AppDelegate changes
 
-- **What changed:** the plugin no longer edits `AppDelegate.swift` or adds a bridging header. Expo autolinking installs the library's `ExpoAdapterRNAppAuth` pod, whose AppDelegate subscriber receives redirect URLs and universal links from Expo's AppDelegate and scene delegate. This works on the SDK 58 template, where 9.x failed to prebuild, and on SDK 57 with or without scenes. The order of `react-native-app-auth` and `expo-build-properties` in the plugins array no longer matters. `enableSceneSupport` is not needed on SDK 58; keep it on SDK 57 scene apps.
+- **What changed:** the plugin no longer edits `AppDelegate.swift` or adds a bridging header. Expo autolinking installs the library's `ExpoAdapterRNAppAuth` pod, whose AppDelegate subscriber receives redirect URLs and universal links from Expo's AppDelegate and scene delegate. This works on the SDK 58 template, where 9.0 failed to prebuild, and on SDK 57 with or without scenes. The order of `react-native-app-auth` and `expo-build-properties` in the plugins array no longer matters. `enableSceneSupport` is not needed on SDK 58; keep it on SDK 57 scene apps.
 - **Who is affected:** Expo apps.
-- **What to do:** run `npx expo prebuild --clean`. It removes the code that the 9.x plugin added to `AppDelegate.swift`; that code keeps working if you leave it. If your `AppDelegate.swift` overrides the URL methods, call `super` there.
+- **What to do:** when you upgrade from 9.0 or earlier, run `npx expo prebuild --clean` to remove the changes that the earlier plugin made to `AppDelegate.swift` and the bridging header. If your `AppDelegate.swift` overrides the URL methods, call `super` there.
 
 ### `Linking` also receives the redirect on SDK 58
 

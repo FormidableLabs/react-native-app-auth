@@ -186,7 +186,7 @@ The plugin adds this line after your existing placeholders and keeps them.
 
 - **`Linking` also gets the redirect on SDK 58.** With `iosCustomBrowser`, JavaScript's `Linking` also receives the OAuth redirect URL that the library has already handled, because Expo's scene forwarding ignores the subscriber's answer. If you handle deep links in JavaScript (Expo Router, React Navigation linking, or your own `Linking` listener), ignore the redirect URL there. The default iOS browser does not send the redirect to `Linking`.
 - **Customized AppDelegate.** If your `AppDelegate.swift` overrides `application(_:open:options:)` or `application(_:continue:restorationHandler:)`, call `super` there, so Expo passes the URL on to its AppDelegate subscribers.
-- **AppDelegate changed by 9.x.** The 9.x plugin added code to `AppDelegate.swift` and a bridging header. That code keeps working, but `npx expo prebuild --clean` removes it.
+- **Upgrade from 9.0 or earlier.** Run `npx expo prebuild --clean` to remove the changes that the earlier plugin made to `AppDelegate.swift` and the bridging header.
 
 **Android**
 
