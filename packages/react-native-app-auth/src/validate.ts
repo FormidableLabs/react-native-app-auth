@@ -166,6 +166,14 @@ export const validateAuthorizationParameters = (parameters: unknown): void => {
   });
 };
 
+// null means unset, like an absent value. Both native parsers treat any other string as Basic.
+export const validateClientAuthMethod = (method: unknown): void => {
+  check(
+    method == null || method === 'basic' || method === 'post',
+    `Config error: clientAuthMethod must be 'basic' or 'post', got ${JSON.stringify(method)}`
+  );
+};
+
 // null means unset, as in 9.x; 0, NaN and Infinity are rejected (9.x let them through).
 export const validateConnectionTimeoutSeconds = (timeout: unknown): void => {
   if (timeout == null) {

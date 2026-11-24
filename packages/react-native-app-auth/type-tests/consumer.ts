@@ -48,6 +48,7 @@ import type {
   RegistrationConfiguration,
   RegistrationResponse,
   ResumePendingAuthorizeConfiguration,
+  RevokeAuthConfiguration,
   RevokeConfiguration,
   ServiceConfiguration,
 } from 'react-native-app-auth';
@@ -129,6 +130,8 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
   const resumedFromConfig = await resumePendingAuthorize(config);
   const resumedCode = await resumePendingAuthorize({ skipCodeExchange: true, connectionTimeoutSeconds: 5 });
   const resumedEither = await resumePendingAuthorize({ skipCodeExchange });
+  // The same header options as authorize, so the interrupted call's options fit.
+  await resumePendingAuthorize({ additionalHeaders: { 'X-Every-Request': 'e' }, clientAuthMethod: 'post' });
 
   // refresh and prefetchConfiguration take either flow's config.
   const refreshed = await refresh(config, { refreshToken: 'refresh-token' });
@@ -142,16 +145,21 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
   await refresh(anyConfig, { refreshToken: 'refresh-token' });
   await prefetchConfiguration(codeConfig);
 
-  const response = await revoke(
+  // revoke resolves nothing on success and rejects with revoke_failed otherwise.
+  const revoked = await revoke(
     { ...config, clientSecret: 'client-secret' },
     { tokenToRevoke: 'access-token', sendClientId: true, includeBasicAuth: true }
   );
-  const status: number = response.status;
-  // revoke follows the native https rule, so it takes the same flag.
-  await revoke(
-    { issuer: 'http://localhost:9010', clientId: 'client-id', dangerouslyAllowInsecureHttpRequests: true },
-    { tokenToRevoke: 'access-token' }
-  );
+  // revoke follows the native https rule and timeout option, so it takes the same keys.
+  const revokeConfig: RevokeAuthConfiguration = {
+    issuer: 'http://localhost:9010',
+    clientId: 'client-id',
+    dangerouslyAllowInsecureHttpRequests: true,
+    connectionTimeoutSeconds: 10,
+  };
+  await revoke(revokeConfig, { tokenToRevoke: 'access-token' });
+  // An authorize configuration is also a revoke configuration.
+  const fromAuthorize: RevokeAuthConfiguration = config;
 
   // clientId is not needed to log out; the browser options are typed.
   const ended = await logout(
@@ -202,14 +210,14 @@ export async function everyPublicCall(skipCodeExchange: boolean) {
     Expect<Equal<typeof refreshed.refreshToken, string | undefined>>,
     Expect<Equal<typeof refreshed.idToken, string | undefined>>,
     Expect<Equal<typeof refreshed.accessTokenExpirationDate, string | undefined>>,
-    Expect<Equal<typeof response, Response>>,
+    Expect<Equal<typeof revoked, void>>,
     Expect<Equal<typeof ended, EndSessionResult>>,
     Expect<Equal<typeof cancelled, boolean>>,
   ];
   return [
     verifier,
     nonce,
-    status,
+    fromAuthorize,
     nextRefreshToken,
     authorizeParameters,
     tokenParameters,
@@ -296,6 +304,8 @@ export function codeIsWiderThanErrorCode(error: AppAuthError): ErrorCode {
 const timeouts: number[] = [SECOND_IN_MS, DEFAULT_TIMEOUT_IOS, DEFAULT_TIMEOUT_ANDROID];
 
 const builtIn: BuiltInParameters = { login_hint: 'user@example.com', display: 'page', prompt: 'login' };
+// OIDC allows several space-separated prompt values.
+const severalPrompts: BuiltInParameters = { prompt: 'login consent' };
 // @ts-expect-error the OIDC parameter is login_hint
 const misspelt: BuiltInParameters = { login_prompt: 'user@example.com' };
 
@@ -320,12 +330,14 @@ export type PublicTypes = [
   RefreshConfiguration,
   RegistrationConfiguration,
   ResumePendingAuthorizeConfiguration,
+  RevokeAuthConfiguration,
   RevokeConfiguration,
   ServiceConfiguration,
 ];
 export {
   bad,
   builtIn,
+  severalPrompts,
   misspelt,
   mockTokens,
   mockCode,

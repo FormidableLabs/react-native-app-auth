@@ -15,7 +15,12 @@ describe('revoke', () => {
     clientId: 'fixture-client',
     serviceConfiguration: { revocationEndpoint: endpoint },
   });
-  const response = { status: 200 };
+  const response = { ok: true, status: 200 };
+  const discoveryDocument = (document: unknown) => ({
+    ok: true,
+    status: 200,
+    json: jest.fn().mockResolvedValue(document),
+  });
   const originalFetch = global.fetch;
   let fetchMock: jest.Mock;
 
@@ -28,28 +33,45 @@ describe('revoke', () => {
     global.fetch = originalFetch;
   });
 
-  it('uses an explicit endpoint without discovery and returns the response unchanged', async () => {
+  it('uses an explicit endpoint without discovery and resolves nothing on success', async () => {
     await expect(
       revoke({ ...config, issuer: 'https://fixture.example' }, { tokenToRevoke: 'fixture-token' })
-    ).resolves.toBe(response);
+    ).resolves.toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'token=fixture-token',
+      signal: expect.any(AbortSignal),
     });
   });
 
+  it.each([200, 204, 299])('resolves nothing for HTTP status %i', async status => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status });
+    await expect(revoke(config, { tokenToRevoke: 'fixture-token' })).resolves.toBeUndefined();
+  });
+
+  it.each([302, 400, 401, 503])(
+    'rejects HTTP status %i with revoke_failed, naming the status',
+    async status => {
+      fetchMock.mockResolvedValueOnce({ ok: false, status });
+      await expect(revoke(config, { tokenToRevoke: 'fixture-token' })).rejects.toMatchObject({
+        code: 'revoke_failed',
+        message: `Token revocation failed with HTTP status ${status}`,
+      });
+    }
+  );
+
   it('discovers the endpoint when only an issuer is configured', async () => {
-    const json = jest.fn().mockResolvedValue({ revocation_endpoint: endpoint });
-    fetchMock.mockResolvedValueOnce({ json });
+    fetchMock.mockResolvedValueOnce(discoveryDocument({ revocation_endpoint: endpoint }));
     await revoke(
       { clientId: config.clientId, issuer: 'https://fixture.example' },
       { tokenToRevoke: 'fixture-token' }
     );
     expect(fetch).toHaveBeenNthCalledWith(
       1,
-      'https://fixture.example/.well-known/openid-configuration'
+      'https://fixture.example/.well-known/openid-configuration',
+      { signal: expect.any(AbortSignal) }
     );
     expect(fetch).toHaveBeenNthCalledWith(
       2,
@@ -58,8 +80,36 @@ describe('revoke', () => {
     );
   });
 
+  // As AppAuth builds the discovery URL on both platforms: one trailing slash is not doubled.
+  it.each([
+    ['https://fixture.example/', 'https://fixture.example/.well-known/openid-configuration'],
+    ['https://fixture.example/realms/app', 'https://fixture.example/realms/app/.well-known/openid-configuration'],
+    ['https://fixture.example/realms/app/', 'https://fixture.example/realms/app/.well-known/openid-configuration'],
+  ])('builds the discovery URL for the issuer %s as native does', async (issuer, discoveryUrl) => {
+    fetchMock.mockResolvedValueOnce(discoveryDocument({ revocation_endpoint: endpoint }));
+    await revoke({ clientId: config.clientId, issuer }, { tokenToRevoke: 'fixture-token' });
+    expect(fetchMock.mock.calls[0][0]).toBe(discoveryUrl);
+  });
+
+  it.each([404, 500])(
+    'rejects a discovery HTTP status %i with service_configuration_fetch_error without posting the token',
+    async status => {
+      fetchMock.mockResolvedValueOnce({ ok: false, status, json: jest.fn() });
+      await expect(
+        revoke(
+          { clientId: config.clientId, issuer: 'https://fixture.example' },
+          { tokenToRevoke: 'fixture-token' }
+        )
+      ).rejects.toMatchObject({
+        code: 'service_configuration_fetch_error',
+        message: `Discovery failed with HTTP status ${status}`,
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it('rejects missing discovery metadata without posting the token', async () => {
-    fetchMock.mockResolvedValueOnce({ json: jest.fn().mockResolvedValue({}) });
+    fetchMock.mockResolvedValueOnce(discoveryDocument({}));
     await expect(
       revoke(
         { clientId: config.clientId, issuer: 'https://fixture.example' },
@@ -72,27 +122,35 @@ describe('revoke', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('preserves discovery network failures without posting the token', async () => {
-    const error = new Error('Fixture network failure');
+  it('codes a discovery network failure and keeps it as the cause, without posting the token', async () => {
+    const error = new TypeError('Fixture network failure');
     fetchMock.mockRejectedValueOnce(error);
     await expect(
       revoke(
         { clientId: config.clientId, issuer: 'https://fixture.example' },
         { tokenToRevoke: 'fixture-token' }
       )
-    ).rejects.toBe(error);
+    ).rejects.toMatchObject({
+      code: 'service_configuration_fetch_error',
+      message: 'Discovery request failed',
+      cause: error,
+    });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects malformed discovery JSON without posting the token', async () => {
+  it('codes malformed discovery JSON and keeps it as the cause, without posting the token', async () => {
     const error = new SyntaxError('Fixture invalid JSON');
-    fetchMock.mockResolvedValueOnce({ json: jest.fn().mockRejectedValue(error) });
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: jest.fn().mockRejectedValue(error) });
     await expect(
       revoke(
         { clientId: config.clientId, issuer: 'https://fixture.example' },
         { tokenToRevoke: 'fixture-token' }
       )
-    ).rejects.toBe(error);
+    ).rejects.toMatchObject({
+      code: 'service_configuration_fetch_error',
+      message: 'The discovery document is not valid JSON',
+      cause: error,
+    });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -175,16 +233,99 @@ describe('revoke', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('keeps the network error of a failed revocation as the cause', async () => {
+  it('rejects a network failure with revoke_failed and keeps it as the cause', async () => {
     const failure = new TypeError('Fixture network failure');
     fetchMock.mockRejectedValueOnce(failure);
     const rejection = await revoke(config, { tokenToRevoke: 'fixture-token' }).catch(
       (error: unknown) => error
     );
     expect(rejection).toBeInstanceOf(Error);
-    expect(rejection).toMatchObject({ message: 'Failed to revoke token', cause: failure });
+    expect(rejection).toMatchObject({
+      code: 'revoke_failed',
+      message: 'Token revocation request failed',
+      cause: failure,
+    });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  describe('the timeout', () => {
+    // A fetch that settles only when its signal aborts, as React Native's fetch does.
+    const hangingFetch = (_url: string, init: { signal: AbortSignal }) =>
+      new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(new Error('Aborted')));
+      });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const settle = async (call: Promise<unknown>, seconds: number) => {
+      const outcome = call.then(
+        () => 'resolved',
+        (error: unknown) => error
+      );
+      await jest.advanceTimersByTimeAsync(seconds * 1000 - 1);
+      expect(jest.getTimerCount()).toBe(1);
+      await jest.advanceTimersByTimeAsync(1);
+      return outcome;
+    };
+
+    it('defaults to 15 seconds, the Android default, on both platforms', async () => {
+      fetchMock.mockImplementationOnce(hangingFetch);
+      const rejection = await settle(revoke(config, { tokenToRevoke: 'fixture-token' }), 15);
+      expect(rejection).toMatchObject({
+        code: 'revoke_failed',
+        message: 'Token revocation timed out after 15 seconds',
+      });
+    });
+
+    it('takes connectionTimeoutSeconds', async () => {
+      fetchMock.mockImplementationOnce(hangingFetch);
+      const rejection = await settle(
+        revoke({ ...config, connectionTimeoutSeconds: 2.5 }, { tokenToRevoke: 'fixture-token' }),
+        2.5
+      );
+      expect(rejection).toMatchObject({
+        code: 'revoke_failed',
+        message: 'Token revocation timed out after 2.5 seconds',
+      });
+    });
+
+    it('applies to discovery, which then rejects without posting the token', async () => {
+      fetchMock.mockImplementationOnce(hangingFetch);
+      const rejection = await settle(
+        revoke(
+          { clientId: config.clientId, issuer: 'https://fixture.example', connectionTimeoutSeconds: 3 },
+          { tokenToRevoke: 'fixture-token' }
+        ),
+        3
+      );
+      expect(rejection).toMatchObject({
+        code: 'service_configuration_fetch_error',
+        message: 'Discovery timed out after 3 seconds',
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears its timer when the request settles', async () => {
+      await revoke(config, { tokenToRevoke: 'fixture-token' });
+      expect(jest.getTimerCount()).toBe(0);
+    });
+  });
+
+  it.each([0, -1, NaN, '5'])(
+    'rejects connectionTimeoutSeconds %p before making a request',
+    async connectionTimeoutSeconds => {
+      await expect(
+        revoke(unchecked({ ...config, connectionTimeoutSeconds }), { tokenToRevoke: 'fixture-token' })
+      ).rejects.toMatchObject({ code: 'configuration_error' });
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  );
 
   it('rejects a missing token before making a request', async () => {
     await expect(revoke(config, unchecked({}))).rejects.toThrow('Please include the token to revoke');
@@ -195,9 +336,7 @@ describe('revoke', () => {
     const insecureMessage =
       'Only https connections are permitted; set dangerouslyAllowInsecureHttpRequests to allow http';
     const discovered = (revocationEndpoint: string) =>
-      fetchMock.mockResolvedValueOnce({
-        json: jest.fn().mockResolvedValue({ revocation_endpoint: revocationEndpoint }),
-      });
+      fetchMock.mockResolvedValueOnce(discoveryDocument({ revocation_endpoint: revocationEndpoint }));
 
     it.each(['http://fixture.example/revoke', 'HTTP://fixture.example/revoke'])(
       'rejects the configured endpoint %s without sending the token',
@@ -251,7 +390,7 @@ describe('revoke', () => {
         { clientId: config.clientId, issuer: 'http://fixture.example', dangerouslyAllowInsecureHttpRequests: true },
         { tokenToRevoke: 'fixture-token' }
       );
-      expect(fetch).toHaveBeenNthCalledWith(1, 'http://fixture.example/.well-known/openid-configuration');
+      expect(fetch).toHaveBeenNthCalledWith(1, 'http://fixture.example/.well-known/openid-configuration', expect.anything());
       expect(fetch).toHaveBeenNthCalledWith(2, 'http://fixture.example/revoke', expect.objectContaining({ method: 'POST' }));
     });
 

@@ -109,7 +109,8 @@
       "configuration_error": { "when": "serviceConfiguration could not be converted", "ios": "never (JS validates)", "android": "prefetch and register", "10.0": "both, from the native parsers, for any malformed request", "platforms": ["ios", "android"] },
       "authentication_in_progress": { "when": "an interactive flow is already in flight (I3)", "ios": "never (second call corrupts the first)", "android": "authorize only", "10.0": "both, authorize and logout", "platforms": ["ios", "android"] },
       "user_cancelled": { "when": "the person dismissed the browser or sheet", "ios": "n/a (authentication_failed today)", "android": "n/a (authentication_error today)", "10.0": "both", "platforms": ["ios", "android"] },
-      "flow_cancelled": { "when": "cancel() ended the flow", "ios": "n/a", "android": "n/a", "10.0": "both", "platforms": ["ios", "android"] }
+      "flow_cancelled": { "when": "cancel() ended the flow", "ios": "n/a", "android": "n/a", "10.0": "both", "platforms": ["ios", "android"] },
+      "revoke_failed": { "when": "revoke got a non-2xx status, a network failure or its timeout", "ios": "n/a (resolved the Response; a network failure had no code)", "android": "n/a (resolved the Response; a network failure had no code)", "10.0": "both, raised by JS (revoke makes no native call)", "platforms": [] }
     }
   },
   "divergences": [

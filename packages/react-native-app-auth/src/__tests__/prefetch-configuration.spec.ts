@@ -113,11 +113,20 @@ describe('prefetchConfiguration', () => {
   });
 
   it.each<PlatformOSType>(['ios', 'web'])(
-    'resolves false on %s without validating or calling native, as 9.x did nothing there',
+    'resolves false on %s without calling native, as 9.x did nothing there',
     async platform => {
       setPlatform(platform);
-      await expect(prefetchConfiguration(unchecked({ ...config, clientId: 7 }))).resolves.toBe(
-        false
+      await expect(prefetchConfiguration(config)).resolves.toBe(false);
+      expect(nativePrefetch).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each<PlatformOSType>(['ios', 'web'])(
+    'rejects an invalid configuration on %s too, so it is found before Android',
+    async platform => {
+      setPlatform(platform);
+      await expect(prefetchConfiguration(unchecked({ ...config, clientId: 7 }))).rejects.toMatchObject(
+        { code: 'configuration_error', message: 'Config error: clientId must be a string' }
       );
       expect(nativePrefetch).not.toHaveBeenCalled();
     }

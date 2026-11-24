@@ -27,7 +27,13 @@ type MatrixCase = {
   platforms: Platforms[];
   args: unknown[];
 };
-type Field = 'customHeaders' | 'additionalHeaders' | 'connectionTimeoutSeconds';
+type Field =
+  | 'customHeaders'
+  | 'additionalHeaders'
+  | 'connectionTimeoutSeconds'
+  | 'clientAuthMethod'
+  | 'additionalParameters';
+const bothPlatforms: Platforms[] = ['ios', 'android'];
 
 const cases = matrix.cases as unknown as MatrixCase[];
 const publicApi = api as unknown as Record<string, (...args: unknown[]) => unknown>;
@@ -35,7 +41,9 @@ const nativeModule = TurboModuleRegistry.get('RNAppAuth') as unknown as Record<s
 
 // One row per (call, platform) for each call whose configuration takes the field in the matrix,
 // on each platform where that call reaches native code. The base arguments are the matrix row's.
-const callsTaking = (field: Field) => {
+// `everyPlatform` adds the platforms where the call answers in JS: a bad configuration rejects
+// there too, so an app that tests on iOS first finds it.
+const callsTaking = (field: Field, everyPlatform = false) => {
   const byMethod = new Map<string, MatrixCase>();
   for (const entry of cases) {
     const config = entry.args[0];
@@ -44,7 +52,11 @@ const callsTaking = (field: Field) => {
     }
   }
   return [...byMethod.values()].flatMap(entry =>
-    entry.platforms.map(platform => ({ method: entry.method, platform, entry }))
+    (everyPlatform ? bothPlatforms : entry.platforms).map(platform => ({
+      method: entry.method,
+      platform,
+      entry,
+    }))
   );
 };
 
@@ -102,6 +114,7 @@ describe('validation is the same for every call that takes the option', () => {
       'prefetchConfiguration',
       'refresh',
       'register',
+      'resumePendingAuthorize',
     ]);
     expect(methods('connectionTimeoutSeconds')).toStrictEqual([
       'authorize',
@@ -110,15 +123,29 @@ describe('validation is the same for every call that takes the option', () => {
       'register',
       'resumePendingAuthorize',
     ]);
+    expect(methods('clientAuthMethod')).toStrictEqual([
+      'authorize',
+      'prefetchConfiguration',
+      'refresh',
+      'resumePendingAuthorize',
+    ]);
+    expect(methods('additionalParameters')).toStrictEqual([
+      'authorize',
+      'logout',
+      'prefetchConfiguration',
+      'refresh',
+      'register',
+      'resumePendingAuthorize',
+    ]);
   });
 
-  describe.each(callsTaking('additionalHeaders'))('$method on $platform', ({ method, platform, entry }) => {
+  describe.each(callsTaking('additionalHeaders', true))('$method on $platform', ({ method, platform, entry }) => {
     it.each(badHeaderMaps)('rejects additionalHeaders with %s before native code', async (_, headers) => {
       await expectConfigError(method, platform, withField(entry, 'additionalHeaders', headers));
     });
   });
 
-  describe.each(callsTaking('customHeaders'))('$method on $platform', ({ method, platform, entry }) => {
+  describe.each(callsTaking('customHeaders', true))('$method on $platform', ({ method, platform, entry }) => {
     describe.each(['authorize', 'token', 'register'])('customHeaders.%s', kind => {
       it.each(badHeaderMaps)('rejects %s before native code', async (_, headers) => {
         await expectConfigError(method, platform, withField(entry, 'customHeaders', { [kind]: headers }));
@@ -126,7 +153,7 @@ describe('validation is the same for every call that takes the option', () => {
     });
   });
 
-  describe.each(callsTaking('connectionTimeoutSeconds'))(
+  describe.each(callsTaking('connectionTimeoutSeconds', true))(
     '$method on $platform',
     ({ method, platform, entry }) => {
       it.each([0, -1, NaN, Infinity, -Infinity])(
@@ -135,7 +162,12 @@ describe('validation is the same for every call that takes the option', () => {
           await expectConfigError(method, platform, withField(entry, 'connectionTimeoutSeconds', timeout));
         }
       );
+    }
+  );
 
+  describe.each(callsTaking('connectionTimeoutSeconds'))(
+    '$method on $platform',
+    ({ method, platform, entry }) => {
       // null is not in the types; it meant "unset" in 9.x and still does.
       it.each([undefined, null, 0.5, 7])('accepts connectionTimeoutSeconds %p', async timeout => {
         setPlatform(platform);
@@ -145,4 +177,41 @@ describe('validation is the same for every call that takes the option', () => {
       });
     }
   );
+
+  // Both native parsers read any string and treat everything but "post" as Basic, so JS is the
+  // only place an unknown method can be caught.
+  describe.each(callsTaking('clientAuthMethod', true))('$method on $platform', ({ method, platform, entry }) => {
+    it.each(['none', 'client_secret_post', 'POST', '', false, 1])(
+      'rejects clientAuthMethod %p before native code',
+      async value => {
+        await expectConfigError(method, platform, withField(entry, 'clientAuthMethod', value));
+      }
+    );
+  });
+
+  describe.each(callsTaking('clientAuthMethod'))('$method on $platform', ({ method, platform, entry }) => {
+    it.each(['basic', 'post', undefined, null])('accepts clientAuthMethod %p', async value => {
+      setPlatform(platform);
+      resetNative();
+      await call(method, withField(entry, 'clientAuthMethod', value));
+      expect(nativeCalls()).toStrictEqual([entry.nativeMethod]);
+    });
+  });
+
+  // Decision, not accident: only authorize refuses the parameters the library sends itself. The
+  // other calls pass them to native code as they are.
+  describe.each(callsTaking('additionalParameters'))('$method on $platform', ({ method, platform, entry }) => {
+    const refuses = method === 'authorize';
+    it(`${refuses ? 'rejects' : 'sends'} a reserved additionalParameters key`, async () => {
+      const args = withField(entry, 'additionalParameters', { client_id: 'other' });
+      if (refuses) {
+        await expectConfigError(method, platform, args);
+      } else {
+        setPlatform(platform);
+        resetNative();
+        await call(method, args);
+        expect(nativeCalls()).toStrictEqual([entry.nativeMethod]);
+      }
+    });
+  });
 });

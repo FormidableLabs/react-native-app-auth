@@ -65,14 +65,32 @@ describe('resumePendingAuthorize', () => {
     expect(nativeResume).not.toHaveBeenCalled();
   });
 
+  it('rejects an invalid configuration on iOS too, so it is found before Android', async () => {
+    setPlatform('ios');
+    await expect(
+      resumePendingAuthorize(unchecked({ connectionTimeoutSeconds: '5' }))
+    ).rejects.toMatchObject({ code: 'configuration_error' });
+    expect(nativeResume).not.toHaveBeenCalled();
+  });
+
   it('validates transport options before claiming the native result', async () => {
     await expect(
       resumePendingAuthorize(unchecked({ customHeaders: { unknown: {} } }))
     ).rejects.toMatchObject({ code: 'configuration_error' });
     await expect(
+      resumePendingAuthorize(unchecked({ additionalHeaders: { 'X-Ok': 7 } }))
+    ).rejects.toMatchObject({ code: 'configuration_error' });
+    await expect(
       resumePendingAuthorize(unchecked({ connectionTimeoutSeconds: '5' }))
     ).rejects.toMatchObject({ code: 'configuration_error' });
     expect(nativeResume).not.toHaveBeenCalled();
+  });
+
+  it('sends additionalHeaders for the code exchange, as authorize does', async () => {
+    await resumePendingAuthorize({ additionalHeaders: { 'X-Every-Request': 'e' } });
+    expect(nativeResume).toHaveBeenCalledWith(
+      expect.objectContaining({ additionalHeaders: { 'X-Every-Request': 'e' } })
+    );
   });
 
   it('preserves the native error normalization used by authorize', async () => {

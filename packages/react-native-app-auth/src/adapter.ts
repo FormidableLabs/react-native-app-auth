@@ -102,6 +102,7 @@ export const buildResumePendingAuthorizeRequest = (
 ): ResumePendingAuthorizeRequest =>
   definedOnly({
     customHeaders: config.customHeaders,
+    additionalHeaders: config.additionalHeaders,
     connectionTimeoutSeconds: config.connectionTimeoutSeconds,
     dangerouslyAllowInsecureHttpRequests: withDefault(
       config.dangerouslyAllowInsecureHttpRequests,

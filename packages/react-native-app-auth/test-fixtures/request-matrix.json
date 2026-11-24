@@ -608,6 +608,9 @@
               "X-Register": "r"
             }
           },
+          "additionalHeaders": {
+            "X-Every-Request": "e"
+          },
           "connectionTimeoutSeconds": 7
         }
       ],
@@ -622,6 +625,9 @@
           "register": {
             "X-Register": "r"
           }
+        },
+        "additionalHeaders": {
+          "X-Every-Request": "e"
         },
         "connectionTimeoutSeconds": 7,
         "dangerouslyAllowInsecureHttpRequests": true,

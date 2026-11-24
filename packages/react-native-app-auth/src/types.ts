@@ -72,7 +72,8 @@ export interface RegistrationResponse {
 export interface BuiltInParameters {
   display?: 'page' | 'popup' | 'touch' | 'wap';
   login_hint?: string;
-  prompt?: 'consent' | 'login' | 'none' | 'select_account';
+  /** 10.0: also takes any string, for several space-separated values such as `'login consent'`. */
+  prompt?: 'consent' | 'login' | 'none' | 'select_account' | (string & {});
 }
 
 export type BaseAuthConfiguration = BaseConfiguration & { clientId: string };
@@ -201,6 +202,16 @@ export interface RefreshResult {
   tokenType: string;
 }
 
+/** 10.0: named (was an inline type). Every `AuthConfiguration` is one, so the same object fits. */
+export type RevokeAuthConfiguration = BaseAuthConfiguration & {
+  /** Needed for `includeBasicAuth`. */
+  clientSecret?: string;
+  /** 10.0: allows plain `http://` for discovery and the revocation endpoint. */
+  dangerouslyAllowInsecureHttpRequests?: boolean;
+  /** 10.0: applies to revoke. Default 15 seconds on both platforms. */
+  connectionTimeoutSeconds?: number;
+};
+
 export interface RevokeConfiguration {
   tokenToRevoke: string;
   sendClientId?: boolean;
@@ -229,6 +240,8 @@ export type ResumePendingAuthorizeConfiguration = {
   skipCodeExchange?: boolean;
   dangerouslyAllowInsecureHttpRequests?: boolean;
   customHeaders?: CustomHeaders;
+  /** 10.0: new. Applied to the code exchange, as in authorize. */
+  additionalHeaders?: AdditionalHeaders;
   connectionTimeoutSeconds?: number;
 };
 
@@ -276,7 +289,9 @@ export type AppAuthErrorCode =
    *  `authentication_error` (Android) for that case. */
   | 'user_cancelled'
   /** 10.0: the app cancelled the authorize or logout in flight with `cancel()`. */
-  | 'flow_cancelled';
+  | 'flow_cancelled'
+  /** 10.0: `revoke` got a status other than 2xx, a network failure or a timeout. Raised by JS. */
+  | 'revoke_failed';
 
 export type ErrorCode =
   | OAuthAuthorizationErrorCode
@@ -302,8 +317,8 @@ export interface AppAuthError extends Error {
  *   resumePendingAuthorize(config?: ResumePendingAuthorizeConfiguration & { skipCodeExchange?: false }): Promise<AuthorizeTokenResult | null>;
  *   resumePendingAuthorize(config?: ResumePendingAuthorizeConfiguration): Promise<AuthorizeResult | null>;
  *   refresh(config: AnyAuthConfiguration, refreshConfig: RefreshConfiguration): Promise<RefreshResult>;
- *   revoke(config: BaseAuthConfiguration & { clientSecret?: string; dangerouslyAllowInsecureHttpRequests?: boolean },
- *          revokeConfig: RevokeConfiguration): Promise<Response>;                  // 10.0: typed as it behaves (was Promise<void>);
+ *   revoke(config: RevokeAuthConfiguration, revokeConfig: RevokeConfiguration): Promise<void>;
+ *                                                                                  // 10.0: rejects revoke_failed unless 2xx;
  *                                                                                  // http only with the flag
  *   logout(config: EndSessionConfiguration, logoutConfig: LogoutConfiguration): Promise<EndSessionResult>;
  *   cancel(): Promise<boolean>;                                                    // 10.0: new

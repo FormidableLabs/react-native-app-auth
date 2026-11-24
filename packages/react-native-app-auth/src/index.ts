@@ -29,6 +29,7 @@ import type {
 import {
   validateAdditionalHeaders,
   validateAuthorizationParameters,
+  validateClientAuthMethod,
   validateClientId,
   validateConfigurationObject,
   validateConnectionTimeoutSeconds,
@@ -78,6 +79,7 @@ export type {
   RegistrationConfiguration,
   RegistrationResponse,
   ResumePendingAuthorizeConfiguration,
+  RevokeAuthConfiguration,
   RevokeConfiguration,
   ServiceConfiguration,
 } from './types';
@@ -107,21 +109,21 @@ const callNative = <T>(call: (module: Spec) => Promise<unknown>): Promise<T> =>
 
 /**
  * Resolves `true` when Android's native prefetch settles successfully and `false` when it rejects.
- * Other platforms resolve `false` without a native call.
+ * Other platforms check the configuration, then resolve `false` without a native call.
  */
 export const prefetchConfiguration = async (config: AnyAuthConfiguration): Promise<boolean> => {
   validateConfigurationObject(config, 'configuration');
   const request = buildPrefetchConfigurationRequest(config);
-  if (Platform.OS !== 'android') {
-    return false;
-  }
-
   validateIssuerOrServiceConfigurationEndpoints(config.issuer, config.serviceConfiguration);
   validateClientId(config.clientId);
   validateRedirectUrl(config.redirectUrl);
   validateHeaders(config.customHeaders);
   validateAdditionalHeaders(config.additionalHeaders);
   validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
+  validateClientAuthMethod(config.clientAuthMethod);
+  if (Platform.OS !== 'android') {
+    return false;
+  }
 
   // The linking error rejects; only the native promise maps to false.
   const pending = nativeModule().prefetchConfiguration(request);
@@ -169,12 +171,16 @@ export async function authorize(config: AnyAuthConfiguration): Promise<Authorize
   validateHeaders(config.customHeaders);
   validateAdditionalHeaders(config.additionalHeaders);
   validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
+  validateClientAuthMethod(config.clientAuthMethod);
   validateAuthorizationParameters(config.additionalParameters);
 
   return callNative(module => module.authorize(request));
 }
 
-/** Android only: claims an authorization result orphaned by process death. Other platforms resolve `null`. */
+/**
+ * Android only: claims an authorization result orphaned by process death. Other platforms check
+ * the configuration, then resolve `null`.
+ */
 export function resumePendingAuthorize(
   config: ResumePendingAuthorizeConfiguration & { skipCodeExchange: true }
 ): Promise<AuthorizeCodeResult | null>;
@@ -189,12 +195,13 @@ export async function resumePendingAuthorize(
 ): Promise<AuthorizeResult | null> {
   validateConfigurationObject(config, 'configuration');
   const request = buildResumePendingAuthorizeRequest(config);
+  validateHeaders(config.customHeaders);
+  validateAdditionalHeaders(config.additionalHeaders);
+  validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
+  validateClientAuthMethod(config.clientAuthMethod);
   if (Platform.OS !== 'android') {
     return null;
   }
-
-  validateHeaders(config.customHeaders);
-  validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
 
   return callNative(module => module.resumePendingAuthorize(request));
 }
@@ -212,6 +219,7 @@ export const refresh = async (
   validateHeaders(config.customHeaders);
   validateAdditionalHeaders(config.additionalHeaders);
   validateConnectionTimeoutSeconds(config.connectionTimeoutSeconds);
+  validateClientAuthMethod(config.clientAuthMethod);
   validateRefreshToken(refreshConfig.refreshToken);
 
   return callNative(module => module.refresh(request));
