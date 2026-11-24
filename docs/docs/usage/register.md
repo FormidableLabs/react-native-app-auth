@@ -19,7 +19,7 @@ const registerResult = await register(registerConfig);
 
 #### registerConfig
 
-- **issuer** or **serviceConfiguration** with a `registrationEndpoint` - as in the [configuration](./config#provider-endpoints)
+- **issuer** or **serviceConfiguration** - as in the [configuration](./config#provider-endpoints). An explicit `serviceConfiguration` needs `authorizationEndpoint` and `tokenEndpoint` as well as `registrationEndpoint`, on both platforms
 - **redirectUrls** - (`string[]`) Required. Every redirect URL your client will use.
 - **responseTypes** - (`string[]`) the [OAuth 2.0 response types](https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html) your client will use.
 - **grantTypes** - (`string[]`) the [OAuth 2.0 grant types](https://oauth.net/2/grant-types/) your client will use.

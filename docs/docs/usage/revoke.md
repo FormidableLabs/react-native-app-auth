@@ -15,21 +15,28 @@ const config = {
   clientSecret: '<YOUR_CLIENT_SECRET>', // only for includeBasicAuth
 };
 
-const response = await revoke(config, {
-  tokenToRevoke: `<TOKEN_TO_REVOKE>`,
-  includeBasicAuth: true,
-  sendClientId: true,
-});
-if (!response.ok) {
-  // the provider refused the request
+try {
+  await revoke(config, {
+    tokenToRevoke: `<TOKEN_TO_REVOKE>`,
+    includeBasicAuth: true,
+    sendClientId: true,
+  });
+} catch (error) {
+  // error.code is 'revoke_failed', 'service_configuration_fetch_error' or 'configuration_error'
 }
 ```
 
-`revoke` reads `issuer` or `serviceConfiguration`, `clientId`, `clientSecret` and `dangerouslyAllowInsecureHttpRequests` from the config, so you can pass the config you use for `authorize`.
+`revoke` reads `issuer` or `serviceConfiguration`, `clientId`, `clientSecret`, `dangerouslyAllowInsecureHttpRequests` and `connectionTimeoutSeconds` from the config, so you can pass the config you use for `authorize`. In TypeScript, the config type is `RevokeAuthConfiguration`; every `AuthConfiguration` is one.
 
 :::warning[Plain `http://` is refused]
 
-`revoke` sends nothing to a plain `http://` issuer or revocation endpoint, configured or discovered, unless `dangerouslyAllowInsecureHttpRequests` is `true`. This is the rule of the native calls, on both platforms. Without the flag it rejects with `configuration_error` before sending anything; schemes other than `http` and `https` are always refused. Only the first URL is checked: `fetch` follows redirects, and React Native offers no way to stop it.
+`revoke` sends nothing to a plain `http://` issuer or revocation endpoint, configured or discovered, unless `dangerouslyAllowInsecureHttpRequests` is `true`. This is the rule of the native calls, on both platforms. Without the flag it rejects with `configuration_error` before sending anything; schemes other than `http` and `https` are always refused.
+
+:::
+
+:::note[`revoke` follows redirects]
+
+The native calls follow no HTTP redirects. `revoke` uses React Native's `fetch`, which follows them on both platforms and has no option to refuse them. So only the first URL is checked against the rule above. Configure the final revocation URL, not one that redirects.
 
 :::
 
@@ -43,6 +50,12 @@ The Basic header is built as for the token endpoint ([RFC 6749 section 2.3.1](ht
 
 #### Result
 
-`revoke` runs in JavaScript with `fetch`, not in the native module. It resolves the `fetch` `Response` of the revocation request, also when the provider answers with an HTTP error, so check `response.ok`. If the revocation request cannot be sent, it rejects with `Error('Failed to revoke token')`, whose `cause` is the original error. A failure to fetch or parse the discovery document rejects with the original error, not wrapped.
+`revoke` runs in JavaScript with `fetch`, not in the native module. It resolves with no value when the revocation endpoint answers with a 2xx status. RFC 7009 has the server answer 200 also for a token that is already invalid. Otherwise it rejects:
 
-Without a `revocationEndpoint` in `serviceConfiguration`, every call fetches the issuer's discovery document first. `customHeaders`, `additionalHeaders` and `connectionTimeoutSeconds` do not apply to `revoke`.
+- `revoke_failed` - the endpoint answered with another status (the message names it, for example `Token revocation failed with HTTP status 400`), the request could not be sent (the original error is the `cause`), or it timed out.
+- `service_configuration_fetch_error` - the discovery document could not be fetched, had a status other than 2xx, was not valid JSON, had no `revocation_endpoint`, or timed out. Nothing is sent to a revocation endpoint.
+- `configuration_error` - the input is invalid, before any request.
+
+Without a `revocationEndpoint` in `serviceConfiguration`, every call fetches the issuer's discovery document first, at `<issuer>/.well-known/openid-configuration`. A trailing slash on the issuer is not doubled, as in the native calls.
+
+`connectionTimeoutSeconds` bounds each request (discovery and revocation). The default is 15 seconds on both platforms, the Android default of the native calls. `customHeaders` and `additionalHeaders` do not apply to `revoke`.

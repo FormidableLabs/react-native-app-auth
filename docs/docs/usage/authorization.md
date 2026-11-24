@@ -149,6 +149,6 @@ Call it before you start any new `authorize()`. A new authorize or logout discar
 
 :::
 
-Pass the same configuration as the interrupted `authorize`. The library does not save the client secret or the exchange options with the browser result, so your app supplies them again. `additionalParameters`, `clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`, `customHeaders` and `connectionTimeoutSeconds` mean the same as in `authorize`. With `skipCodeExchange: true`, recovery returns the authorization code, the original PKCE verifier and nonce without exchanging the code.
+Pass the same configuration as the interrupted `authorize`. The library does not save the client secret or the exchange options with the browser result, so your app supplies them again. `additionalParameters`, `clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`, `customHeaders`, `additionalHeaders` and `connectionTimeoutSeconds` mean the same as in `authorize`. On iOS, `resumePendingAuthorize` checks the configuration, then resolves `null`; an invalid configuration rejects with `configuration_error` on every platform. With `skipCodeExchange: true`, recovery returns the authorization code, the original PKCE verifier and nonce without exchanging the code.
 
 A waiting result is claimed once: later calls resolve `null`, even after a failed exchange. If recovery fails, start a new sign-in. A running `authorize()` receives its own result; `resumePendingAuthorize` does not touch it.

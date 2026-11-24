@@ -20,7 +20,7 @@ const config = {
 const prefetched = await prefetchConfiguration(config);
 ```
 
-It resolves a boolean: `true` when Android fetched (or already had) the configuration, and `false` when that failed. Development builds log why it failed. On iOS it does nothing and resolves `false`. Treat the value as information: `authorize` fetches the configuration itself when it needs to.
+It resolves a boolean: `true` when Android fetched (or already had) the configuration, and `false` when that failed. Development builds log why it failed. On iOS it checks the configuration, then resolves `false` without a request. An invalid configuration rejects with `configuration_error` on every platform, so you find it before you test on Android. Treat the value as information: `authorize` fetches the configuration itself when it needs to.
 
 With `warmAndPrefetchChrome: true`, Android also warms up the browser that `authorize` would open for the same `androidAllowCustomBrowsers` and preloads the authorization endpoint. A browser chosen as a full app (`chrome`, `firefox`, `samsung`) is not warmed up.
 

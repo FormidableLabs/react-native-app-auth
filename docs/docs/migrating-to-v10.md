@@ -16,6 +16,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Results:** `idToken`, `refreshToken` and `accessTokenExpirationDate` can be absent. After `refresh`, keep the old refresh token when the result has none. Every `additionalParameters` map is always present.
 - **Errors:** a closed browser is now `user_cancelled` on both platforms. Configuration errors reject with `configuration_error` and never throw synchronously.
 - **Android:** sign-in opens in an Auth Tab on recent Chrome; set `androidUseAuthTab: false` to keep Custom Tabs.
+- **Revoke:** `revoke` resolves nothing and rejects with `revoke_failed` when the endpoint does not answer 2xx; stop reading a `Response`.
 
 ## Dependencies
 
@@ -145,6 +146,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** apps with a customized AppDelegate.
 - **What to do:** if prebuild fails, add the code from [Manual setup](./usage/manual-setup#define-openurl-callback-in-appdelegate) by hand.
 
+### The plugin checks its options
+
+- **What changed:** the config plugin checks its options at prebuild. It fails when no redirect scheme is given (for example, `redirectUrls` is missing or misspelled), when `redirectUrls` is not an array of strings, when an option name is unknown, or when a scheme is not a valid URL scheme. An upper-case scheme gives a warning. An `AppDelegate` class that is not declared as `class AppDelegate: ExpoAppDelegate` (modifiers allowed) fails prebuild with `AppDelegatePatchError` instead of a partial patch.
+- **Who is affected:** Expo apps with a misspelled or mistyped plugin option, or a renamed `AppDelegate` class.
+- **What to do:** fix the option or the class declaration the error names.
+
 ### The plugin refuses an `http` or `https` redirect scheme
 
 - **What changed:** prebuild fails when the first entry of `redirectUrls` has an `http` or `https` scheme, or none. 9.x registered `https` as a custom scheme, so Android offered the app for every https link.
@@ -203,7 +210,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Header names and values are checked
 
-- **What changed:** `authorize`, `refresh`, `register` and `prefetchConfiguration` check `customHeaders` and `additionalHeaders` before any request; `resumePendingAuthorize` checks `customHeaders`, its only header option. A header name that is not an HTTP token, or a value with a control character other than tab, rejects the call with `configuration_error`. On Android, such a header crashed the app. A header the Android connection still refuses, such as one with a non-ASCII value, now fails the call instead.
+- **What changed:** `authorize`, `refresh`, `register`, `prefetchConfiguration` and `resumePendingAuthorize` check `customHeaders` and `additionalHeaders` before any request. A header name that is not an HTTP token, or a value with a control character other than tab, rejects the call with `configuration_error`. On Android, such a header crashed the app. A header the Android connection still refuses, such as one with a non-ASCII value, now fails the call instead.
 - **Who is affected:** apps that build header names or values from user input or other loose data.
 - **What to do:** send valid header names and values.
 
@@ -215,7 +222,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Timeout defaults
 
-- **What changed:** an absent `connectionTimeoutSeconds` means the platform default, 15 seconds on Android and 60 on iOS (9.x could send 0, meaning no timeout). Android's code exchange now honours the timeout. A `connectionTimeoutSeconds` of `0`, a negative number, `NaN` or `Infinity` now rejects the call with `configuration_error` before any request; 9.x accepted them.
+- **What changed:** an absent `connectionTimeoutSeconds` means the platform default, 15 seconds on Android and 60 on iOS (9.x could send 0, meaning no timeout). `revoke` now takes it too, with a 15-second default on both platforms (see [Revoke has a timeout](#revoke-has-a-timeout)). Android's code exchange now honours the timeout. A `connectionTimeoutSeconds` of `0`, a negative number, `NaN` or `Infinity` now rejects the call with `configuration_error` before any request; 9.x accepted them.
 - **Who is affected:** apps against slow providers, and apps that pass `0` or a negative number.
 - **What to do:** set `connectionTimeoutSeconds` if the defaults are too short. Pass a number greater than 0, or leave it out for the default.
 
@@ -313,6 +320,18 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** apps passing loosely typed configs.
 - **What to do:** fix the value the error names.
 
+### Invalid configurations reject on iOS too
+
+- **What changed:** `prefetchConfiguration` and `resumePendingAuthorize` check the configuration on every platform, then resolve `false` and `null` on iOS. 9.x's `prefetchConfiguration` checked only on Android, so an invalid configuration surfaced only there.
+- **Who is affected:** apps that pass an invalid configuration to these calls and test on iOS.
+- **What to do:** fix the value the `configuration_error` names.
+
+### `clientAuthMethod` is checked
+
+- **What changed:** `clientAuthMethod` other than `'basic'` or `'post'` rejects with `configuration_error` before any request, in `authorize`, `refresh`, `prefetchConfiguration` and `resumePendingAuthorize`. 9.x sent Basic authentication for any other value, such as `'none'` or `'client_secret_post'`.
+- **Who is affected:** apps that pass another value.
+- **What to do:** pass `'post'` for `client_secret_post`; leave it out, or pass `'basic'`, for `client_secret_basic`.
+
 ### Provider codes pass through on iOS
 
 - **What changed:** iOS uses the provider's `error` value as the code whatever it is; 9.x passed through only RFC 6749 codes.
@@ -403,9 +422,15 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Revoke errors and result
 
-- **What changed:** a failure to send the revocation request rejects with `Error('Failed to revoke token')` whose `cause` is the original error. A discovery failure rejects with the original error, not wrapped. `revoke` is typed `Promise<Response>` and resolves the `Response` even on HTTP errors, as before.
-- **Who is affected:** apps that inspect revoke errors.
-- **What to do:** check `response.ok`.
+- **What changed:** `revoke` resolves with no value when the revocation endpoint answers 2xx. Any other status rejects with the new code `revoke_failed`, whose message names the status, and so does a request that cannot be sent (the original error is the `cause`). 9.x resolved the `fetch` `Response`, also for an HTTP error, and rejected a send failure without a `code`. A discovery failure (no response, a status other than 2xx, invalid JSON, no `revocation_endpoint`) now rejects with `service_configuration_fetch_error`, with the original error as the `cause`; 9.x rejected with the original error. An issuer with a trailing slash no longer gives a `//.well-known` discovery URL.
+- **Who is affected:** apps that read the `Response` of `revoke` or inspect its errors.
+- **What to do:** `await revoke(...)` inside `try`/`catch`, and handle `revoke_failed`. Remove `response.ok` checks.
+
+### Revoke has a timeout
+
+- **What changed:** `revoke` reads `connectionTimeoutSeconds` and aborts each request (discovery and revocation) after it, default 15 seconds on both platforms. 9.x had no timeout: on Android a stalled server kept `revoke` waiting with no end, and iOS stopped after 60 seconds. A timeout rejects with `revoke_failed`, or `service_configuration_fetch_error` during discovery. `revoke` still follows HTTP redirects, unlike the native calls: React Native's `fetch` cannot refuse them.
+- **Who is affected:** apps that revoke against a slow server, or that pass an invalid `connectionTimeoutSeconds` in the config they also pass to `revoke` (it now rejects with `configuration_error`).
+- **What to do:** set `connectionTimeoutSeconds` if 15 seconds is too short. Configure the final revocation URL, not one that redirects.
 
 ### Prefetch resolves a boolean
 
@@ -421,6 +446,12 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** Android apps that use recovery.
 - **What to do:** call `resumePendingAuthorize()` at startup before any `authorize()`.
 
+### `resumePendingAuthorize` takes `additionalHeaders`
+
+- **What changed:** the recovered code exchange sends `additionalHeaders`, as the interrupted `authorize` would have.
+- **Who is affected:** Android apps that set `additionalHeaders` for the code exchange.
+- **What to do:** pass the same configuration as to `authorize`.
+
 ## TypeScript
 
 ### The config type selects the result
@@ -431,7 +462,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Other type changes
 
-- **What changed:** `revoke` is `Promise<Response>` and `prefetchConfiguration` is `Promise<boolean>` (both `Promise<void>`). `authorizeAdditionalParameters` and `tokenAdditionalParameters` are no longer optional in `AuthorizeTokenResult`: both are always present, an empty object at least. `AppAuthError.code` is typed `ErrorCode | (string & {})`, because a provider can return any `error` string. New exports: `cancel`, `isAppAuthError`, `AuthorizeTokenResult`, `AuthorizeCodeResult`, `CodeAuthConfiguration`, `AnyAuthConfiguration` and the error-code types. `BuiltInParameters` names `login_hint`; 9.x had the misspelt `login_prompt`.
+- **What changed:** `prefetchConfiguration` is `Promise<boolean>` (was `Promise<void>`). `revoke` stays `Promise<void>` and now resolves no value. Its first argument has a name, `RevokeAuthConfiguration`, which also takes `connectionTimeoutSeconds`. `BuiltInParameters.prompt` also takes any string, for space-separated values such as `'login consent'`. `ResumePendingAuthorizeConfiguration` takes `additionalHeaders`. `authorizeAdditionalParameters` and `tokenAdditionalParameters` are no longer optional in `AuthorizeTokenResult`: both are always present, an empty object at least. `AppAuthError.code` is typed `ErrorCode | (string & {})`, because a provider can return any `error` string. New exports: `cancel`, `isAppAuthError`, `AuthorizeTokenResult`, `AuthorizeCodeResult`, `CodeAuthConfiguration`, `AnyAuthConfiguration`, `RevokeAuthConfiguration` and the error-code types. `BuiltInParameters` names `login_hint`; 9.x had the misspelt `login_prompt`.
 - **Who is affected:** TypeScript apps, test mocks that build an `AuthorizeTokenResult`, and code that types `login_prompt` through `BuiltInParameters`.
 - **What to do:** nothing usually; add both maps (`{}` will do) to such mocks, and rename `login_prompt` to `login_hint`.
 

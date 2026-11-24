@@ -21,7 +21,7 @@ const result = await logout(config, {
 
 #### `config`
 
-- **issuer** or **serviceConfiguration** with an `endSessionEndpoint` - as in the [configuration](./config#provider-endpoints)
+- **issuer** or **serviceConfiguration** - as in the [configuration](./config#provider-endpoints). An explicit `serviceConfiguration` needs `authorizationEndpoint` and `tokenEndpoint` as well as `endSessionEndpoint`, on both platforms; without an end-session endpoint, configured or discovered, `logout` rejects with `configuration_error` before it opens the browser
 - **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the end-session request
 - **iosCustomBrowser**, **iosPrefersEphemeralSession** - iOS only, as in the [configuration](./config#platform-differences)
 - **dangerouslyAllowInsecureHttpRequests** - as in the [configuration](./config#network-options). It applies to discovery only: the `endSessionEndpoint` page opens in the browser and is not checked
