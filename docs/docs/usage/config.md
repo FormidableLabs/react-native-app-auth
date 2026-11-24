@@ -94,7 +94,7 @@ These options and behaviours apply to one platform only.
 
 **iOS**
 
-- **iosCustomBrowser** - (`'safari' | 'chrome' | 'opera' | 'firefox'`) opens the sign-in in that browser app instead of `ASWebAuthenticationSession`. It needs the [URL forwarding setup](./manual-setup#define-openurl-callback-in-appdelegate), and for Chrome, Opera and Firefox an `LSApplicationQueriesSchemes` entry ([custom browsers](./manual-setup#custom-browsers)). Any other name rejects with `configuration_error`. Android treats an unknown name in `androidAllowCustomBrowsers` differently: it skips it.
+- **iosCustomBrowser** - (`'safari' | 'chrome' | 'opera' | 'firefox'`) opens the sign-in in that browser app instead of `ASWebAuthenticationSession`. It needs the [URL forwarding setup](./manual-setup#define-openurl-callback-in-appdelegate) (in an Expo app, the library's Expo AppDelegate subscriber does this), and for Chrome, Opera and Firefox an `LSApplicationQueriesSchemes` entry ([custom browsers](./manual-setup#custom-browsers)). Any other name rejects with `configuration_error`. Android treats an unknown name in `androidAllowCustomBrowsers` differently: it skips it.
 - **iosPrefersEphemeralSession** - (`boolean`, default `false`) asks for a private browser session that shares no cookies with Safari.
 - The authorize call's `additionalParameters` are not sent with the code exchange, and there is no option for exchange-only parameters.
 

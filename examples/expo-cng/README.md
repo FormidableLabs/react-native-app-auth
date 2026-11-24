@@ -26,14 +26,15 @@ npx expo run:android
 - `App.tsx`: the config and every call to the library.
 - `src/theme.ts`, `src/ui.tsx`: the colours and the few components the screen uses. `examples/demo`
   keeps an identical copy.
-- `app.json`: the plugin with its `redirectUrls` (its only option). Keep `react-native-app-auth`
-  before `expo-build-properties`; the reverse order can break the iOS scene setup during prebuild.
-  `ios.enableSceneSupport` is not needed for App Auth on SDK 58; it stays to show the SDK 57 setup.
+- `app.json`: the plugin with its `redirectUrls` (its only option). The plugin order does not
+  matter. `ios.enableSceneSupport` is not needed for App Auth on SDK 58; it stays to show the SDK 57
+  setup.
 
 ## What the plugin writes
 
-- iOS: the redirect scheme in `Info.plist`, the OAuth callback handling in the AppDelegate, and the
-  `RNAppAuthAuthorizationFlowManager.h` import in the Swift bridging header.
+- iOS: the redirect scheme in `Info.plist`. `AppDelegate.swift` stays as Expo writes it: Expo
+  autolinking installs the library's `ExpoAdapterRNAppAuth` pod, whose AppDelegate subscriber
+  receives the OAuth redirect.
 - Android: `manifestPlaceholders.appAuthRedirectScheme` in `android/app/build.gradle`.
 
 After `npx expo prebuild`, `ios/expocng/Info.plist` should list `io.identityserver.demo` and

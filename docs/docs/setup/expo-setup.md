@@ -69,13 +69,13 @@ Make the scheme different from the one your deep links use (React Navigation, Ex
 
 :::note[SDK 58 and later: skip this section]
 
-On SDK 57, an app that uses iOS scenes also needs `expo-build-properties` with `enableSceneSupport`:
+On SDK 57, an app that uses iOS scenes also needs `expo-build-properties` with `enableSceneSupport`. On iOS 27, UIKit stops an app without scenes at launch (an Apple rule), so an SDK 57 app that runs on iOS 27 needs this setup.
 
 ```bash
 npx expo install expo-build-properties
 ```
 
-List `react-native-app-auth` **before** `expo-build-properties` in the plugins array. In the reverse order, the scene transformation can fail during prebuild.
+The order of the two plugins does not matter.
 
 ```json
 {
@@ -100,7 +100,7 @@ List `react-native-app-auth` **before** `expo-build-properties` in the plugins a
 }
 ```
 
-The SDK 57 scene delegate then forwards URLs to the patched AppDelegate.
+The SDK 57 scene delegate then forwards URLs to Expo's AppDelegate, which passes them to the library's AppDelegate subscriber.
 
 :::
 
@@ -112,7 +112,7 @@ npx expo prebuild --clean
 
 The plugin:
 
-- **iOS:** adds the URL scheme to `Info.plist`, sets up the bridging header, and makes the AppDelegate offer redirect URLs to the library. On SDK 57 it patches the AppDelegate's existing URL methods; on SDK 58 it adds them.
+- **iOS:** adds the URL scheme to `Info.plist`. It does not change `AppDelegate.swift`. Expo autolinking installs the library's `ExpoAdapterRNAppAuth` pod, whose AppDelegate subscriber receives redirect URLs and universal links from Expo's AppDelegate and scene delegate.
 - **Android:** sets the `appAuthRedirectScheme` manifest placeholder in `android/app/build.gradle`. `MainActivity` needs no changes.
 
 Use `--clean` whenever you change the plugin's options or upgrade the library, so the plugin starts from fresh native projects.
@@ -184,8 +184,9 @@ The plugin adds this line after your existing placeholders and keeps them.
 
 **iOS**
 
-- **`Linking` also gets the redirect on SDK 58.** With `iosCustomBrowser`, JavaScript's `Linking` also receives the OAuth redirect URL that the library has already handled, because Expo's scene forwarding ignores the AppDelegate's answer. If you handle deep links in JavaScript (Expo Router, React Navigation linking, or your own `Linking` listener), ignore the redirect URL there. The default iOS browser does not send the redirect to `Linking`.
-- **Customized AppDelegate.** If the plugin cannot safely place its code in your `AppDelegate.swift`, prebuild stops with an `AppDelegatePatchError` that names the methods to change. This happens, for example, when the class is not declared as `class AppDelegate: ExpoAppDelegate` (`public`, `open`, `internal` and `final` are fine), when another plugin has added multi-line or raw string literals, or when a method it patches has an unusual shape. Add the code from [Manual setup](./manual-setup#define-openurl-callback-in-appdelegate) by hand. The plugin never adds a second copy of a method your AppDelegate already has; it patches the existing one.
+- **`Linking` also gets the redirect on SDK 58.** With `iosCustomBrowser`, JavaScript's `Linking` also receives the OAuth redirect URL that the library has already handled, because Expo's scene forwarding ignores the subscriber's answer. If you handle deep links in JavaScript (Expo Router, React Navigation linking, or your own `Linking` listener), ignore the redirect URL there. The default iOS browser does not send the redirect to `Linking`.
+- **Customized AppDelegate.** If your `AppDelegate.swift` overrides `application(_:open:options:)` or `application(_:continue:restorationHandler:)`, call `super` there, so Expo passes the URL on to its AppDelegate subscribers.
+- **AppDelegate changed by 9.x.** The 9.x plugin added code to `AppDelegate.swift` and a bridging header. That code keeps working, but `npx expo prebuild --clean` removes it.
 
 **Android**
 
@@ -203,10 +204,14 @@ The plugin adds this line after your existing placeholders and keeps them.
 
 The plugin found no redirect scheme. Add `redirectUrls` to the plugin's options, spelled as shown in [Add the plugin](#2-add-the-plugin). An entry `"react-native-app-auth"` without options gives this error too.
 
+### `iosCustomBrowser` rejects with `configuration_error` on iOS
+
+The message names the `ExpoAdapterRNAppAuth` pod: the app has no redirect forwarding. Check that `ios/Podfile.lock` lists `ExpoAdapterRNAppAuth`. If not, run `npx expo prebuild --clean`, which runs `pod install`.
+
 ### Moving from a manual setup
 
 1. Remove the URL scheme you added by hand to `Info.plist` and `build.gradle`.
-2. Remove your own AppDelegate changes for this library.
+2. Remove your own AppDelegate changes for this library. The library's Expo AppDelegate subscriber receives the redirect URLs.
 3. Add the plugin to `app.json`.
 4. Run `npx expo prebuild --clean`.
 

@@ -62,6 +62,8 @@ With the default browser (`ASWebAuthenticationSession`), the redirect goes strai
 - `iosCustomBrowser` (Safari, Chrome, Firefox or Opera). If the AppDelegate does not adopt the protocol (step 1), such a call rejects with `configuration_error`. If it does, but a scene app does not forward URLs (step 2a), the call waits until [`cancel()`](./authorization#cancelling-a-flow) or until the user closes the browser.
 - a universal-link redirect, or a provider app that hands the sign-in back to your app through a link while a flow is waiting.
 
+In an Expo app with the config plugin, skip this section. The library's Expo AppDelegate subscriber forwards the URLs ([Expo setup](./expo-setup)).
+
 :::tip[Skip this step if you use neither]
 
 Adding it does no harm.

@@ -86,7 +86,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### The AppDelegate protocol is only needed for custom browsers
 
-- **What changed:** `RNAppAuthAuthorizationFlowManager` on the AppDelegate is needed only when you use `iosCustomBrowser` (and for redirects that come back as links). Without it, such a call rejects with `configuration_error`; 9.x crashed.
+- **What changed:** `RNAppAuthAuthorizationFlowManager` on the AppDelegate is needed only when you use `iosCustomBrowser` (and for redirects that come back as links). Without it, such a call rejects with `configuration_error`; 9.x crashed. Expo apps do not need it: the library's Expo AppDelegate subscriber forwards the URLs.
 - **Who is affected:** nobody negatively.
 - **What to do:** nothing. Keep the protocol if you use custom browsers.
 
@@ -128,29 +128,23 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ## Expo
 
-### SDK 58 support
+### SDK 58 support, without AppDelegate changes
 
-- **What changed:** on the SDK 58 template the plugin adds the AppDelegate's `open url` and `continue` methods, which offer the URL to the library and then call `super`. 9.x failed to prebuild on that template. `enableSceneSupport` is not needed on SDK 58; keep it on SDK 57 scene apps.
+- **What changed:** the plugin no longer edits `AppDelegate.swift` or adds a bridging header. Expo autolinking installs the library's `ExpoAdapterRNAppAuth` pod, whose AppDelegate subscriber receives redirect URLs and universal links from Expo's AppDelegate and scene delegate. This works on the SDK 58 template, where 9.x failed to prebuild, and on SDK 57 with or without scenes. The order of `react-native-app-auth` and `expo-build-properties` in the plugins array no longer matters. `enableSceneSupport` is not needed on SDK 58; keep it on SDK 57 scene apps.
 - **Who is affected:** Expo apps.
-- **What to do:** run `npx expo prebuild --clean`.
+- **What to do:** run `npx expo prebuild --clean`. It removes the code that the 9.x plugin added to `AppDelegate.swift`; that code keeps working if you leave it. If your `AppDelegate.swift` overrides the URL methods, call `super` there.
 
 ### `Linking` also receives the redirect on SDK 58
 
-- **What changed:** on SDK 58 with `iosCustomBrowser`, JavaScript's `Linking` also receives the redirect URL the library handled, because Expo's scene forwarding ignores the AppDelegate's answer. The default browser and Android are not affected.
+- **What changed:** on SDK 58 with `iosCustomBrowser`, JavaScript's `Linking` also receives the redirect URL the library handled, because Expo's scene forwarding ignores the subscriber's answer. The default browser and Android are not affected.
 - **Who is affected:** SDK 58 apps that use `iosCustomBrowser` and route deep links in JavaScript.
 - **What to do:** ignore the OAuth redirect URL in your deep-link handling.
 
-### The plugin stops instead of guessing
-
-- **What changed:** when the plugin cannot safely place its code in `AppDelegate.swift` (multi-line or raw strings, an unbalanced class, an unusual method shape), prebuild fails with `AppDelegatePatchError`, naming the methods to change. An existing `open url` or `continue` method is patched in place; the plugin never adds a duplicate.
-- **Who is affected:** apps with a customized AppDelegate.
-- **What to do:** if prebuild fails, add the code from [Manual setup](./usage/manual-setup#define-openurl-callback-in-appdelegate) by hand.
-
 ### The plugin checks its options
 
-- **What changed:** the config plugin checks its options at prebuild. It fails when no redirect scheme is given (for example, `redirectUrls` is missing or misspelled), when `redirectUrls` is not an array of strings, when an option name is unknown, or when a scheme is not a valid URL scheme. An upper-case scheme gives a warning. An `AppDelegate` class that is not declared as `class AppDelegate: ExpoAppDelegate` (modifiers allowed) fails prebuild with `AppDelegatePatchError` instead of a partial patch.
-- **Who is affected:** Expo apps with a misspelled or mistyped plugin option, or a renamed `AppDelegate` class.
-- **What to do:** fix the option or the class declaration the error names.
+- **What changed:** the config plugin checks its options at prebuild. It fails when no redirect scheme is given (for example, `redirectUrls` is missing or misspelled), when `redirectUrls` is not an array of strings, when an option name is unknown, or when a scheme is not a valid URL scheme. An upper-case scheme gives a warning.
+- **Who is affected:** Expo apps with a misspelled or mistyped plugin option.
+- **What to do:** fix the option the error names.
 
 ### The plugin refuses an `http` or `https` redirect scheme
 
