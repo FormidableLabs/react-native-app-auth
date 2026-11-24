@@ -12,7 +12,7 @@ import com.rnappauth.protocol.ConnectionOptions
  *   `null` for optional values, the JS default for flags, `"basic"` for `clientAuthMethod`, and the
  *   Android default of 15 s for `connectionTimeoutSeconds`.
  * - A value of the wrong type throws [IllegalArgumentException], including a map or list entry that
- *   is not a string.
+ *   is not a string. So does a missing revoke `clientId` or `tokenToRevoke`, which the core needs.
  */
 internal object RequestParser {
   private const val MILLIS_PER_SECOND = 1000.0
@@ -120,6 +120,20 @@ internal object RequestParser {
       androidUseAuthTab = request.flag("androidUseAuthTab", true),
     )
 
+  @JvmStatic
+  fun parseRevoke(request: ReadableMap): RevokeRequest =
+    RevokeRequest(
+      issuer = request.optString("issuer"),
+      revocationEndpoint = request.optString("revocationEndpoint"),
+      clientId = request.requireString("clientId"),
+      clientSecret = request.optString("clientSecret"),
+      tokenToRevoke = request.requireString("tokenToRevoke"),
+      sendClientId = request.flag("sendClientId", false),
+      includeBasicAuth = request.flag("includeBasicAuth", false),
+      connectionTimeoutMillis = request.connectionTimeoutMillis(),
+      dangerouslyAllowInsecureHttpRequests = request.flag("dangerouslyAllowInsecureHttpRequests", false),
+    )
+
   private fun ReadableMap.isSet(key: String): Boolean = hasKey(key) && !isNull(key)
 
   private fun ReadableMap.requireType(key: String, expected: ReadableType, field: String = key) {
@@ -134,6 +148,9 @@ internal object RequestParser {
     } else {
       null
     }
+
+  private fun ReadableMap.requireString(key: String): String =
+    requireNotNull(optString(key)) { "Request field $key is missing" }
 
   private fun ReadableMap.optMap(key: String, field: String = key): ReadableMap? =
     if (isSet(key)) {

@@ -223,13 +223,14 @@ struct RevokeRequest {
   var tokenToRevoke: String
   var sendClientId: Bool
   var includeBasicAuth: Bool
-  /// Seconds, resolved in JS.
+  /// Seconds; JS always sends it (15 s by default on both platforms).
   var timeout: TimeInterval
   var dangerouslyAllowInsecureHttpRequests: Bool
 
   init(
     issuer: String?, revocationEndpoint: String? = nil, clientId: String, clientSecret: String? = nil,
-    tokenToRevoke: String, sendClientId: Bool = false, includeBasicAuth: Bool = false, timeout: TimeInterval = 15,
+    tokenToRevoke: String, sendClientId: Bool = false, includeBasicAuth: Bool = false,
+    timeout: TimeInterval = ConnectionOptions.defaultTimeout,
     dangerouslyAllowInsecureHttpRequests: Bool = false
   ) {
     self.issuer = issuer

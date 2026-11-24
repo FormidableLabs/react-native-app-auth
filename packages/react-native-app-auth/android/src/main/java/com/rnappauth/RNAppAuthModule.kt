@@ -73,6 +73,11 @@ public class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAp
     core.refresh(parsed, promise.reply())
   }
 
+  override fun revoke(request: ReadableMap, promise: Promise) {
+    val parsed = parse(promise) { RequestParser.parseRevoke(request) } ?: return
+    core.revoke(parsed, promise.reply())
+  }
+
   override fun logout(request: ReadableMap, promise: Promise) {
     val parsed = parse(promise) { RequestParser.parseLogout(request) } ?: return
     core.logout(parsed, promise.reply())

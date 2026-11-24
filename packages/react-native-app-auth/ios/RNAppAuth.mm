@@ -126,6 +126,15 @@ RCT_EXPORT_MODULE(RNAppAuth)
     }];
 }
 
+- (void)revoke:(NSDictionary *)request
+       resolve:(RCTPromiseResolveBlock)resolve
+        reject:(RCTPromiseRejectBlock)reject
+{
+    [self.core revoke:request resolve:resolve reject:^(NSString *code, NSString *message, NSString *nativeError) {
+        RNAppAuthReject(reject, code, message, nativeError);
+    }];
+}
+
 - (void)logout:(NSDictionary *)request
        resolve:(RCTPromiseResolveBlock)resolve
         reject:(RCTPromiseRejectBlock)reject

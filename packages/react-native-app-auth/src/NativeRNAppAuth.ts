@@ -77,6 +77,8 @@ export interface Spec extends TurboModule {
   resumePendingAuthorize(request: Object): Promise<NativeAuthorizeResult | null>;
   refresh(request: Object): Promise<NativeRefreshResult>;
   logout(request: Object): Promise<NativeEndSessionResult>;
+  /** RFC 7009 token revocation. Resolves with no value; the request follows no redirect. */
+  revoke(request: Object): Promise<void>;
   /**
    * Cancels the interactive flow in flight, authorize or logout. Resolves true when a flow was in
    * flight and is now cancelled; false when nothing was in flight or the flow was already exchanging.

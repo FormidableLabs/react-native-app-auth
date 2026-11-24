@@ -36,6 +36,10 @@ public final class RNAppAuthCoreBridge: NSObject {
     run(request, RequestParser.parseRegister, resolve, reject) { core, parsed, reply in core.register(parsed, reply: reply) }
   }
 
+  @objc public func revoke(_ request: [String: Any], resolve: @escaping Resolve, reject: @escaping Reject) {
+    run(request, RequestParser.parseRevoke, resolve, reject) { core, parsed, reply in core.revoke(parsed, reply: reply) }
+  }
+
   @objc public func logout(_ request: [String: Any], resolve: @escaping Resolve, reject: @escaping Reject) {
     run(request, RequestParser.parseLogout, resolve, reject) { core, parsed, reply in core.logout(parsed, reply: reply) }
   }

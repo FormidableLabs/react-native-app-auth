@@ -462,6 +462,84 @@ class RequestParserTest {
   }
 
   @Test
+  fun revokeReadsEveryKey() {
+    val parsed =
+      RequestParser.parseRevoke(
+        JavaOnlyMap.of(
+          "issuer", "https://issuer.example",
+          "revocationEndpoint", "https://issuer.example/revoke",
+          "clientId", "client-id",
+          "clientSecret", "client-secret",
+          "tokenToRevoke", "token",
+          "sendClientId", true,
+          "includeBasicAuth", true,
+          "dangerouslyAllowInsecureHttpRequests", true,
+          "connectionTimeoutSeconds", 7,
+        ),
+      )
+
+    assertEquals(
+      RevokeRequest(
+        issuer = "https://issuer.example",
+        revocationEndpoint = "https://issuer.example/revoke",
+        clientId = "client-id",
+        clientSecret = "client-secret",
+        tokenToRevoke = "token",
+        sendClientId = true,
+        includeBasicAuth = true,
+        connectionTimeoutMillis = 7000.0,
+        dangerouslyAllowInsecureHttpRequests = true,
+      ),
+      parsed,
+    )
+  }
+
+  @Test
+  fun revokeWithOnlyTheRequiredKeysTakesTheDefaults() {
+    val parsed =
+      RequestParser.parseRevoke(
+        JavaOnlyMap.of("clientId", "client-id", "tokenToRevoke", "token", "issuer", null, "sendClientId", null),
+      )
+    assertEquals(
+      RevokeRequest(
+        issuer = null,
+        revocationEndpoint = null,
+        clientId = "client-id",
+        clientSecret = null,
+        tokenToRevoke = "token",
+        sendClientId = false,
+        includeBasicAuth = false,
+        connectionTimeoutMillis = RequestParser.DEFAULT_TIMEOUT_SECONDS * 1000,
+        dangerouslyAllowInsecureHttpRequests = false,
+      ),
+      parsed,
+    )
+  }
+
+  @Test
+  fun revokeRejectsAMissingRequiredKeyOrAWrongType() {
+    for (key in listOf("clientId", "tokenToRevoke")) {
+      val request = JavaOnlyMap.of("clientId", "client-id", "tokenToRevoke", "token")
+      request.putNull(key)
+      val error = assertThrows(IllegalArgumentException::class.java) { RequestParser.parseRevoke(request) }
+      assertEquals("Request field $key is missing", error.message)
+    }
+    val wrongTypes =
+      listOf(
+        "tokenToRevoke" to 1,
+        "revocationEndpoint" to true,
+        "sendClientId" to "yes",
+        "includeBasicAuth" to 1,
+        "connectionTimeoutSeconds" to "15",
+      )
+    for ((key, value) in wrongTypes) {
+      val request = JavaOnlyMap.of("clientId", "client-id", "tokenToRevoke", "token", key, value)
+      val error = assertThrows(IllegalArgumentException::class.java) { RequestParser.parseRevoke(request) }
+      assertTrue(error.message, error.message!!.startsWith("Request field $key must be a "))
+    }
+  }
+
+  @Test
   fun valuesOfTheWrongTypeAreRejected() {
     val wrongTypes =
       listOf(

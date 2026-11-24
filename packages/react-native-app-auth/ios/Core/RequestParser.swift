@@ -83,6 +83,20 @@ enum RequestParser {
       iosPrefersEphemeralSession: try fields.flag("iosPrefersEphemeralSession", false))
   }
 
+  static func parseRevoke(_ request: [String: Any]) throws -> RevokeRequest {
+    let fields = Fields(request)
+    return RevokeRequest(
+      issuer: try fields.optString("issuer"),
+      revocationEndpoint: try fields.optString("revocationEndpoint"),
+      clientId: try fields.string("clientId"),
+      clientSecret: try fields.optString("clientSecret"),
+      tokenToRevoke: try fields.string("tokenToRevoke"),
+      sendClientId: try fields.flag("sendClientId", false),
+      includeBasicAuth: try fields.flag("includeBasicAuth", false),
+      timeout: try fields.optNumber("connectionTimeoutSeconds") ?? ConnectionOptions.defaultTimeout,
+      dangerouslyAllowInsecureHttpRequests: try fields.flag("dangerouslyAllowInsecureHttpRequests", false))
+  }
+
   /// The JS type name of a value, as the Android parser names React Native's readable types.
   static func typeName(_ value: Any) -> String {
     switch value {

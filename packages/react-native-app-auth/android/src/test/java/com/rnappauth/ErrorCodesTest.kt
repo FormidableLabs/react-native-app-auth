@@ -4,6 +4,7 @@ import com.google.gson.JsonParser
 import com.rnappauth.core.AppAuthCore
 import com.rnappauth.flow.FlowCoordinator
 import com.rnappauth.protocol.Failures
+import com.rnappauth.protocol.Revocation
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
@@ -20,7 +21,7 @@ class ErrorCodesTest {
         FlowCoordinator.IN_PROGRESS, FlowCoordinator.USER_CANCELLED, FlowCoordinator.FLOW_CANCELLED, FlowCoordinator.BROWSER_NOT_FOUND,
         FlowCoordinator.AUTHENTICATION_ERROR, FlowCoordinator.AUTHENTICATION_FAILED, FlowCoordinator.END_SESSION_FAILED,
         AppAuthCore.CONFIGURATION_ERROR, Failures.SERVICE_CONFIGURATION_FETCH_ERROR, Failures.TOKEN_EXCHANGE_FAILED,
-        Failures.TOKEN_REFRESH_FAILED, Failures.REGISTRATION_FAILED, Failures.RUN_TIME_EXCEPTION,
+        Failures.TOKEN_REFRESH_FAILED, Failures.REGISTRATION_FAILED, Failures.RUN_TIME_EXCEPTION, Revocation.REVOKE_FAILED,
       )
     assertEquals(fixtureCodes().filterValues { "android" in it }.keys.sorted(), android.sorted())
   }

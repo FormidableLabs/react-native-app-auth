@@ -66,6 +66,24 @@ final class ResultMapsTests: XCTestCase {
     XCTAssertNil(value)
   }
 
+  /// The `shape` of the revoke row: the core resolves the fixture's iOS value.
+  @MainActor
+  func testRevokeResolvesTheFixtureValue() throws {
+    let shapes = try XCTUnwrap(loadFixtureJSON("result-shapes.json") as? [String: Any])
+    let row = try XCTUnwrap((shapes["results"] as? [String: Any])?["revoke"] as? [String: Any])
+    let native = try XCTUnwrap((row["shape"] as? [String: Any])?["native"] as? [String: Any])
+    XCTAssert(native["ios"] is NSNull, "the fixture's iOS revoke value is \(String(describing: native["ios"]))")
+    let platform = FakePlatform()
+    let core = AppAuthCore(platform: platform)
+    var reply: Settlement?
+    core.revoke(
+      RevokeRequest(issuer: nil, revocationEndpoint: "https://issuer.example/revoke", clientId: "client", tokenToRevoke: "token")
+    ) { reply = $0 }
+    platform.revocations.first?.done(.success(nil))
+    guard case .success(let value) = reply else { return XCTFail("revoke gave \(String(describing: reply))") }
+    XCTAssertNil(value)
+  }
+
   func testValues() {
     let tokens = ResultMaps.authorizeTokens(Self.token, Self.authorization)
     XCTAssertEqual(tokens["accessTokenExpirationDate"] as? String, Self.dateString)
@@ -248,7 +266,7 @@ final class ErrorMappingTests: XCTestCase {
       ErrorCode.inProgress, ErrorCode.userCancelled, ErrorCode.flowCancelled, ErrorCode.browserNotFound,
       ErrorCode.authenticationError, ErrorCode.authenticationFailed, ErrorCode.endSessionFailed, ErrorCode.configurationError,
       ErrorMapping.serviceConfigurationFetchError, ErrorMapping.tokenExchangeFailed, ErrorMapping.tokenRefreshFailed,
-      ErrorMapping.registrationFailed,
+      ErrorMapping.registrationFailed, Revocation.revokeFailed,
     ]
     XCTAssertEqual(ios.sorted(), fixtureIOS.sorted())
   }

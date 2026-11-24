@@ -9,6 +9,7 @@ import com.rnappauth.flow.Settlement
 import com.rnappauth.recovery.RecoveryStash
 import com.rnappauth.requests.PrefetchConfigurationRequest
 import com.rnappauth.requests.ResumePendingAuthorizeRequest
+import com.rnappauth.requests.RevokeRequest
 import com.rnappauth.results.AuthorizationFields
 import com.rnappauth.results.ResultMaps
 import com.rnappauth.results.hasType
@@ -75,6 +76,28 @@ class ResultShapeRowsTest {
     val failed = Probe("failed")
     core.prefetchConfiguration(prefetch("https://failed.example"), failed::settle)
     assertEquals("error:service_configuration_fetch_error", failed.outcome)
+  }
+
+  @Test
+  fun revokeResolvesTheFixtureValue() {
+    val android = results.getAsJsonObject("revoke").getAsJsonObject("shape").getAsJsonObject("native")["android"]
+    assertTrue(android.isJsonNull)
+    val probe = Probe("revoke")
+    val request =
+      RevokeRequest(
+        issuer = null,
+        revocationEndpoint = "https://issuer.example/revoke",
+        clientId = "client",
+        clientSecret = null,
+        tokenToRevoke = "token",
+        sendClientId = false,
+        includeBasicAuth = false,
+        connectionTimeoutMillis = 15000.0,
+        dangerouslyAllowInsecureHttpRequests = false,
+      )
+    core.revoke(request, probe::settle)
+    platform.revocations.single().done(Settlement.Success(null))
+    assertEquals("null", probe.outcome)
   }
 
   private fun redirect(): Delivery {

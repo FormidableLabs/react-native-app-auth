@@ -105,6 +105,51 @@ final class RequestParserTests: XCTestCase {
     }
   }
 
+  func testParsesARevokeRequest() throws {
+    let parsed = try RequestParser.parseRevoke([
+      "issuer": "https://issuer.example", "revocationEndpoint": "https://issuer.example/revoke", "clientId": "client-id",
+      "clientSecret": "client-secret", "tokenToRevoke": "token", "sendClientId": true, "includeBasicAuth": true,
+      "dangerouslyAllowInsecureHttpRequests": true, "connectionTimeoutSeconds": 7,
+    ])
+    XCTAssertEqual(parsed.issuer, "https://issuer.example")
+    XCTAssertEqual(parsed.revocationEndpoint, "https://issuer.example/revoke")
+    XCTAssertEqual(parsed.clientId, "client-id")
+    XCTAssertEqual(parsed.clientSecret, "client-secret")
+    XCTAssertEqual(parsed.tokenToRevoke, "token")
+    XCTAssertEqual([parsed.sendClientId, parsed.includeBasicAuth, parsed.dangerouslyAllowInsecureHttpRequests], [true, true, true])
+    XCTAssertEqual(parsed.timeout, 7)
+
+    let minimal = try RequestParser.parseRevoke(["clientId": "client-id", "tokenToRevoke": "token", "issuer": NSNull()])
+    XCTAssertNil(minimal.issuer)
+    XCTAssertNil(minimal.revocationEndpoint)
+    XCTAssertNil(minimal.clientSecret)
+    XCTAssertEqual([minimal.sendClientId, minimal.includeBasicAuth, minimal.dangerouslyAllowInsecureHttpRequests], [false, false, false])
+    XCTAssertEqual(minimal.timeout, Self.defaultTimeout)
+  }
+
+  func testRejectsABadRevokeRequest() {
+    let valid: [String: Any] = ["clientId": "client-id", "tokenToRevoke": "token"]
+    for key in ["clientId", "tokenToRevoke"] {
+      XCTAssertThrowsError(try RequestParser.parseRevoke(Self.without(key, valid)), key) { error in
+        XCTAssertEqual((error as? RequestError)?.message, "Request field \(key) is missing")
+      }
+    }
+    let wrongTypes: [(String, Any, String)] = [
+      ("tokenToRevoke", 1, "Request field tokenToRevoke must be a String, not a Number"),
+      ("revocationEndpoint", true, "Request field revocationEndpoint must be a String, not a Boolean"),
+      ("sendClientId", "yes", "Request field sendClientId must be a Boolean, not a String"),
+      ("includeBasicAuth", 1, "Request field includeBasicAuth must be a Boolean, not a Number"),
+      ("connectionTimeoutSeconds", "15", "Request field connectionTimeoutSeconds must be a Number, not a String"),
+    ]
+    for (key, value, message) in wrongTypes {
+      var request = valid
+      request[key] = value
+      XCTAssertThrowsError(try RequestParser.parseRevoke(request), key) { error in
+        XCTAssertEqual((error as? RequestError)?.message, message)
+      }
+    }
+  }
+
   func testNullMeansAbsent() throws {
     var request = Self.authorize
     request["connectionTimeoutSeconds"] = NSNull()
