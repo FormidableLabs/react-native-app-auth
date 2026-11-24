@@ -2,7 +2,7 @@ import { configPlugins } from './config-plugins';
 import { AppAuthConfigPlugin, AppAuthProps } from './types';
 import { assertSupportedExpoSdk } from './expo-version';
 import { resolveOptions } from './options';
-import { withAppAuthAppDelegate, withUrlSchemes, withBridgingHeader } from './ios';
+import { withUrlSchemes } from './ios';
 import { withAppAuthAppBuildGradle } from './android';
 
 export { getRedirectUrlScheme } from './options';
@@ -19,9 +19,7 @@ const withAppAuth: AppAuthConfigPlugin = (config, props) => {
   };
 
   return withPlugins(config, [
-    // iOS
-    withBridgingHeader,
-    withAppAuthAppDelegate,
+    // iOS: an Expo AppDelegate subscriber in the ExpoAdapterRNAppAuth pod forwards redirect URLs.
     [withUrlSchemes, platformProps],
 
     // Android
