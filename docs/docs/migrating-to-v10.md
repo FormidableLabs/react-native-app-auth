@@ -130,13 +130,13 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### SDK 58 support, without AppDelegate changes
 
-- **What changed:** the plugin no longer edits `AppDelegate.swift` or adds a bridging header. Expo autolinking installs the library's `ExpoAdapterRNAppAuth` pod, whose AppDelegate subscriber receives redirect URLs and universal links from Expo's AppDelegate and scene delegate. This works on the SDK 58 template, where 9.0 failed to prebuild, and on SDK 57 with or without scenes. The order of `react-native-app-auth` and `expo-build-properties` in the plugins array no longer matters. `enableSceneSupport` is not needed on SDK 58; keep it on SDK 57 scene apps.
-- **Who is affected:** Expo apps.
+- **What changed:** since 9.1.0, the plugin no longer edits `AppDelegate.swift` or adds a bridging header. Expo autolinking installs the library's `ExpoAdapterRNAppAuth` pod, whose AppDelegate subscriber receives redirect URLs and universal links from Expo's AppDelegate and scene delegate. This works on the SDK 58 template, where 9.0 failed to prebuild, and on SDK 57 with or without scenes. The order of `react-native-app-auth` and `expo-build-properties` in the plugins array no longer matters. `enableSceneSupport` is not needed on SDK 58; keep it on SDK 57 scene apps.
+- **Who is affected:** Expo apps on 9.0 or earlier. Apps on 9.1 already have this change.
 - **What to do:** when you upgrade from 9.0 or earlier, run `npx expo prebuild --clean` to remove the changes that the earlier plugin made to `AppDelegate.swift` and the bridging header. If your `AppDelegate.swift` overrides the URL methods, call `super` there.
 
 ### `Linking` also receives the redirect on SDK 58
 
-- **What changed:** on SDK 58 with `iosCustomBrowser`, JavaScript's `Linking` also receives the redirect URL the library handled, because Expo's scene forwarding ignores the subscriber's answer. The default browser and Android are not affected.
+- **What changed:** since 9.1.0, on SDK 58 with `iosCustomBrowser`, JavaScript's `Linking` also receives the redirect URL the library handled, because Expo's scene forwarding ignores the subscriber's answer. The default browser and Android are not affected.
 - **Who is affected:** SDK 58 apps that use `iosCustomBrowser` and route deep links in JavaScript.
 - **What to do:** ignore the OAuth redirect URL in your deep-link handling.
 
