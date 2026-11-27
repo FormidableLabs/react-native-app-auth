@@ -1,5 +1,6 @@
 package com.rnappauth.recovery
 
+import com.rnappauth.browser.BrowserPath
 import com.rnappauth.browser.BrowserResultSink
 import com.rnappauth.core.AppAuthCore
 import com.rnappauth.core.ExchangeOptions
@@ -50,7 +51,7 @@ class RecoveryTest {
       object : BrowserResultSink.Listener {
         override fun shouldOpen(state: String) = core.shouldOpenBrowser(state)
 
-        override fun presented(state: String) = core.onBrowserPresented(state)
+        override fun presented(state: String, path: BrowserPath) = core.onBrowserPresented(state)
 
         override fun presentFailed(state: String, failure: LaunchFailure) = core.onBrowserLaunchFailed(state, failure)
 
@@ -406,7 +407,7 @@ class RecoveryTest {
       object : BrowserResultSink.Listener {
         override fun shouldOpen(state: String) = false
 
-        override fun presented(state: String) = Unit
+        override fun presented(state: String, path: BrowserPath) = Unit
 
         override fun presentFailed(state: String, failure: LaunchFailure) = Unit
 

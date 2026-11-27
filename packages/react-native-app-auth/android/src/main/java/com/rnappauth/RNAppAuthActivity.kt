@@ -159,7 +159,7 @@ public class RNAppAuthActivity : ComponentActivity() {
       launchFailed(launch, LaunchFailure.StartFailed(error.message, error))
       return
     }
-    sink.presented(launch.state)
+    sink.presented(launch.state, launch.path)
   }
 
   private fun openCustomTab(launch: BrowserLaunch) {

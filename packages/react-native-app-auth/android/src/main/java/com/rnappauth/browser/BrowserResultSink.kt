@@ -28,7 +28,8 @@ internal class BrowserResultSink(
   interface Listener {
     fun shouldOpen(state: String): Boolean
 
-    fun presented(state: String)
+    /** The browser step of the launch with [state] opened, on [path]. */
+    fun presented(state: String, path: BrowserPath)
 
     fun presentFailed(state: String, failure: LaunchFailure)
 
@@ -53,8 +54,8 @@ internal class BrowserResultSink(
   /** Whether the flow still wants its browser. With no module there is nobody to report to. */
   fun shouldOpen(state: String): Boolean = listener?.shouldOpen(state) ?: false
 
-  fun presented(state: String) {
-    listener?.presented(state)
+  fun presented(state: String, path: BrowserPath) {
+    listener?.presented(state, path)
   }
 
   fun presentFailed(state: String, failure: LaunchFailure) {

@@ -6,6 +6,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.module.annotations.ReactModule
+import com.rnappauth.browser.BrowserPath
 import com.rnappauth.browser.BrowserResultSink
 import com.rnappauth.core.AppAuthCore
 import com.rnappauth.core.Reply
@@ -37,7 +38,7 @@ public class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAp
     object : BrowserResultSink.Listener {
       override fun shouldOpen(state: String) = core.shouldOpenBrowser(state)
 
-      override fun presented(state: String) = core.onBrowserPresented(state)
+      override fun presented(state: String, path: BrowserPath) = core.onBrowserPresented(state)
 
       override fun presentFailed(state: String, failure: LaunchFailure) = core.onBrowserLaunchFailed(state, failure)
 

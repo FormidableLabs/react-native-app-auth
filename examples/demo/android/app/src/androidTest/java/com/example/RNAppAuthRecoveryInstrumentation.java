@@ -399,8 +399,9 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                             (codes[i] != AuthTabIntent.RESULT_VERIFICATION_FAILED || ((RedirectOutcome.Failed) outcome).getError().getMessage().contains("VERIFICATION_FAILED")) &&
                             (codes[i] != AuthTabIntent.RESULT_VERIFICATION_TIMED_OUT || ((RedirectOutcome.Failed) outcome).getError().getMessage().contains("TIMED_OUT"));
             }
-            check(expected && activities.awaitDestroyed(activity) && waitForQuiet(() -> recorder.deliveries.size() == 1),
-                    "e the Auth Tab launcher delivers " + names[i] + " once");
+            check(expected && recorder.paths.get(state) == BrowserPath.AuthTab &&
+                            activities.awaitDestroyed(activity) && waitForQuiet(() -> recorder.deliveries.size() == 1),
+                    "e the Auth Tab launcher reports the Auth Tab path and delivers " + names[i] + " once");
             sink.stopListening(recorder);
         }
     }
@@ -497,6 +498,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         clearStash();
         Recorder recorder = new Recorder();
         RNAppAuthActivity waiting = launch(request(fixtureConfiguration(9), "dataless-state", "stay", null), BrowserPath.CustomTabs, recorder);
+        check(recorder.paths.get("dataless-state") == BrowserPath.CustomTabs, "m a Custom Tab launch reports the Custom Tabs path when it opens");
         int received = activities.receivers.get();
         getTargetContext().startActivity(new Intent().setClassName(getTargetContext(), RECEIVER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         check(waitFor(() -> activities.receivers.get() > received) && awaitFakeBrowserInFront() &&
@@ -681,6 +683,21 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                     resume(recovered, false, null, "basic", null, null).await() == null, "17 failed exchange does not replay a consumed code");
         }
 
+        // AppAuth checks the ID token of a real token response against the authorization request's nonce.
+        try (TokenEndpoint endpoint = new TokenEndpoint(false, idToken("fixture-nonce"))) {
+            seed(redirect(fixtureConfiguration(endpoint.port()), true, null, "fixture-nonce"));
+            ReadableMap tokens = (ReadableMap) resume(module(), false, null, "basic", null, null).await();
+            check(tokens.getString("idToken") != null, "18 an ID token with the request's nonce is accepted");
+        }
+
+        try (TokenEndpoint endpoint = new TokenEndpoint(false, idToken("other-nonce"))) {
+            seed(redirect(fixtureConfiguration(endpoint.port()), true, null, "fixture-nonce"));
+            Result wrongNonce = resume(module(), false, null, "basic", null, null);
+            wrongNonce.waitForSettlement();
+            check("token_exchange_failed".equals(wrongNonce.error) && endpoint.requests.get() == 1,
+                    "19 an ID token with another nonce rejects token_exchange_failed");
+        }
+
         seed(redirect(issRequiredConfiguration(), true, ""));
         Result missingIss = resume(module(), true, null, "basic", null, null);
         missingIss.waitForSettlement();
@@ -716,13 +733,33 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
      * parameter out of a provider that did not advertise it; "" leaves it out of one that requires it.
      */
     private Delivery redirect(AuthorizationServiceConfiguration configuration, boolean pkce, String iss) {
-        AuthorizationRequest request = new AuthorizationRequest.Builder(configuration, "fixture-client",
+        return redirect(configuration, pkce, iss, null);
+    }
+
+    /** [nonce]: null keeps the random nonce AppAuth's builder sets. */
+    private Delivery redirect(AuthorizationServiceConfiguration configuration, boolean pkce, String iss, String nonce) {
+        AuthorizationRequest.Builder builder = new AuthorizationRequest.Builder(configuration, "fixture-client",
                 ResponseTypeValues.CODE, Uri.parse(REDIRECT))
-                .setCodeVerifier(pkce ? VERIFIER : null).setScope("profile").build();
+                .setCodeVerifier(pkce ? VERIFIER : null).setScope("profile");
+        if (nonce != null) builder.setNonce(nonce);
+        AuthorizationRequest request = builder.build();
         Uri.Builder uri = Uri.parse(REDIRECT).buildUpon().appendQueryParameter("code", "fixture-code").appendQueryParameter("state", request.state);
         if (iss != null && !iss.isEmpty()) uri.appendQueryParameter("iss", iss);
         RedirectOutcome outcome = RedirectParsing.INSTANCE.authorization(request, uri.build());
         return new Delivery(new Object(), request.getState(), FlowKind.Authorize, outcome, true);
+    }
+
+    /**
+     * An unsigned ID token for fixture-client. AppAuth does not check signatures, and without a
+     * discovery document it does not check the issuer either, so only aud, exp, iat and nonce count.
+     */
+    private static String idToken(String nonce) throws Exception {
+        long now = System.currentTimeMillis() / 1000;
+        JSONObject claims = new JSONObject().put("iss", ISSUER).put("sub", "fixture-user").put("aud", "fixture-client")
+                .put("exp", now + 3600).put("iat", now).put("nonce", nonce);
+        int flags = android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP;
+        return android.util.Base64.encodeToString("{\"alg\":\"RS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8), flags) + "." +
+                android.util.Base64.encodeToString(claims.toString().getBytes(StandardCharsets.UTF_8), flags) + ".c2lnbmF0dXJl";
     }
 
     /** A configuration whose discovery document requires the RFC 9207 iss parameter. */
@@ -832,11 +869,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     /** Stands in for the live module on the sink: records what RNAppAuthActivity reports. */
     private static class Recorder implements BrowserResultSink.Listener {
         final List<String> presented = Collections.synchronizedList(new ArrayList<>());
+        final Map<String, BrowserPath> paths = Collections.synchronizedMap(new HashMap<>());
         final List<String> failed = Collections.synchronizedList(new ArrayList<>());
         final List<Delivery> deliveries = Collections.synchronizedList(new ArrayList<>());
 
         @Override public boolean shouldOpen(String state) { return true; }
-        @Override public void presented(String state) { presented.add(state); }
+        @Override public void presented(String state, BrowserPath path) { paths.put(state, path); presented.add(state); }
         @Override public void presentFailed(String state, LaunchFailure failure) { if (failure instanceof LaunchFailure.StartFailed) failed.add(state); }
         @Override public void deliver(Delivery delivery) { deliveries.add(delivery); }
 
@@ -947,6 +985,9 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         volatile String captured;
         volatile Throwable failure;
         TokenEndpoint(boolean fail) throws Exception {
+            this(fail, null);
+        }
+        TokenEndpoint(boolean fail, String idToken) throws Exception {
             Thread worker = new Thread(() -> {
                 try (Socket socket = server.accept()) {
                     socket.setSoTimeout(10000);
@@ -969,7 +1010,8 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                     captured = request.append(body).toString();
                     requests.incrementAndGet();
                     String response = fail ? "{\"error\":\"invalid_grant\"}" :
-                            "{\"access_token\":\"fixture-access-token\",\"token_type\":\"Bearer\",\"expires_in\":3600}";
+                            "{\"access_token\":\"fixture-access-token\",\"token_type\":\"Bearer\",\"expires_in\":3600" +
+                                    (idToken == null ? "" : ",\"id_token\":\"" + idToken + "\"") + "}";
                     byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
                     socket.getOutputStream().write(("HTTP/1.1 " + (fail ? "400 Bad Request" : "200 OK") +
                             "\r\nContent-Type: application/json\r\nContent-Length: " + bytes.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
