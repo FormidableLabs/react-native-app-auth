@@ -70,6 +70,7 @@ struct FlowFixture {
       "presentFailed": ["reason": ["browserNotFound", "sessionStartFailed"]],
       "redirect": ["state": ["match", "mismatch", "absent"], "error": [], "iss": ["match", "mismatch", "absent"], "launch": launch],
       "userCancel": ["launch": launch],
+      "appReturned": [:],
       "cancel": [:],
       "resultCode": ["code": ["verificationFailed", "verificationTimedOut", "unknown"], "launch": launch],
       "exchange": ["result": ["ok", "error"], "code": []],

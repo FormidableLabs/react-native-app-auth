@@ -303,6 +303,10 @@ final class AppAuthPlatform: Platform {
     NSLog("[react-native-app-auth] %@", message)
   }
 
+  func afterMainTurn(_ work: @escaping @MainActor () -> Void) {
+    DispatchQueue.main.async { MainActor.assumeIsolated(work) }
+  }
+
   // MARK: Helpers
 
   /// The single place every AppAuth network call starts: the call's own URLSession, with its

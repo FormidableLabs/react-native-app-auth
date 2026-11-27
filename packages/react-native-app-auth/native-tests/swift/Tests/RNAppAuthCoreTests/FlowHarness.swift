@@ -92,6 +92,10 @@ protocol FlowHarness: AnyObject {
   /// A session result. Returns false when no launch in this process could have produced it.
   func deliver(_ delivery: Delivery) -> Bool
 
+  /// The person comes back to the app from the browser. `abandoned` is the result the current
+  /// launch's browser step ends with when no redirect came. Returns true when it was delivered.
+  func appReturned(_ abandoned: Delivery) -> Bool
+
   func cancel() -> Bool
 
   func finishExchange(_ settlement: Settlement)
@@ -170,6 +174,12 @@ final class CoordinatorHarness: FlowHarness {
   func deliver(_ delivery: Delivery) -> Bool {
     run(coordinator.deliver(delivery))
     return true
+  }
+
+  // The coordinator has no such event: the platform ends the browser step while the flow waits.
+  func appReturned(_ abandoned: Delivery) -> Bool {
+    guard coordinator.state == .awaitingRedirect else { return false }
+    return deliver(abandoned)
   }
 
   func cancel() -> Bool {

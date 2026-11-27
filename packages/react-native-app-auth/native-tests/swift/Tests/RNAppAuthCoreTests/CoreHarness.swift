@@ -82,6 +82,16 @@ final class CoreHarness: FlowHarness {
     return true
   }
 
+  // As the app does: the browser takes it to the background, it becomes active again, and the
+  // main queue moves on. The core decides whether that ends the browser step.
+  func appReturned(_ abandoned: Delivery) -> Bool {
+    let settledBefore = core.flowState
+    core.applicationDidEnterBackground()
+    core.applicationDidBecomeActive()
+    platform.runTurns()
+    return settledBefore != core.flowState
+  }
+
   func cancel() -> Bool {
     var cancelled: Bool?
     core.cancel { settlement in
@@ -141,10 +151,10 @@ final class CoreHarness: FlowHarness {
       connection: Connection(
         customHeaders: CustomHeaders(authorize: ["X-Discovery": "yes"], token: options.headers), timeout: options.timeoutSeconds),
       clientId: "client", redirectUrl: "com.example:/callback", scopes: ["openid"],
-      additionalParameters: ["audience": "api", "prompt": "login"], skipCodeExchange: skipCodeExchange)
+      additionalParameters: ["audience": "api", "prompt": "login"], skipCodeExchange: skipCodeExchange, iosCustomBrowser: "safari")
   }
 
   private func logoutRequest(_ issuer: String) -> LogoutRequest {
-    LogoutRequest(issuer: issuer, idToken: "id-token", postLogoutRedirectUrl: "com.example:/logout")
+    LogoutRequest(issuer: issuer, idToken: "id-token", postLogoutRedirectUrl: "com.example:/logout", iosCustomBrowser: "safari")
   }
 }

@@ -73,6 +73,7 @@ internal class FlowFixture(val root: JsonObject) {
             "launch" to LAUNCHES,
           ),
         "userCancel" to mapOf("launch" to LAUNCHES),
+        "appReturned" to emptyMap(),
         "cancel" to emptyMap(),
         "resultCode" to mapOf("code" to setOf("verificationFailed", "verificationTimedOut", "unknown"), "launch" to LAUNCHES),
         "exchange" to mapOf("result" to setOf("ok", "error"), "code" to emptySet()),
@@ -206,6 +207,8 @@ internal class FlowSequenceRunner(
       "redirect" -> handed = redirect(event.params, launch(event, index))
       "lateEvent" -> handed = redirect(mapOf("state" to "match"), current())
       "userCancel" -> deliver(RedirectOutcome.UserCancelled("User cancelled flow"), launch(event, index))
+      // RNAppAuthActivity resumes with no redirect and settles only its own launch.
+      "appReturned" -> if (harness.state == FlowState.AwaitingRedirect) deliver(RedirectOutcome.UserCancelled("The browser was closed"), current())
       "resultCode" -> resultCode(event.params.getValue("code"), launch(event, index))
       "cancel" -> cancelReturned += harness.cancel()
       "exchange" -> {
@@ -593,7 +596,7 @@ internal class FlowSequenceRunner(
     private val PICKABLE =
       listOf(
         "start", "start", "startAgain", "presented", "presented", "presentFailed", "redirect", "redirect",
-        "userCancel", "cancel", "resultCode", "processDeath", "reload", "resume", "resume", "concurrentRefresh",
+        "userCancel", "appReturned", "cancel", "resultCode", "processDeath", "reload", "resume", "resume", "concurrentRefresh",
         "lateEvent", "discovered",
       )
 
@@ -602,7 +605,7 @@ internal class FlowSequenceRunner(
       mapOf(
         FlowState.Idle to listOf("start", "start", "resume", "redirect"),
         FlowState.Launching to listOf("presented", "presented", "presented", "presented", "presented", "presentFailed", "cancel", "startAgain", "reload"),
-        FlowState.AwaitingRedirect to listOf("goodRedirect", "goodRedirect", "goodRedirect", "redirect", "redirect", "userCancel", "resultCode", "cancel", "processDeath", "reload", "startAgain"),
+        FlowState.AwaitingRedirect to listOf("goodRedirect", "goodRedirect", "goodRedirect", "redirect", "redirect", "userCancel", "appReturned", "resultCode", "cancel", "processDeath", "reload", "startAgain"),
         FlowState.Validating to listOf("redirect"),
         FlowState.Exchanging to listOf("startAgain", "processDeath", "reload", "redirect", "resume"),
         FlowState.Orphaned to listOf("resume", "resume", "start", "redirect"),

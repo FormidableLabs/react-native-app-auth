@@ -117,6 +117,10 @@ final class FlowSequenceRunner {
       handed = (["state": "match"], current)
     case "userCancel":
       deliver(.userCancelled(message: "User cancelled flow"), try launch(event, index))
+    case "appReturned":
+      if harness.appReturned(Delivery(launchState: current.state, kind: current.kind, outcome: .userCancelled(message: "No redirect"))) {
+        if deliveredIn[current.attempt] == nil { deliveredIn[current.attempt] = resets }
+      }
     case "resultCode":
       // An Auth Tab result code is Android's; a sequence that has one must not run on iOS.
       throw FixtureError("resultCode@\(index) in a sequence that runs on iOS")
@@ -439,13 +443,17 @@ final class FlowSequenceRunner {
   static let pickable = [
     "start", "start", "startAgain", "presented", "presented", "presentFailed", "redirect", "redirect",
     "userCancel", "cancel", "processDeath", "reload", "resume", "resume", "concurrentRefresh", "lateEvent", "discovered",
+    "appReturned",
   ]
 
   // Events that move each state on, or probe what it must refuse.
   private static let useful: [FlowState: [String]] = [
     .idle: ["start", "start", "resume", "redirect"],
     .launching: ["presented", "presented", "presented", "presented", "presented", "presentFailed", "cancel", "startAgain", "reload"],
-    .awaitingRedirect: ["goodRedirect", "goodRedirect", "goodRedirect", "redirect", "redirect", "userCancel", "cancel", "processDeath", "reload", "startAgain"],
+    .awaitingRedirect: [
+      "goodRedirect", "goodRedirect", "goodRedirect", "redirect", "redirect", "userCancel", "appReturned", "cancel", "processDeath", "reload",
+      "startAgain",
+    ],
     .validating: ["redirect"],
     .exchanging: ["startAgain", "processDeath", "reload", "redirect", "resume"],
     .settled: ["start", "redirect", "lateEvent", "resume", "cancel"],

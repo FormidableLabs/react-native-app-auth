@@ -93,4 +93,7 @@ protocol Platform: AnyObject {
 
   /// Logs a warning for the app developer.
   func warn(_ message: String)
+
+  /// Runs `work` on a later turn of the main queue, after the events already queued there.
+  func afterMainTurn(_ work: @escaping @MainActor () -> Void)
 }

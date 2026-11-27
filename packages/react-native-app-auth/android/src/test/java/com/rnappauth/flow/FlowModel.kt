@@ -70,6 +70,7 @@ internal class FlowModel(private val android: Boolean) {
       "presented" -> presented()
       "presentFailed" -> presentFailed(event.params["reason"])
       "redirect", "userCancel", "resultCode" -> deliver(Result(target(event), event))
+      "appReturned" -> if (state == FlowState.AwaitingRedirect) deliver(Result(current, FlowEvent("userCancel")))
       "lateEvent" -> deliver(Result(current, FlowEvent("redirect", mapOf("state" to "match"))))
       "cancel" -> cancel()
       "exchange" -> {

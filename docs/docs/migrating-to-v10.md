@@ -102,11 +102,11 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Who is affected:** apps that use those browsers.
 - **What to do:** add `googlechromes`, `opera-https` or `firefox` to `LSApplicationQueriesSchemes`, and handle `browser_not_found`.
 
-### No signal when the user leaves a custom browser
+### Leaving a custom browser rejects with `user_cancelled`
 
-- **What changed:** documented, not new. With `iosCustomBrowser`, iOS does not tell the library that the user returned without finishing, so the flow waits for a redirect.
+- **What changed:** with `iosCustomBrowser` and a custom-scheme redirect URL, a scene app that becomes active again without a redirect rejects the call with `user_cancelled`, as Android does when the browser closes. In 9.x the call stayed pending. With an `https` (universal-link) redirect URL, or in an app without scenes, the flow still waits for a redirect.
 - **Who is affected:** apps that use `iosCustomBrowser`.
-- **What to do:** offer a way to call `cancel()`.
+- **What to do:** handle `user_cancelled`. For `https` redirect URLs or apps without scenes, offer a way to call `cancel()`.
 
 ### Multi-window and several hosts
 

@@ -189,7 +189,7 @@ If you pass your own `state` in `additionalParameters`, the library uses it to t
 
 If the browser is not installed, or its scheme is missing from the list, the call rejects with `browser_not_found`. The library does not fall back to the App Store.
 
-While the other browser is in front, your app (and its JavaScript) is suspended, and iOS does not tell the library when the user leaves the browser without finishing. The flow then waits until a redirect arrives or you call [`cancel()`](./authorization#cancelling-a-flow). Consider offering a way to cancel when the user comes back.
+While the other browser is in front, your app (and its JavaScript) is suspended. iOS does not tell the library that the user left the browser without finishing, so the library watches the app instead. In a scene app (the React Native 0.88 and Expo templates), when the user comes back to your app and no redirect arrives with that return, the call rejects with `user_cancelled`. A redirect that arrives later is ignored. This applies only when the redirect URL has a custom scheme: a universal-link (`https`) redirect can reach the app after it becomes active, so that flow waits until a redirect arrives or you call [`cancel()`](./authorization#cancelling-a-flow). An app without scenes also waits. In those cases, offer a way to cancel when the user comes back.
 
 ### Limits
 

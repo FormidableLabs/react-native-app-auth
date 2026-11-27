@@ -22,6 +22,23 @@ public final class RNAppAuthCoreBridge: NSObject {
   public init(presenter: @escaping () -> UIViewController?, redirectForwarding: @escaping () -> Bool) {
     platform = AppAuthPlatform(presenter: presenter, redirectForwarding: redirectForwarding)
     core = AppAuthCore(platform: platform)
+    super.init()
+    // A scene app gets its redirect URL before it becomes active. Without scenes, that order is not
+    // established, so a custom-browser flow there settles only through its redirect or cancel().
+    guard Bundle.main.object(forInfoDictionaryKey: "UIApplicationSceneManifest") != nil else { return }
+    let center = NotificationCenter.default
+    center.addObserver(
+      self, selector: #selector(applicationDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+    center.addObserver(
+      self, selector: #selector(applicationDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+  }
+
+  @objc private func applicationDidEnterBackground() {
+    core.applicationDidEnterBackground()
+  }
+
+  @objc private func applicationDidBecomeActive() {
+    core.applicationDidBecomeActive()
   }
 
   @objc public func authorize(_ request: [String: Any], resolve: @escaping Resolve, reject: @escaping Reject) {

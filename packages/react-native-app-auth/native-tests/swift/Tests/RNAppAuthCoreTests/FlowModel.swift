@@ -71,6 +71,8 @@ final class FlowModel {
     case "presented": presented()
     case "presentFailed": presentFailed(event.params["reason"])
     case "redirect", "userCancel": deliver(try target(event), event)
+    case "appReturned":
+      if state == .awaitingRedirect { deliver(current, FlowEvent(name: "userCancel")) }
     case "lateEvent": deliver(current, FlowEvent(name: "redirect", params: ["state": "match"]))
     case "cancel": cancel()
     case "exchange":

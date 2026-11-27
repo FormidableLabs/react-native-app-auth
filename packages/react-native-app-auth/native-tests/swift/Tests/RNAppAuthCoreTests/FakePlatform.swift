@@ -156,4 +156,15 @@ final class FakePlatform: Platform {
   func warn(_ message: String) {
     warnings.append(message)
   }
+
+  private(set) var pendingTurns: [@MainActor () -> Void] = []
+
+  func afterMainTurn(_ work: @escaping @MainActor () -> Void) {
+    pendingTurns.append(work)
+  }
+
+  /// Runs the work queued for a later main-queue turn, as the main queue would.
+  func runTurns() {
+    while !pendingTurns.isEmpty { pendingTurns.removeFirst()() }
+  }
 }

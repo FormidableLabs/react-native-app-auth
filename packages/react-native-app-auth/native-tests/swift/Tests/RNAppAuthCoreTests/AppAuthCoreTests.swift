@@ -626,6 +626,119 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(platform.launches[0].configuration.issuerPolicy, .none)
   }
 
+  // MARK: - A custom-browser flow the person leaves
+
+  func testReturningWithoutARedirectSettlesUserCancelledAfterOneTurn() {
+    let a = authorizeInBrowser()
+    present(0, state: "s")
+    core.applicationDidEnterBackground()
+    core.applicationDidBecomeActive()
+    XCTAssertEqual(a.settlements, 0, "a redirect may still come in this turn")
+    platform.runTurns()
+    XCTAssertEqual(a.code, ErrorCode.userCancelled)
+    XCTAssertEqual(a.settlements, 1)
+    XCTAssertEqual(platform.closedSessions, ["s"])
+    let b = authorizeInBrowser()
+    XCTAssertEqual(b.settlements, 0, "the next authorize starts")
+    XCTAssertEqual(platform.launches.count, 2)
+  }
+
+  func testARedirectBeforeTheTurnEndsIsExchanged() {
+    let a = authorizeInBrowser()
+    present(0, state: "s")
+    core.applicationDidEnterBackground()
+    core.applicationDidBecomeActive()
+    redirect(0, state: "s", code: "c")
+    platform.runTurns()
+    XCTAssertEqual(platform.exchanges.count, 1)
+    XCTAssertEqual(platform.closedSessions, [])
+    platform.exchanges[0].done(.success("tokens"))
+    XCTAssertEqual(a.outcome, "result")
+    XCTAssertEqual(a.settlements, 1)
+  }
+
+  func testBecomingActiveWithoutLeavingTheAppSettlesNothing() {
+    let a = authorizeInBrowser()
+    present(0, state: "s")
+    core.applicationDidBecomeActive()
+    platform.runTurns()
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(core.flowState, .awaitingRedirect)
+  }
+
+  func testTheInAppSheetIsNeverTreatedAsLeft() {
+    let a = authorize()
+    present(0, state: "s")
+    core.applicationDidEnterBackground()
+    core.applicationDidBecomeActive()
+    platform.runTurns()
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(core.flowState, .awaitingRedirect)
+  }
+
+  func testAnHttpsRedirectKeepsWaiting() {
+    var request = authorizeRequest()
+    request.iosCustomBrowser = "safari"
+    request.redirectUrl = "https://app.example/callback"
+    let a = Probe("authorize")
+    core.authorize(request, reply: a.settle)
+    present(0, state: "s")
+    core.applicationDidEnterBackground()
+    core.applicationDidBecomeActive()
+    platform.runTurns()
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(core.flowState, .awaitingRedirect)
+  }
+
+  func testALaterLaunchIsNotSettledByAnEarlierLaunchsReturn() {
+    let a = authorizeInBrowser()
+    present(0, state: "A")
+    core.applicationDidEnterBackground()
+    core.applicationDidBecomeActive()
+    XCTAssertTrue(cancel())
+    let b = authorizeInBrowser()
+    present(1, state: "B")
+    platform.runTurns()
+    XCTAssertEqual(a.code, ErrorCode.flowCancelled)
+    XCTAssertEqual(b.settlements, 0)
+    XCTAssertEqual(core.flowState, .awaitingRedirect)
+    XCTAssertEqual(platform.closedSessions, ["A"])
+  }
+
+  func testAReturnBeforeTheBrowserShowedSettlesNothing() {
+    let a = authorizeInBrowser()
+    core.applicationDidEnterBackground()
+    core.applicationDidBecomeActive()
+    platform.runTurns()
+    present(0, state: "s")
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(core.flowState, .awaitingRedirect)
+  }
+
+  func testALogoutInTheBrowserSettlesUserCancelledToo() {
+    var request = logoutRequest()
+    request.iosCustomBrowser = "safari"
+    let a = Probe("logout")
+    core.logout(request, reply: a.settle)
+    present(0, state: "s")
+    core.applicationDidEnterBackground()
+    core.applicationDidBecomeActive()
+    platform.runTurns()
+    XCTAssertEqual(a.code, ErrorCode.userCancelled)
+    XCTAssertEqual(platform.closedSessions, ["s"])
+  }
+
+  func testInvalidateBeforeTheTurnSettlesNothing() {
+    let a = authorizeInBrowser()
+    present(0, state: "s")
+    core.applicationDidEnterBackground()
+    core.applicationDidBecomeActive()
+    core.invalidate()
+    platform.runTurns()
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(platform.closedSessions, ["s"], "invalidate closes it; the turn adds nothing")
+  }
+
   // MARK: - Helpers
 
   private func authorizeRequest(connection: Connection = Connection(), skipCodeExchange: Bool = false) -> AuthorizeRequest {
@@ -661,6 +774,14 @@ final class AppAuthCoreTests: XCTestCase {
   private func authorize(connection: Connection = Connection()) -> Probe {
     let probe = Probe("authorize")
     core.authorize(authorizeRequest(connection: connection), reply: probe.settle)
+    return probe
+  }
+
+  private func authorizeInBrowser() -> Probe {
+    var request = authorizeRequest()
+    request.iosCustomBrowser = "safari"
+    let probe = Probe("authorize")
+    core.authorize(request, reply: probe.settle)
     return probe
   }
 

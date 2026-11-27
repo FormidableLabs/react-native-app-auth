@@ -85,7 +85,7 @@ const cancelled = await cancel();
 - It resolves `true` when a flow was opening or waiting for the browser. That flow then rejects with `flow_cancelled`.
 - It resolves `false` when nothing was in flight, or when the authorize had already received the redirect and was exchanging the code. The exchange then completes as usual.
 - A redirect that arrives after the cancel is ignored.
-- On iOS with `iosCustomBrowser`, your app's JavaScript does not run while the other browser is in front, so `cancel()` can only run once the user is back in your app.
+- On iOS with `iosCustomBrowser`, your app's JavaScript does not run while the other browser is in front, so `cancel()` can only run once the user is back in your app. With a custom-scheme redirect URL in a scene app, the call already rejects with `user_cancelled` when the user comes back without finishing ([custom browsers](./manual-setup#custom-browsers)).
 
 A user who closes the browser makes the call reject with `user_cancelled`.
 

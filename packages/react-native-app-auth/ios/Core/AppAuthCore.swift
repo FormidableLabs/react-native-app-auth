@@ -22,14 +22,18 @@ final class AppAuthCore {
     let exchange: ConnectionOptions?
     let client: ClientAuthentication
     let launch: (Flow<Call>) -> Void
+    /// The flow opens another app (`iosCustomBrowser`) and its redirect comes back through the
+    /// AppDelegate or the scene, so the app becoming active again can end it.
+    let leavesApp: Bool
 
     init(
-      reply: @escaping Reply, exchange: ConnectionOptions?, client: ClientAuthentication,
+      reply: @escaping Reply, exchange: ConnectionOptions?, client: ClientAuthentication, leavesApp: Bool,
       launch: @escaping (Flow<Call>) -> Void
     ) {
       self.reply = reply
       self.exchange = exchange
       self.client = client
+      self.leavesApp = leavesApp
       self.launch = launch
     }
   }
@@ -38,6 +42,8 @@ final class AppAuthCore {
   private let coordinator = FlowCoordinator<Call>()
   private var backgroundWork: Set<Int> = []
   private var invalidated = false
+  /// The launch `state` of the browser flow that was waiting when the app went to the background.
+  private var leftForBrowser: String?
 
   init(platform: Platform) {
     self.platform = platform
@@ -112,7 +118,8 @@ final class AppAuthCore {
     let exchange = ConnectionOptions.of(.token, request.connection)
     let discovery = ConnectionOptions.of(.authorize, request.connection)
     let client = ClientAuthentication(secret: request.clientSecret, method: request.clientAuthMethod)
-    start(.authorize, request.skipCodeExchange, reply, exchange, client) { [weak self] flow in
+    let leavesApp = Self.leavesApp(request.iosCustomBrowser, request.redirectUrl)
+    start(.authorize, request.skipCodeExchange, reply, exchange, client, leavesApp) { [weak self] flow in
       self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
         self?.launch(flow, result) { platform, configuration, shouldLaunch, done, deliver in
           platform.launchAuthorization(
@@ -125,7 +132,8 @@ final class AppAuthCore {
   func logout(_ request: LogoutRequest, reply: @escaping Reply) {
     // 9.x sent no headers for logout and used the default timeout; the request carries neither.
     let discovery = ConnectionOptions.logout(allowInsecureHttp: request.dangerouslyAllowInsecureHttpRequests)
-    start(.logout, false, reply, nil, .none) { [weak self] flow in
+    let leavesApp = Self.leavesApp(request.iosCustomBrowser, request.postLogoutRedirectUrl)
+    start(.logout, false, reply, nil, .none, leavesApp) { [weak self] flow in
       self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
         self?.launch(flow, Self.requireEndSession(result)) { platform, configuration, shouldLaunch, done, deliver in
           platform.launchEndSession(configuration, request: request, shouldLaunch: shouldLaunch, done: done, deliver: deliver)
@@ -170,6 +178,37 @@ final class AppAuthCore {
     return expected
   }
 
+  /// The app went to the background. A custom-browser flow that waits for its redirect has most
+  /// likely just opened the browser.
+  func applicationDidEnterBackground() {
+    guard !invalidated, let flow = coordinator.liveFlow, flow.state == .awaitingRedirect, flow.context.leavesApp else { return }
+    leftForBrowser = flow.expectedState
+  }
+
+  /// The app is active again. In a scene app a redirect comes in before this (the bridge observes
+  /// nothing without scenes); if none came for the flow that left for the browser by the next main-queue turn, the
+  /// person came back without one, and the flow settles `user_cancelled`, as on Android.
+  func applicationDidBecomeActive() {
+    guard !invalidated, let state = leftForBrowser else { return }
+    leftForBrowser = nil
+    platform.afterMainTurn { [weak self] in self?.returnedWithoutRedirect(state) }
+  }
+
+  private func returnedWithoutRedirect(_ state: String) {
+    guard !invalidated, let flow = coordinator.liveFlow, flow.state == .awaitingRedirect, flow.expectedState == state else { return }
+    run(coordinator.deliver(Delivery(launchState: state, kind: flow.kind, outcome: .userCancelled(message: Self.returnedWithoutRedirect))))
+    platform.closeSession(state: state)
+  }
+
+  static let returnedWithoutRedirect = "The app became active again without a redirect from the browser"
+
+  /// Only a custom scheme: a universal link may reach the app after it becomes active.
+  private static func leavesApp(_ customBrowser: String?, _ redirectUrl: String) -> Bool {
+    guard customBrowser != nil else { return false }
+    let scheme = URLComponents(string: redirectUrl)?.scheme?.lowercased()
+    return scheme != "http" && scheme != "https"
+  }
+
   /// The module is going away (a JS reload): closes the live session, ends the background work
   /// of calls in flight, and settles nothing, because the promises went with the old JS. Every later
   /// callback is ignored.
@@ -183,10 +222,10 @@ final class AppAuthCore {
 
   private func start(
     _ kind: FlowKind, _ skipCodeExchange: Bool, _ reply: @escaping Reply, _ exchange: ConnectionOptions?,
-    _ client: ClientAuthentication, launch: @escaping (Flow<Call>) -> Void
+    _ client: ClientAuthentication, _ leavesApp: Bool, launch: @escaping (Flow<Call>) -> Void
   ) {
     guard !invalidated else { return }
-    let call = Call(reply: reply, exchange: exchange, client: client, launch: launch)
+    let call = Call(reply: reply, exchange: exchange, client: client, leavesApp: leavesApp, launch: launch)
     switch coordinator.start(kind: kind, skipCodeExchange: skipCodeExchange, context: call) {
     case .rejected(let failure):
       reply(.rejected(failure))
