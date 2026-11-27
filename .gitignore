@@ -69,3 +69,6 @@ examples/expo-cng/*.tsbuildinfo
 
 # The demo uses the repository root Yarn workspace lockfile.
 /examples/demo/package-lock.json
+
+# Logs of native-tests/run-all.sh
+packages/react-native-app-auth/native-tests/logs/

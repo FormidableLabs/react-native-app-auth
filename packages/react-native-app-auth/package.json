@@ -36,7 +36,8 @@
     "prepare": "bob build && tsc --project plugin",
     "clean": "expo-module clean plugin",
     "test:android-recovery": "bash native-tests/android-recovery.sh",
-    "test:expo-prebuild": "bash native-tests/expo-prebuild-twice.sh"
+    "test:expo-prebuild": "bash native-tests/expo-prebuild-twice.sh",
+    "test:native": "bash native-tests/run-all.sh"
   },
   "files": [
     "src",

@@ -52,7 +52,10 @@ yarn test:ios-presenter <booted-simulator-udid>  # iOS presenter selection cases
 yarn test:ios-redirects                          # iOS redirect router cases on macOS (no simulator)
 yarn test:android-recovery <emulator-serial>     # builds the demo, runs the Android recovery instrumentation
 yarn test:expo-prebuild                          # Expo prebuild twice in examples/expo-cng; fails if the second run changes ios/ or android/
+yarn test:native                                 # the native checks below in one run; --help lists checks and flags
 ```
+
+`test:native` runs `test:swift`, `test:ios-redirects`, the Kotlin JVM tests and both bare demo builds, and prints PASS or FAIL for each and a summary. Device checks run only with `--ios-udid` or `--android-serial`, the prebuild check only with `--expo-prebuild`; `--only swift,kotlin` picks a subset. Logs go to the git-ignored `native-tests/logs/`.
 
 No native script needs Metro or provider credentials. `test:expo-prebuild` needs `yarn build` at the root and `yarn install --immutable` in `examples/expo-cng` first. It deletes and regenerates that app's `ios/` and `android/` folders, Pods and Gradle output included. `test:android-recovery` builds the demo for the emulator's ABI and bakes the dev server port from `RCT_METRO_PORT` into the debug build. It runs on API 28 and later: below API 29 it skips the Chrome Auth Tab check (those images have no Chrome), and below API 33 the saved-state case (it recreates the activity through per-app locales).
 
@@ -62,7 +65,7 @@ The Kotlin unit tests (JVM, no device) run through the demo's Gradle project:
 cd examples/demo/android && ./gradlew :react-native-app-auth:test
 ```
 
-The library is compiled through the `node_modules/react-native-app-auth` symlink, and Kotlin's incremental compilation can then report bogus `internal` or unresolved-reference errors. Delete `packages/react-native-app-auth/android/build/kotlin` and run again. To repeat a failing random flow sequence, pass the seed it prints: `./gradlew :react-native-app-auth:testDebugUnitTest -Prnappauth.flowSeed=<seed>`.
+The library is compiled through the `node_modules/react-native-app-auth` symlink, and Kotlin's incremental compilation can then report bogus `internal` or unresolved-reference errors. Delete `packages/react-native-app-auth/android/build/kotlin` and run again. Gradle does not track the `test-fixtures/` files the tests read, so after a fixture-only change add `--rerun` to `testDebugUnitTest`. To repeat a failing random flow sequence, pass the seed it prints: `./gradlew :react-native-app-auth:testDebugUnitTest -Prnappauth.flowSeed=<seed>`.
 
 Codegen runs on `pod install` (iOS) and on every Gradle build (Android). The demo's Android build caches its autolinking configuration in `examples/demo/android/build/generated/autolinking/` and refreshes it only when the app's `package.json` or lockfile changes. After changing `codegenConfig`, delete that folder, or the app builds without the library's JNI and the module is missing at runtime.
 
@@ -101,7 +104,7 @@ Metro's default port may already be in use on your machine. Pass `--port <port>`
 
 1. Static: `yarn lint`, `yarn typecheck`, `yarn test:types`, `yarn build` and `yarn check:pack` in the package, `git diff --check`. If the published files change on purpose, run `yarn check:pack --update` and review the snapshot diff.
 2. Unit: `yarn test`.
-3. Native: any change under `android/`, `ios/` or `plugin/` needs a native build. Build the bare demo for both platforms, run `./gradlew :react-native-app-auth:test` for changes under `android/`, and run `yarn test:swift` and `yarn test:ios-redirects` for changes under `ios/`. For plugin changes, also run `yarn test:expo-prebuild` (the two prebuilds must give identical output) and build the Expo example for both platforms. Run `test:ios-presenter` and `test:android-recovery` when you touch presentation or recovery code.
+3. Native: any change under `android/`, `ios/` or `plugin/` needs a native build. Build the bare demo for both platforms, run `./gradlew :react-native-app-auth:test` for changes under `android/`, and run `yarn test:swift` and `yarn test:ios-redirects` for changes under `ios/`. For plugin changes, also run `yarn test:expo-prebuild` (the two prebuilds must give identical output) and build the Expo example for both platforms. Run `test:ios-presenter` and `test:android-recovery` when you touch presentation or recovery code. `yarn test:native` runs the macOS, JVM and build checks in one go; add the device and prebuild flags as the change needs.
 
 CI runs install, build, lint, typecheck, the type tests, the pack check and Jest; nothing native. Green JS tests are not evidence that native code compiles or that an auth flow works, so say exactly which native checks you ran.
 
