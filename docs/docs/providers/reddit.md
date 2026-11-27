@@ -12,7 +12,7 @@ Reddit requires a [Basic auth header](https://github.com/reddit-archive/reddit/w
 const config = {
   redirectUrl: 'com.myapp://oauth2redirect/reddit',
   clientId: '<client-id>',
-  clientSecret: '', // empty string - needed for iOS
+  clientSecret: '', // empty string: both platforms send `Basic` with your client ID and a colon
   scopes: ['identity'],
   serviceConfiguration: {
     authorizationEndpoint: 'https://www.reddit.com/api/v1/authorize.compact',

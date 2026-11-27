@@ -156,7 +156,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Auth Tab by default on Android
 
-- **What changed:** `androidUseAuthTab` defaults to `true`, for authorize and logout. Where the browser supports it (Chrome 137+), the flow opens in an Auth Tab; otherwise in a Custom Tab. `androidTrustedWebActivity: true` keeps Custom Tabs. An Auth Tab verification failure or timeout rejects with `authentication_error`.
+- **What changed:** `androidUseAuthTab` defaults to `true`, for authorize and logout. Where the browser supports it (Chrome 137+), the flow opens in an Auth Tab; otherwise in a Custom Tab. `androidTrustedWebActivity: true` keeps Custom Tabs. An Auth Tab verification failure or timeout rejects with `authentication_error` (`end_session_failed` for logout).
 - **Who is affected:** Android apps on recent Chrome.
 - **What to do:** nothing for most apps. Set `androidUseAuthTab: false` to keep Custom Tabs. See [Android browser options](./usage/config#android-browser-options).
 
@@ -462,7 +462,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Other type changes
 
-- **What changed:** `prefetchConfiguration` is `Promise<boolean>` (was `Promise<void>`). `revoke` stays `Promise<void>` and now resolves no value. Its first argument has a name, `RevokeAuthConfiguration`, which also takes `connectionTimeoutSeconds`. `BuiltInParameters.prompt` also takes any string, for space-separated values such as `'login consent'`. `ResumePendingAuthorizeConfiguration` takes `additionalHeaders`. `authorizeAdditionalParameters` and `tokenAdditionalParameters` are no longer optional in `AuthorizeTokenResult`: both are always present, an empty object at least. `AppAuthError.code` is typed `ErrorCode | (string & {})`, because a provider can return any `error` string. New exports: `cancel`, `isAppAuthError`, `AuthorizeTokenResult`, `AuthorizeCodeResult`, `CodeAuthConfiguration`, `AnyAuthConfiguration`, `RevokeAuthConfiguration` and the error-code types. `BuiltInParameters` names `login_hint`; 9.x had the misspelt `login_prompt`.
+- **What changed:** `prefetchConfiguration` is `Promise<boolean>` (was `Promise<void>`). `revoke` stays `Promise<void>` and now resolves no value. Its first argument has a name, `RevokeAuthConfiguration`, which also takes `connectionTimeoutSeconds`. `BuiltInParameters.prompt` also takes any string, for space-separated values such as `'login consent'`. `ResumePendingAuthorizeConfiguration` takes `additionalHeaders`. `authorizeAdditionalParameters` and `tokenAdditionalParameters` are no longer optional in `AuthorizeTokenResult`: both are always present, an empty object at least. `AppAuthError.code` is typed `ErrorCode | (string & {})`, because a provider can return any `error` string. New exports: `cancel`, `isAppAuthError`, `AuthorizeTokenResult`, `AuthorizeCodeResult`, `CodeAuthConfiguration`, `AnyAuthConfiguration`, `RevokeAuthConfiguration`, `CustomHeaders`, `AdditionalHeaders` and the error-code types. `BuiltInParameters` names `login_hint`; 9.x had the misspelt `login_prompt`.
 - **Who is affected:** TypeScript apps, test mocks that build an `AuthorizeTokenResult`, and code that types `login_prompt` through `BuiltInParameters`.
 - **What to do:** nothing usually; add both maps (`{}` will do) to such mocks, and rename `login_prompt` to `login_hint`.
 

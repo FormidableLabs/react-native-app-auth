@@ -59,7 +59,7 @@ Add your redirect URL scheme to `Info.plist`, so iOS routes the redirect to your
 
 With the default browser (`ASWebAuthenticationSession`), the redirect goes straight back to the library and your app's URL handlers never see it. Forwarding URLs is needed when the redirect opens your app like any other link:
 
-- `iosCustomBrowser` (Safari, Chrome, Firefox or Opera). If the AppDelegate does not adopt the protocol (step 1), such a call rejects with `configuration_error`. If it does, but a scene app does not forward URLs (step 2a), the call waits until [`cancel()`](./authorization#cancelling-a-flow) or until the user closes the browser.
+- `iosCustomBrowser` (Safari, Chrome, Firefox or Opera). If the AppDelegate does not adopt the protocol (step 1), such a call rejects with `configuration_error`. If it does, but a scene app does not forward URLs (step 2a), the redirect never reaches the library. With a custom-scheme redirect, the call then rejects with `user_cancelled` when the app becomes active again, even after a completed sign-in in the browser. With an `https` redirect, it waits until [`cancel()`](./authorization#cancelling-a-flow).
 - a universal-link redirect, or a provider app that hands the sign-in back to your app through a link while a flow is waiting.
 
 In an Expo app with the config plugin, skip this section. The library's Expo AppDelegate subscriber forwards the URLs ([Expo setup](./expo-setup)).
@@ -201,7 +201,7 @@ While the other browser is in front, your app (and its JavaScript) is suspended.
 
 ### Mac Catalyst
 
-Mac Catalyst builds need a deployment target of 15.2 or later. Custom browsers are not available on Mac Catalyst.
+Mac Catalyst builds need a deployment target of 15.2 or later. Custom browsers are not available on Mac Catalyst: `iosCustomBrowser` is ignored there, and the sign-in opens in the default browser sheet.
 
 :::warning[Test sign-in on Mac Catalyst yourself]
 

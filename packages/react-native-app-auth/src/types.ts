@@ -290,7 +290,7 @@ export type AppAuthErrorCode =
   | 'user_cancelled'
   /** 10.0: the app cancelled the authorize or logout in flight with `cancel()`. */
   | 'flow_cancelled'
-  /** 10.0: `revoke` got a status other than 2xx, a network failure or a timeout. Raised by JS. */
+  /** 10.0: `revoke` got a status other than 2xx, a network failure or a timeout. Raised by the native module. */
   | 'revoke_failed';
 
 export type ErrorCode =
