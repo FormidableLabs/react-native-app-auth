@@ -228,6 +228,15 @@ class RevocationTest {
   }
 
   @Test
+  fun aRuntimeExceptionFromTheConnectionRejectsInsteadOfEscapingTheThread() {
+    // java.net reports a port out of range as IllegalArgumentException, not IOException.
+    val failure = Revocation.post("http://127.0.0.1:99999/revoke", request(), builder()).failure()
+    assertEquals("revoke_failed", failure.code)
+    assertEquals("Token revocation request failed", failure.message)
+    assertNotNull(failure.nativeError)
+  }
+
+  @Test
   fun theCallsTimeoutBoundsTheRequest() {
     Server(200, respond = false).use { server ->
       val started = System.nanoTime()

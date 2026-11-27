@@ -3,7 +3,6 @@ package com.rnappauth.protocol
 import com.rnappauth.flow.Failure
 import com.rnappauth.flow.Settlement
 import com.rnappauth.requests.RevokeRequest
-import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
@@ -39,7 +38,7 @@ internal object Revocation {
       } finally {
         connection.disconnect()
       }
-    } catch (error: IOException) {
+    } catch (error: Exception) {
       Settlement.Rejected(Failure(REVOKE_FAILED, REQUEST_FAILED, nativeError = error.message ?: error.toString()))
     }
 
