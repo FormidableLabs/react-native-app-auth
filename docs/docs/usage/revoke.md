@@ -56,6 +56,6 @@ The Basic header is built as for the token endpoint ([RFC 6749 section 2.3.1](ht
 - `service_configuration_fetch_error` - the discovery document could not be fetched or read, or it has no `revocation_endpoint`. Nothing is sent to a revocation endpoint.
 - `configuration_error` - the input is invalid, before any request.
 
-Without a `revocationEndpoint` in `serviceConfiguration`, `revoke` reads the endpoint from the issuer's discovery document, at `<issuer>/.well-known/openid-configuration`, as the other calls discover. On Android it uses a document that `prefetchConfiguration` or an earlier call already fetched for the same issuer.
+Without a `revocationEndpoint` in `serviceConfiguration`, `revoke` reads the endpoint from the issuer's discovery document, at `<issuer>/.well-known/openid-configuration`, as the other calls discover. With `serviceConfiguration` but no `revocationEndpoint` and no `issuer`, `revoke` has no endpoint and rejects with `configuration_error`. An empty `revocationEndpoint` counts as none. On Android it uses a document that `prefetchConfiguration` or an earlier call already fetched for the same issuer.
 
 `connectionTimeoutSeconds` bounds each request (discovery and revocation). The default is 15 seconds on both platforms, the Android default of the other calls. `customHeaders` and `additionalHeaders` do not apply to `revoke`.

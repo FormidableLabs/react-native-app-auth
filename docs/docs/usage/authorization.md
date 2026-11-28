@@ -24,23 +24,23 @@ const result = await authorize(config);
 By default `authorize` exchanges the authorization code for tokens and resolves an `AuthorizeTokenResult`:
 
 - **accessToken** - (`string`) the access token
-- **accessTokenExpirationDate** - (`string`, optional) the token expiration date. Absent when the token response has no `expires_in`.
+- **accessTokenExpirationDate** - (`string`, optional) the token expiration date. Absent when the token response has no `expires_in`. If the provider sends `expires_in` as a string instead of a number, Android reads it, but iOS leaves the date out and puts the value in `tokenAdditionalParameters`.
 - **authorizeAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response. Always present; empty when there were none.
 - **tokenAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response. Always present; empty when there were none.
 - **idToken** - (`string`, optional) the ID token. Absent when the provider returned none, for example without the `openid` scope.
 - **refreshToken** - (`string`, optional) the refresh token. Absent when the provider issued none, for example without `offline_access`.
 - **tokenType** - (`string`) the token type, for example `Bearer`
-- **scopes** - (`string[]`) the scopes the user granted
+- **scopes** - (`string[]`) the authorization response's `scope` value, split on spaces. It is `[]` when that response has no `scope`, so it is not a reliable list of the scopes the user granted. A comma-separated value stays one element.
 
 A value the provider did not return is left out of the result on both platforms; it is never `""` or `null`. The additional-parameter maps hold strings only: a value that is not a string arrives as JSON text.
 
-`accessToken`, `tokenType` (here and in the [refresh result](./refresh)) and `authorizationCode` are typed as always present, because RFC 6749 requires them. A provider that omits them breaks the RFC, and the field is then `undefined` at runtime.
+`accessToken`, `tokenType` (here and in the [refresh result](./refresh)) and `authorizationCode` are typed as always present, because RFC 6749 requires them. A provider that omits them breaks the RFC, and the field is then `undefined` at runtime. One exception: AppAuth-Android requires `token_type`, so on Android a token response without it rejects `authorize` with `token_exchange_failed` and `refresh` with `token_refresh_failed`.
 
 With `skipCodeExchange: true`, `authorize` resolves an `AuthorizeCodeResult` instead, and your app exchanges the code itself:
 
 - **authorizationCode** - (`string`) the authorization code
 - **state** - (`string`) the `state` sent with the request
-- **scopes** - (`string[]`) the requested scopes
+- **scopes** - (`string[]`) the authorization response's `scope` value, split on spaces, as above
 - **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response. Always present; empty when there were none.
 - **codeVerifier** - (`string`, optional) the PKCE code verifier, present when PKCE was used
 - **nonce** - (`string`, optional) the nonce sent with the request, present when one was sent (`useNonce`, the default, or `additionalParameters.nonce`). The server that exchanges the code must check that the ID token's `nonce` claim equals it.
