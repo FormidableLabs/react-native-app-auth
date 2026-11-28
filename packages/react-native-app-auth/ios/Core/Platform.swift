@@ -44,6 +44,9 @@ struct ConfigurationError: Error {
 /// reports through its callback, also when it fails.
 @MainActor
 protocol Platform: AnyObject {
+  /// False where `iosCustomBrowser` is ignored and every flow stays in an in-app sheet (Mac Catalyst).
+  var opensCustomBrowsers: Bool { get }
+
   /// Endpoints passed by the app.
   func configuration(from endpoints: ServiceConfigurationRequest, issuer: String?) throws -> ServiceConfig
 

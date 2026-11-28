@@ -676,6 +676,18 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(core.flowState, .awaitingRedirect)
   }
 
+  func testAPlatformWithoutCustomBrowsersNeverTreatsTheFlowAsLeft() {
+    platform.opensCustomBrowsers = false
+    let a = authorizeInBrowser()
+    present(0, state: "s")
+    core.applicationDidEnterBackground()
+    core.applicationDidBecomeActive()
+    platform.runTurns()
+    XCTAssertEqual(a.settlements, 0)
+    XCTAssertEqual(core.flowState, .awaitingRedirect)
+    XCTAssertEqual(platform.closedSessions, [])
+  }
+
   func testAnHttpsRedirectKeepsWaiting() {
     var request = authorizeRequest()
     request.iosCustomBrowser = "safari"

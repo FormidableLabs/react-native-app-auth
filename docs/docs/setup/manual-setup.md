@@ -201,7 +201,7 @@ While the other browser is in front, your app (and its JavaScript) is suspended.
 
 ### Mac Catalyst
 
-Mac Catalyst builds need a deployment target of 15.2 or later. Custom browsers are not available on Mac Catalyst: `iosCustomBrowser` is ignored there, and the sign-in opens in the default browser sheet.
+Mac Catalyst builds need a deployment target of 15.2 or later. Custom browsers are not available on Mac Catalyst: `iosCustomBrowser` is ignored there, and the sign-in opens in the default browser sheet. The `user_cancelled` rule for custom browsers (above) does not apply.
 
 :::warning[Test sign-in on Mac Catalyst yourself]
 

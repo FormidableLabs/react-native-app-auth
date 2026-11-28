@@ -104,7 +104,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Leaving a custom browser rejects with `user_cancelled`
 
-- **What changed:** with `iosCustomBrowser` and a custom-scheme redirect URL, a scene app that becomes active again without a redirect rejects the call with `user_cancelled`, as Android does when the browser closes. In 9.x the call stayed pending. With an `https` (universal-link) redirect URL, or in an app without scenes, the flow still waits for a redirect.
+- **What changed:** with `iosCustomBrowser` and a custom-scheme redirect URL, a scene app that becomes active again without a redirect rejects the call with `user_cancelled`, as Android does when the browser closes. In 9.x the call stayed pending. With an `https` (universal-link) redirect URL, or in an app without scenes, the flow still waits for a redirect. Mac Catalyst ignores `iosCustomBrowser`, so this does not apply there.
 - **Who is affected:** apps that use `iosCustomBrowser`.
 - **What to do:** handle `user_cancelled`. For `https` redirect URLs or apps without scenes, offer a way to call `cancel()`.
 

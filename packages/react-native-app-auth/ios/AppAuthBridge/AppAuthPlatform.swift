@@ -29,6 +29,12 @@ final class AppAuthPlatform: Platform {
   private var backgroundTasks: Set<Int> = []
   private var loggedUnhandledURL = false
 
+  #if targetEnvironment(macCatalyst)
+    let opensCustomBrowsers = false
+  #else
+    let opensCustomBrowsers = true
+  #endif
+
   init(presenter: @escaping () -> UIViewController?, redirectForwarding: @escaping () -> Bool) {
     self.presenter = presenter
     self.redirectForwarding = redirectForwarding

@@ -40,6 +40,7 @@ final class FakePlatform: Platform {
     let done: (Settlement) -> Void
   }
 
+  var opensCustomBrowsers = true
   /// The policy the next discovery reports.
   var discoveredPolicy = IssuerPolicy.none
   /// The end-session endpoint the next discovery reports.

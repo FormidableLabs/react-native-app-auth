@@ -118,7 +118,7 @@ final class AppAuthCore {
     let exchange = ConnectionOptions.of(.token, request.connection)
     let discovery = ConnectionOptions.of(.authorize, request.connection)
     let client = ClientAuthentication(secret: request.clientSecret, method: request.clientAuthMethod)
-    let leavesApp = Self.leavesApp(request.iosCustomBrowser, request.redirectUrl)
+    let leavesApp = leavesApp(request.iosCustomBrowser, request.redirectUrl)
     start(.authorize, request.skipCodeExchange, reply, exchange, client, leavesApp) { [weak self] flow in
       self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
         self?.launch(flow, result) { platform, configuration, shouldLaunch, done, deliver in
@@ -132,7 +132,7 @@ final class AppAuthCore {
   func logout(_ request: LogoutRequest, reply: @escaping Reply) {
     // 9.x sent no headers for logout and used the default timeout; the request carries neither.
     let discovery = ConnectionOptions.logout(allowInsecureHttp: request.dangerouslyAllowInsecureHttpRequests)
-    let leavesApp = Self.leavesApp(request.iosCustomBrowser, request.postLogoutRedirectUrl)
+    let leavesApp = leavesApp(request.iosCustomBrowser, request.postLogoutRedirectUrl)
     start(.logout, false, reply, nil, .none, leavesApp) { [weak self] flow in
       self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
         self?.launch(flow, Self.requireEndSession(result)) { platform, configuration, shouldLaunch, done, deliver in
@@ -203,8 +203,8 @@ final class AppAuthCore {
   static let returnedWithoutRedirect = "The app became active again without a redirect from the browser"
 
   /// Only a custom scheme: a universal link may reach the app after it becomes active.
-  private static func leavesApp(_ customBrowser: String?, _ redirectUrl: String) -> Bool {
-    guard customBrowser != nil else { return false }
+  private func leavesApp(_ customBrowser: String?, _ redirectUrl: String) -> Bool {
+    guard customBrowser != nil, platform.opensCustomBrowsers else { return false }
     let scheme = URLComponents(string: redirectUrl)?.scheme?.lowercased()
     return scheme != "http" && scheme != "https"
   }
