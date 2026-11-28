@@ -186,6 +186,20 @@ describe('AppAuth', () => {
       ).rejects.toThrow('Config error: you must provide either an issuer or a registration endpoint');
     });
 
+    it('rejects an empty registrationEndpoint without an issuer', async () => {
+      await expect(
+        register(unchecked({
+          ...registerConfig,
+          issuer: undefined,
+          serviceConfiguration: { registrationEndpoint: '' },
+        }))
+      ).rejects.toMatchObject({
+        code: 'configuration_error',
+        message: 'Config error: you must provide either an issuer or a registration endpoint',
+      });
+      expect(mockRegister).not.toHaveBeenCalled();
+    });
+
     it('rejects when serviceConfiguration does not have registrationEndpoint and issuer is not passed', async () => {
       await expect(
         register(unchecked({
@@ -418,6 +432,21 @@ describe('AppAuth', () => {
       await expect(
         authorize(unchecked({ ...config, issuer: () => ({}) }))
       ).rejects.toThrow('Config error: you must provide either an issuer or a service endpoints');
+    });
+
+    it('rejects an empty authorizationEndpoint or tokenEndpoint without an issuer', async () => {
+      for (const serviceConfiguration of [
+        { authorizationEndpoint: '', tokenEndpoint: 'https://test.com/token' },
+        { authorizationEndpoint: 'https://test.com/authorize', tokenEndpoint: '' },
+      ]) {
+        await expect(
+          authorize(unchecked({ ...config, issuer: undefined, serviceConfiguration }))
+        ).rejects.toMatchObject({
+          code: 'configuration_error',
+          message: 'Config error: you must provide either an issuer or a service endpoints',
+        });
+      }
+      expect(mockAuthorize).not.toHaveBeenCalled();
     });
 
     it('rejects when serviceConfiguration does not have tokenEndpoint and issuer is not passed', async () => {
@@ -753,6 +782,23 @@ describe('AppAuth', () => {
       ).rejects.toThrow('Config error: you must provide either an issuer or a service endpoints');
     });
 
+    it('rejects an empty tokenEndpoint without an issuer', async () => {
+      await expect(
+        refresh(
+          unchecked({
+            ...config,
+            issuer: undefined,
+            serviceConfiguration: { authorizationEndpoint: 'https://test.com/authorize', tokenEndpoint: '' },
+          }),
+          { refreshToken }
+        )
+      ).rejects.toMatchObject({
+        code: 'configuration_error',
+        message: 'Config error: you must provide either an issuer or a service endpoints',
+      });
+      expect(mockRefresh).not.toHaveBeenCalled();
+    });
+
     it('rejects when serviceConfiguration does not have tokenEndpoint and issuer is not passed', async () => {
       await expect(
         refresh(
@@ -883,6 +929,19 @@ describe('AppAuth', () => {
           { idToken: 'token', postLogoutRedirectUrl: 'redirect' }
         )
       ).rejects.toThrow('Config error: you must provide either an issuer or an end session endpoint');
+    });
+
+    it('rejects an empty endSessionEndpoint without an issuer', async () => {
+      await expect(
+        logout(
+          unchecked({ ...config, issuer: undefined, serviceConfiguration: { endSessionEndpoint: '' } }),
+          { idToken: 'token', postLogoutRedirectUrl: 'redirect' }
+        )
+      ).rejects.toMatchObject({
+        code: 'configuration_error',
+        message: 'Config error: you must provide either an issuer or an end session endpoint',
+      });
+      expect(mockLogout).not.toHaveBeenCalled();
     });
 
     it('rejects when serviceConfiguration does not have endSessionEndpoint and issuer is not passed', async () => {

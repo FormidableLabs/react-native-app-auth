@@ -137,6 +137,19 @@ describe('revoke', () => {
     expect(nativeRevoke).not.toHaveBeenCalled();
   });
 
+  it('rejects an empty revocationEndpoint without an issuer as configuration_error', async () => {
+    await expect(
+      revoke(
+        unchecked({ clientId: 'fixture-client', serviceConfiguration: { revocationEndpoint: '' } }),
+        { tokenToRevoke: 'fixture-token' }
+      )
+    ).rejects.toMatchObject({
+      code: 'configuration_error',
+      message: 'Config error: you must provide either an issuer or a revocation endpoint',
+    });
+    expect(nativeRevoke).not.toHaveBeenCalled();
+  });
+
   it.each([0, -1, NaN, '5'])(
     'rejects connectionTimeoutSeconds %p without calling native',
     async connectionTimeoutSeconds => {

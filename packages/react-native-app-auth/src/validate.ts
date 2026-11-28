@@ -1,7 +1,8 @@
 import { configurationError } from './errors';
 
 /**
- * Config checks, unchanged from 9.x apart from the header name and value checks added in 10.0.
+ * Config checks, unchanged from 9.x apart from the header name and value checks added in 10.0
+ * and empty endpoint strings, which count as missing.
  * Inputs are `unknown` because JavaScript callers can pass anything; the messages and the order
  * each public call runs them in are part of the behaviour. A failed check throws an error with
  * `code: 'configuration_error'`; every public call runs them inside an async body, so it rejects.
@@ -20,8 +21,12 @@ export const validateConfigurationObject = (value: unknown, name: string): void 
 // Reads a property the way `value.key` did in 9.x; only called once `value` is known to be truthy.
 const read = (value: unknown, key: string): unknown => (value as Record<string, unknown>)[key];
 
-const validateIssuer = (issuer: unknown): boolean =>
-  typeof issuer === 'string' && issuer.length > 0;
+const isNonEmptyString = (value: unknown): boolean => typeof value === 'string' && value.length > 0;
+
+const validateIssuer = isNonEmptyString;
+
+const hasEndpoints = (serviceConfiguration: unknown, ...keys: string[]): boolean =>
+  !!serviceConfiguration && keys.every(key => isNonEmptyString(read(serviceConfiguration, key)));
 
 export const validateIssuerOrServiceConfigurationEndpoints = (
   issuer: unknown,
@@ -29,9 +34,7 @@ export const validateIssuerOrServiceConfigurationEndpoints = (
 ): void => {
   check(
     validateIssuer(issuer) ||
-      (!!serviceConfiguration &&
-        typeof read(serviceConfiguration, 'authorizationEndpoint') === 'string' &&
-        typeof read(serviceConfiguration, 'tokenEndpoint') === 'string'),
+      hasEndpoints(serviceConfiguration, 'authorizationEndpoint', 'tokenEndpoint'),
     'Config error: you must provide either an issuer or a service endpoints'
   );
 };
@@ -42,8 +45,7 @@ export const validateIssuerOrServiceConfigurationRegistrationEndpoint = (
 ): void => {
   check(
     validateIssuer(issuer) ||
-      (!!serviceConfiguration &&
-        typeof read(serviceConfiguration, 'registrationEndpoint') === 'string'),
+      hasEndpoints(serviceConfiguration, 'registrationEndpoint'),
     'Config error: you must provide either an issuer or a registration endpoint'
   );
 };
@@ -54,8 +56,7 @@ export const validateIssuerOrServiceConfigurationRevocationEndpoint = (
 ): void => {
   check(
     validateIssuer(issuer) ||
-      (!!serviceConfiguration &&
-        typeof read(serviceConfiguration, 'revocationEndpoint') === 'string'),
+      hasEndpoints(serviceConfiguration, 'revocationEndpoint'),
     'Config error: you must provide either an issuer or a revocation endpoint'
   );
 };
@@ -66,8 +67,7 @@ export const validateIssuerOrServiceConfigurationEndSessionEndpoint = (
 ): void => {
   check(
     validateIssuer(issuer) ||
-      (!!serviceConfiguration &&
-        typeof read(serviceConfiguration, 'endSessionEndpoint') === 'string'),
+      hasEndpoints(serviceConfiguration, 'endSessionEndpoint'),
     'Config error: you must provide either an issuer or an end session endpoint'
   );
 };
