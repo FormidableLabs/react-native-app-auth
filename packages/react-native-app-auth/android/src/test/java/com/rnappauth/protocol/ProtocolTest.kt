@@ -124,6 +124,13 @@ class ConnectionsTest {
     assertEquals(emptyMap<String, String>(), ConnectionOptions.of(null, custom, null, 1000.0, false).headers)
     assertEquals(1500, ConnectionOptions.of(null, null, null, 1500.9, true).timeoutMillis)
   }
+
+  @Test
+  fun aTimeoutBelowOneMillisecondStaysATimeout() {
+    // HttpURLConnection reads 0 as no timeout at all.
+    assertEquals(1, ConnectionOptions.of(null, null, null, 0.4, false).timeoutMillis)
+    assertEquals(1, ConnectionOptions.of(null, null, null, 0.999, false).timeoutMillis)
+  }
 }
 
 class ParametersTest {

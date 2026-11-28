@@ -47,7 +47,7 @@ internal data class ConnectionOptions(
         }
       return ConnectionOptions(
         headers = additionalHeaders.orEmpty() + perEndpoint.orEmpty(),
-        timeoutMillis = timeoutMillis.toInt(),
+        timeoutMillis = timeoutMillis.toInt().coerceAtLeast(1),
         allowInsecureHttp = allowInsecureHttp,
       )
     }
