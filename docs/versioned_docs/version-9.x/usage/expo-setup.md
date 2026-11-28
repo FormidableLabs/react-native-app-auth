@@ -205,5 +205,6 @@ If you're migrating from manual iOS/Android setup:
 - **Expo SDK 57+ only**: Earlier versions require [manual setup](../#manual-setup)
 - **CNG workflow only**: Expo Go is not supported (OAuth requires native configuration)
 - **First-party providers**: Some OAuth providers may require additional native configuration
+- **SDK 58 with `iosCustomBrowser`**: JavaScript's `Linking` also receives the OAuth redirect URL that the library handled, because Expo's scene forwarding ignores the subscriber's answer. Ignore that URL in your deep-link handling. The default browser and Android are not affected.
 
 For advanced use cases or non-Expo projects, see the [Manual Setup Guide](../#manual-setup).
