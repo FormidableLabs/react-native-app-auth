@@ -16,7 +16,7 @@ Checks, in order (default: the first five):
   swift            yarn test:swift (iOS Swift core, macOS)
   redirects        yarn test:ios-redirects (iOS redirect router, macOS)
   kotlin           Kotlin JVM tests through examples/demo/android, after deleting android/build/kotlin;
-                   --rerun because Gradle does not track the test-fixtures/ files the tests read
+                   --rerun, so every run executes the tests instead of reporting an UP-TO-DATE result
   ios-build        bare demo for the iOS simulator (generic destination, host architecture);
                    runs pod install first when Pods/ is missing or stale
   android-build    bare demo :app:assembleDebug for the host ABI

@@ -65,7 +65,7 @@ The Kotlin unit tests (JVM, no device) run through the demo's Gradle project:
 cd examples/demo/android && ./gradlew :react-native-app-auth:test
 ```
 
-The library is compiled through the `node_modules/react-native-app-auth` symlink, and Kotlin's incremental compilation can then report bogus `internal` or unresolved-reference errors. Delete `packages/react-native-app-auth/android/build/kotlin` and run again. Gradle does not track the `test-fixtures/` files the tests read, so after a fixture-only change add `--rerun` to `testDebugUnitTest`. To repeat a failing random flow sequence, pass the seed it prints: `./gradlew :react-native-app-auth:testDebugUnitTest -Prnappauth.flowSeed=<seed>`.
+The library is compiled through the `node_modules/react-native-app-auth` symlink, and Kotlin's incremental compilation can then report bogus `internal` or unresolved-reference errors. Delete `packages/react-native-app-auth/android/build/kotlin` and run again. The test task declares `test-fixtures/` and `android/src/main/java` as inputs, so a fixture-only change re-runs it; add `--rerun` to run the tests when nothing changed. To repeat a failing random flow sequence, pass the seed it prints: `./gradlew :react-native-app-auth:testDebugUnitTest -Prnappauth.flowSeed=<seed>`.
 
 Codegen runs on `pod install` (iOS) and on every Gradle build (Android). The demo's Android build caches its autolinking configuration in `examples/demo/android/build/generated/autolinking/` and refreshes it only when the app's `package.json` or lockfile changes. After changing `codegenConfig`, delete that folder, or the app builds without the library's JNI and the module is missing at runtime.
 

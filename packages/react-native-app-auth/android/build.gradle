@@ -65,6 +65,9 @@ android {
     }
     testOptions {
         unitTests.all {
+            // The tests read these at run time; as inputs, a change to them re-runs the tests.
+            inputs.dir(file('../test-fixtures')).withPropertyName('rnappauthTestFixtures').withPathSensitivity(PathSensitivity.RELATIVE)
+            inputs.dir(file('src/main/java')).withPropertyName('rnappauthMainSources').withPathSensitivity(PathSensitivity.RELATIVE)
             // The request parser tests parse every request in the shared fixture.
             systemProperty 'rnappauth.requestMatrix', file('../test-fixtures/request-matrix.json').absolutePath
             // The flow coordinator runs every sequence in the shared fixture, plus a seeded random run.
