@@ -101,7 +101,7 @@ Then offer each incoming URL to `authorizationFlowManagerDelegate`. Where that h
 
 #### 2a. Scene apps (the React Native 0.88 template) {#scene-apps}
 
-In an app with a `SceneDelegate`, UIKit delivers URLs to the scene and does not call the AppDelegate's `application(_:open:options:)` or `application(_:continue:restorationHandler:)`. `RCTLinkingManager`'s AppDelegate methods do nothing in a scene app either. Offer each URL and each web user activity to the library in `SceneDelegate.swift`, and pass the ones it declines to `RCTLinkingManager`'s scene methods:
+In an app with a `SceneDelegate`, UIKit delivers URLs to the scene and does not call the AppDelegate's `application(_:open:options:)` or `application(_:continue:restorationHandler:)`, so `RCTLinkingManager` calls placed there never run. Offer each URL and each web user activity to the library in `SceneDelegate.swift`, and pass the ones it declines to `RCTLinkingManager`'s scene methods:
 
 ```swift
 // Each URL goes to react-native-app-auth first. Linking gets the rest.
@@ -125,6 +125,17 @@ func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
 ```
 
 Notes:
+
+- `RCTLinkingManager.scene(_:openURLContexts:)` and `RCTLinkingManager.scene(_:continue:)` exist from React Native 0.88. On 0.86 and 0.87, pass the declined URLs to the AppDelegate methods instead:
+
+  ```swift
+  // in scene(_:openURLContexts:)
+  for context in remaining {
+    _ = RCTLinkingManager.application(UIApplication.shared, open: context.url, options: [:])
+  }
+  // in scene(_:continue:)
+  _ = RCTLinkingManager.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+  ```
 
 - `RCTLinkingManager.scene(_:openURLContexts:)` passes only the first URL of the set to `Linking`.
 - URLs that open the app at cold start arrive in `scene(_:willConnectTo:options:)` as `connectionOptions.urlContexts`. When the scene starts a new React Native instance, as the template does, no flow can be waiting for them: a flow does not survive its React Native instance. If your app keeps one React Native instance across scene connections, offer `connectionOptions.urlContexts` to `resumeExternalUserAgentFlow(with:)` first, as `scene(_:openURLContexts:)` does.

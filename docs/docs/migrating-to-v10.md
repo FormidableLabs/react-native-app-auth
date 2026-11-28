@@ -10,13 +10,15 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ## Quick checklist
 
+- **Install:** `npm install react-native-app-auth@^10` (or `yarn add`), then `cd ios && pod install`, then rebuild both native apps. A JavaScript reload does not load the new native code.
 - **Android:** delete the `MainActivity` patch; make sure `appAuthRedirectScheme` is set, or rename a re-declared AppAuth redirect activity to `com.rnappauth.RNAppAuthRedirectActivity`.
-- **iOS:** run `pod update AppAuth` if another pod held AppAuth below 3.0; in a scene app, move URL forwarding to the `SceneDelegate`.
+- **iOS:** run `pod update AppAuth` if another pod held AppAuth below 3.0. In a scene app that uses `iosCustomBrowser`, universal-link redirects or `Linking`, make sure the `SceneDelegate` offers each URL to the library ([details](#scene-apps-forward-urls-from-the-scenedelegate)).
 - **Expo:** run `npx expo prebuild --clean`.
 - **Results:** `idToken`, `refreshToken` and `accessTokenExpirationDate` can be absent. After `refresh`, keep the old refresh token when the result has none. Every `additionalParameters` map is always present.
 - **Errors:** a closed browser is now `user_cancelled` on both platforms. Configuration errors reject with `configuration_error` and never throw synchronously.
 - **Android:** sign-in opens in an Auth Tab on recent Chrome; set `androidUseAuthTab: false` to keep Custom Tabs.
-- **Revoke:** `revoke` resolves nothing and rejects with `revoke_failed` when the endpoint does not answer 2xx, a redirect included; stop reading a `Response`. It now runs in the native module, so mock its `revoke` in Jest.
+- **Revoke:** `revoke` resolves nothing and rejects with `revoke_failed` when the endpoint does not answer 2xx, a redirect included; stop reading a `Response`. It now runs in the native module, so mock it in Jest ([example](#importing-without-the-native-module)).
+- **Plain `http://` in development:** pass `dangerouslyAllowInsecureHttpRequests: true` to every call, `revoke` included. iOS now enforces it, and `revoke` enforces it on both platforms.
 
 ## Dependencies
 
@@ -25,6 +27,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **What changed:** the pod depends on AppAuth-iOS `~> 3.0` (9.x: `>= 1.7.6`). The iOS module is now Swift.
 - **Who is affected:** apps where another pod pins AppAuth below 3.0.
 - **What to do:** update that pod, or run `pod update AppAuth`. Carthage and hand-linked AppAuth are no longer documented.
+- **Note:** `pod install` prints `[!] AppAuth has been deprecated`. AppAuth-iOS has deprecated its CocoaPods distribution, and 3.0.0 is its last CocoaPods release. The pod still installs and builds; no action is needed.
 
 ### Android build
 
@@ -80,9 +83,9 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Scene apps forward URLs from the `SceneDelegate`
 
-- **What changed:** nothing in the library; the React Native 0.88 template uses scenes, and in a scene app UIKit never calls the AppDelegate's URL methods. The 9.x AppDelegate snippet then does nothing.
-- **Who is affected:** apps on the scene template that use `iosCustomBrowser`, universal-link redirects, or `Linking`.
-- **What to do:** add the `SceneDelegate` forwarding from [Manual setup](./usage/manual-setup#scene-apps). The AppDelegate keeps the protocol and its property. Note that `RCTLinkingManager.scene(_:openURLContexts:)` passes only the first URL to `Linking`.
+- **What changed:** nothing in the library; the React Native 0.88 template uses scenes, and in a scene app UIKit never calls the AppDelegate's URL methods. The 9.x AppDelegate snippet alone then does nothing.
+- **Who is affected:** apps with a `SceneDelegate` that use `iosCustomBrowser`, universal-link redirects, or `Linking`. Sign-in through the default `ASWebAuthenticationSession` does not need the forwarding.
+- **What to do:** add the `SceneDelegate` forwarding from [Manual setup](./usage/manual-setup#scene-apps), then you can remove the AppDelegate URL methods. If your `SceneDelegate` already passes each URL to AppDelegate methods that offer it to the library first, it works unchanged. The AppDelegate keeps the protocol and its property. The snippet's `RCTLinkingManager.scene` methods need React Native 0.88; Manual setup gives the 0.86 and 0.87 lines.
 
 ### The AppDelegate protocol is only needed for custom browsers
 
@@ -348,7 +351,14 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 - **What changed:** importing the package without the native module (Jest, web, Expo Go) never throws. A call that needs the module then rejects with `configuration_error` and a linking message. `revoke` now needs it too: 9.x ran it in JavaScript with `fetch`. On platforms other than Android `prefetchConfiguration` resolves `false` and `resumePendingAuthorize` resolves `null`, without calling native code.
 - **Who is affected:** tests and web builds, and apps that call `revoke` on the web or in Expo Go.
-- **What to do:** in Jest, mock the native module's `revoke` as you mock the other calls.
+- **What to do:** in Jest, mock `revoke` as you mock the other calls, for example:
+
+```ts
+jest.mock('react-native-app-auth', () => ({
+  ...jest.requireActual('react-native-app-auth'),
+  revoke: jest.fn().mockResolvedValue(undefined),
+}));
+```
 
 ## Results
 
