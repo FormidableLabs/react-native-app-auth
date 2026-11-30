@@ -390,6 +390,28 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(platform.closedSessions, [])
   }
 
+  func testLogoutRedirectWithAnErrorRejectsWithIt() {
+    let logout = Probe("logout")
+    core.logout(logoutRequest(), reply: logout.settle)
+    present(0, state: "s")
+    let fields = EndSessionFields(
+      state: "s", idTokenHint: "id-token", postLogoutRedirectUri: "com.example:/logout",
+      additionalParameters: ["error": "access_denied", "error_description": "The session is locked"])
+    platform.launches[0].deliver(Delivery(launchState: "s", kind: .logout, outcome: .redirect(ErrorMapping.endSessionRedirect(fields))))
+    XCTAssertEqual(logout.settlements, 1)
+    XCTAssertEqual(logout.code, "access_denied")
+    XCTAssertEqual(logout.failure?.message, "The session is locked")
+
+    let bare = Probe("logout")
+    core.logout(logoutRequest(), reply: bare.settle)
+    present(1, state: "t")
+    let withoutDescription = EndSessionFields(state: "t", additionalParameters: ["error": "server_error"])
+    platform.launches[1].deliver(
+      Delivery(launchState: "t", kind: .logout, outcome: .redirect(ErrorMapping.endSessionRedirect(withoutDescription))))
+    XCTAssertEqual(bare.code, "server_error")
+    XCTAssertEqual(bare.failure?.message, "server_error")
+  }
+
   func testLogoutAfterReloadIsIgnored() {
     let logout = Probe("logout")
     core.logout(logoutRequest(), reply: logout.settle)

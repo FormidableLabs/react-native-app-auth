@@ -214,6 +214,16 @@ final class ErrorMappingTests: XCTestCase {
       XCTAssertEqual(forged.state, "forged")
       XCTAssertEqual(forged.iss, "https://issuer.example")
 
+      let deniedElsewhere = ErrorMapping.sessionOutcome(
+        ErrorFields(
+          domain: ErrorMapping.authorizationDomain, code: ErrorMapping.oauthClientError, description: "State mismatch",
+          redirectState: "forged", redirectError: "access_denied", redirectErrorDescription: "The user said no"),
+        kind: kind)
+      guard case .redirect(let deniedRedirect) = deniedElsewhere else { return XCTFail("a state mismatch is a redirect") }
+      XCTAssertEqual(deniedRedirect.error?.code, "access_denied", "the error wins over the state check, as on Android")
+      XCTAssertEqual(deniedRedirect.error?.message, "The user said no")
+      XCTAssertEqual(deniedRedirect.state, "forged")
+
       let absent = ErrorMapping.sessionOutcome(
         ErrorFields(domain: ErrorMapping.authorizationDomain, code: ErrorMapping.oauthClientError, description: "State mismatch"), kind: kind)
       guard case .redirect(let none) = absent else { return XCTFail("a missing state is a redirect") }

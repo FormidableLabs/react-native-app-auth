@@ -91,11 +91,17 @@ struct EndSessionFields {
   var state: String?
   var idTokenHint: String?
   var postLogoutRedirectUri: String?
+  /// The redirect's other query parameters. AppAuth-iOS does not check them for `error`.
+  var additionalParameters: [String: String]
 
-  init(state: String? = nil, idTokenHint: String? = nil, postLogoutRedirectUri: String? = nil) {
+  init(
+    state: String? = nil, idTokenHint: String? = nil, postLogoutRedirectUri: String? = nil,
+    additionalParameters: [String: String] = [:]
+  ) {
     self.state = state
     self.idTokenHint = idTokenHint
     self.postLogoutRedirectUri = postLogoutRedirectUri
+    self.additionalParameters = additionalParameters
   }
 }
 

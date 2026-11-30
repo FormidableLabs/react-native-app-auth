@@ -15,14 +15,17 @@ struct ErrorFields: Equatable {
   /// error as a user cancel, and only these tell them apart.
   var underlyingDomain: String?
   var underlyingCode: Int?
-  /// For a state mismatch, the redirect's own parameters, which AppAuth puts in `userInfo`.
+  /// For a state mismatch, the redirect's own parameters, which AppAuth puts in `userInfo`. Only an
+  /// end-session redirect can carry an `error` there: AppAuth checks an authorization's `error` first.
   var redirectState: String?
   var redirectIss: String?
+  var redirectError: String?
+  var redirectErrorDescription: String?
 
   init(
     domain: String, code: Int, description: String? = nil, oauthError: String? = nil, oauthErrorDescription: String? = nil,
     underlying: String? = nil, redirectState: String? = nil, redirectIss: String? = nil, underlyingDomain: String? = nil,
-    underlyingCode: Int? = nil
+    underlyingCode: Int? = nil, redirectError: String? = nil, redirectErrorDescription: String? = nil
   ) {
     self.domain = domain
     self.code = code
@@ -34,6 +37,8 @@ struct ErrorFields: Equatable {
     self.redirectIss = redirectIss
     self.underlyingDomain = underlyingDomain
     self.underlyingCode = underlyingCode
+    self.redirectError = redirectError
+    self.redirectErrorDescription = redirectErrorDescription
   }
 }
 
@@ -112,10 +117,25 @@ enum ErrorMapping {
           state: error.redirectState, iss: error.redirectIss, result: nil))
     }
     if error.domain == authorizationDomain && error.code == oauthClientError {
-      // AppAuth's state check failed: hand the coordinator the state the redirect carried.
-      return .redirect(Redirect(error: nil, state: error.redirectState, iss: error.redirectIss, result: nil))
+      // AppAuth's state check failed: hand the coordinator the state the redirect carried, and its
+      // error, which wins over the state check.
+      let redirectError = error.redirectError.flatMap { code in
+        code.isEmpty ? nil : RedirectError(code: code, message: error.redirectErrorDescription ?? code)
+      }
+      return .redirect(Redirect(error: redirectError, state: error.redirectState, iss: error.redirectIss, result: nil))
     }
     return launchFailure(error, kind: kind)
+  }
+
+  /// The end-session redirect AppAuth reported as a response. AppAuth-iOS builds a response even
+  /// when the redirect carries an OAuth `error`, so that error is read here, as Android reads it,
+  /// and wins over the state check like an authorization error.
+  static func endSessionRedirect(_ fields: EndSessionFields) -> Redirect {
+    if let code = fields.additionalParameters["error"], !code.isEmpty {
+      let message = fields.additionalParameters["error_description"] ?? code
+      return Redirect(error: RedirectError(code: code, message: message), state: fields.state, iss: nil, result: nil)
+    }
+    return Redirect(error: nil, state: fields.state, iss: nil, result: ResultMaps.endSession(fields))
   }
 
   /// The browser step failed: `authentication_failed`, or `end_session_failed` for logout.

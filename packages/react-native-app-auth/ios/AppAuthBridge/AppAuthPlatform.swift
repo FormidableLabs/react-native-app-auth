@@ -175,7 +175,7 @@ final class AppAuthPlatform: Platform {
     open(state, agent, .logout, done, deliver) { agent, report in
       OIDAuthorizationService.present(endSession, externalUserAgent: agent) { response, error in
         guard let response else { return report(ErrorMapping.sessionOutcome(ErrorFields(error), kind: .logout)) }
-        report(.redirect(Redirect(error: nil, state: response.state, iss: nil, result: ResultMaps.endSession(EndSessionFields(response)))))
+        report(.redirect(ErrorMapping.endSessionRedirect(EndSessionFields(response))))
       }
     }
   }

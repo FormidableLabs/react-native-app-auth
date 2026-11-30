@@ -26,7 +26,8 @@ extension ErrorFields {
       underlying: underlying?.localizedDescription,
       redirectState: (oauth?["state"] ?? error.userInfo["state"]) as? String,
       redirectIss: (oauth?["iss"] ?? error.userInfo["iss"]) as? String, underlyingDomain: underlying?.domain,
-      underlyingCode: underlying?.code)
+      underlyingCode: underlying?.code, redirectError: oauth == nil ? error.userInfo["error"] as? String : nil,
+      redirectErrorDescription: oauth == nil ? error.userInfo["error_description"] as? String : nil)
   }
 }
 
@@ -64,6 +65,7 @@ extension EndSessionFields {
   init(_ response: OIDEndSessionResponse) {
     self.init(
       state: response.state, idTokenHint: response.request.idTokenHint,
-      postLogoutRedirectUri: response.request.postLogoutRedirectURL?.absoluteString)
+      postLogoutRedirectUri: response.request.postLogoutRedirectURL?.absoluteString,
+      additionalParameters: (response.additionalParameters ?? [:]).compactMapValues { $0 as? String })
   }
 }
