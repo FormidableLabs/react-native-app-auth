@@ -181,8 +181,10 @@ public class RNAppAuthActivity : ComponentActivity() {
 
   /**
    * While a flow owns the browser step the receiver forwards only its launch's redirect; with none
-   * (after process death) it forwards every one. One to another path closed the browser all the
-   * same, so the step ends as closed, which leaves nothing for `resumePendingAuthorize()`.
+   * (after process death) it forwards every one. The Auth Tab returns any URL on the redirect's
+   * scheme (or https host and path), and its result is final. A redirect to another URL closed the
+   * browser all the same, so the step ends as closed, which leaves nothing for
+   * `resumePendingAuthorize()`.
    */
   private fun redirectOutcome(launch: BrowserLaunch, uri: Uri): RedirectOutcome =
     if (launch.isRedirect(uri)) launch.redirect(uri) else RedirectOutcome.UserCancelled("The browser was closed by a redirect to another URL")
@@ -251,7 +253,7 @@ public class RNAppAuthActivity : ComponentActivity() {
     // newer one. A cancel under the current key is a real one.
     if (settled || !authTabKeys.accepts(key)) return
     val uri = result.resultUri
-    authTabOutcome = AuthTabResults.outcome(result.resultCode, uri != null) { launch.redirect(requireNotNull(uri)) }
+    authTabOutcome = AuthTabResults.outcome(result.resultCode, uri != null) { redirectOutcome(launch, requireNotNull(uri)) }
   }
 
   private fun launchFailed(launch: BrowserLaunch, failure: LaunchFailure) {

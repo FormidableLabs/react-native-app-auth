@@ -12,7 +12,8 @@ import android.os.Bundle;
  * The URL it opens carries what to do in additional parameters of the request:
  * {@code rnaa_fake=stay} keeps it open, like a browser showing a consent page;
  * {@code rnaa_fake=result&rnaa_code=<n>} finishes with result code n, as an Auth Tab does, with the
- * redirect for the request's redirect_uri (or post_logout_redirect_uri) and state as its data;
+ * redirect for the request's redirect_uri (or post_logout_redirect_uri) and state as its data, on
+ * the path {@code rnaa_path} names if the request carries one;
  * {@code rnaa_fake=session-service&rnaa_enabled=<true|false>} turns SilentCustomTabsService on or
  * off and finishes. Only this package may change its own components; the shell may not.
  */
@@ -33,7 +34,10 @@ public class FakeBrowserActivity extends Activity {
         int code = Integer.parseInt(url.getQueryParameter("rnaa_code"));
         String redirect = url.getQueryParameter("redirect_uri");
         if (redirect == null) redirect = url.getQueryParameter("post_logout_redirect_uri");
-        Uri result = Uri.parse(redirect).buildUpon()
+        Uri.Builder builder = Uri.parse(redirect).buildUpon();
+        String path = url.getQueryParameter("rnaa_path");
+        if (path != null) builder.path(path);
+        Uri result = builder
                 .appendQueryParameter("code", "fixture-code")
                 .appendQueryParameter("state", url.getQueryParameter("state"))
                 .build();

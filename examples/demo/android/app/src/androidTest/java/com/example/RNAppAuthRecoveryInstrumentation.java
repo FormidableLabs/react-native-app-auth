@@ -496,6 +496,20 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                     "e the Auth Tab launcher reports the Auth Tab path and delivers " + names[i] + " once");
             sink.stopListening(recorder);
         }
+
+        // The tab has closed and its result is final: a redirect to another path of the scheme ends the
+        // launch as closed, as one does on the Custom Tabs path.
+        clearStash();
+        Recorder recorder = new Recorder();
+        sink.listen(recorder);
+        String state = "auth-tab-other-path";
+        AuthorizationRequest otherPath = request(fixtureConfiguration(9), state, "result", AuthTabIntent.RESULT_OK, "/elsewhere");
+        RNAppAuthActivity activity = launch(otherPath, BrowserPath.AuthTab);
+        recorder.awaitDelivery();
+        check(cancelledFor(recorder.deliveries, state) && activities.awaitDestroyed(activity) &&
+                        waitForQuiet(() -> recorder.deliveries.size() == 1) && !stash.getHasPending(),
+                "e an Auth Tab RESULT_OK with a redirect to another path ends the launch as closed once, with nothing to claim");
+        sink.stopListening(recorder);
     }
 
     // ---- (i): an instance finished before it settled settles on the way out ----
@@ -1048,9 +1062,16 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     }
 
     private AuthorizationRequest request(AuthorizationServiceConfiguration configuration, String state, String fake, Integer resultCode) {
+        return request(configuration, state, fake, resultCode, null);
+    }
+
+    /** [resultPath]: the path of the redirect the fake browser returns, in place of the redirect URL's. */
+    private AuthorizationRequest request(AuthorizationServiceConfiguration configuration, String state, String fake, Integer resultCode,
+                                         String resultPath) {
         Map<String, String> parameters = new HashMap<>();
         if (fake != null) parameters.put("rnaa_fake", fake);
         if (resultCode != null) parameters.put("rnaa_code", String.valueOf(resultCode));
+        if (resultPath != null) parameters.put("rnaa_path", resultPath);
         return new AuthorizationRequest.Builder(configuration, "fixture-client", ResponseTypeValues.CODE, Uri.parse(REDIRECT))
                 .setCodeVerifier(VERIFIER).setScope("profile").setState(state).setAdditionalParameters(parameters).build();
     }
