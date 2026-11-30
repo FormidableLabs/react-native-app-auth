@@ -10,7 +10,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ## Quick checklist
 
-- **Install:** `npm install react-native-app-auth@^10` (or `yarn add`), then `cd ios && pod install`, then rebuild both native apps. A JavaScript reload does not load the new native code.
+- **Install:** `npm install react-native-app-auth@^10` (or `yarn add`; in Expo, `npx expo install react-native-app-auth`), then `cd ios && pod install`, then rebuild both native apps. A JavaScript reload does not load the new native code.
 - **Android:** delete the `MainActivity` patch; make sure `appAuthRedirectScheme` is set, or rename a re-declared AppAuth redirect activity to `com.rnappauth.RNAppAuthRedirectActivity`.
 - **iOS:** run `pod update AppAuth` if another pod held AppAuth below 3.0. In a scene app that uses `iosCustomBrowser`, universal-link redirects or `Linking`, make sure the `SceneDelegate` offers each URL to the library ([details](#scene-apps-forward-urls-from-the-scenedelegate)).
 - **Expo:** run `npx expo prebuild --clean`.
@@ -167,7 +167,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 - **What changed:** with discovery, the authorization response's `iss` parameter is checked: it must be present when discovery advertises `authorization_response_iss_parameter_supported`, and must equal the discovered issuer when present. Otherwise the call rejects with `authentication_error` and no code exchange happens. There is no switch. Explicit `serviceConfiguration` endpoints are not checked. On Android, endpoints passed to `prefetchConfiguration` together with an `issuer` are also used by later calls that pass only that `issuer`, so those calls are not checked either.
 - **Who is affected:** apps whose provider sends a wrong `iss`.
-- **What to do:** nothing for compliant providers. A provider whose discovery publishes a template issuer, such as Microsoft Entra ID's `common` and `organizations` endpoints (`https://login.microsoftonline.com/{tenantid}/v2.0`), does not send `iss` today, so the check does not apply. If it starts sending the tenant's issuer, a discovery config would reject; use explicit `serviceConfiguration` endpoints for such providers, as the [Microsoft Entra ID page](./providers/microsoft-entra-id#multi-tenant-common-organizations) already recommends.
+- **What to do:** nothing for compliant providers. A provider whose discovery publishes a template issuer, such as Microsoft Entra ID's `common` and `organizations` endpoints (`https://login.microsoftonline.com/{tenantid}/v2.0`), does not send `iss` today, so the check does not apply. If it starts sending the tenant's issuer, a discovery config would reject; use explicit `serviceConfiguration` endpoints for such providers, as the [Microsoft Entra ID page](./providers/microsoft-entra-id#multi-tenant-common-organizations) already recommends. Azure AD B2C publishes a different issuer from the URL you pass; that is fine, see [its page](./providers/azure-active-directory-b2c#the-iss-check).
 
 ### One flow at a time
 
@@ -297,7 +297,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 - **What changed:** closing the browser rejects with `user_cancelled` on both platforms (9.x: for sign-in, `authentication_failed` on iOS and `authentication_error` on Android; for logout, `end_session_failed` on both). `cancel()` rejects the flow with `flow_cancelled`. On iOS, a failure to present the sign-in sheet is `authentication_failed` or `end_session_failed`, not a cancellation.
 - **Who is affected:** apps that detect cancellation by code or message.
-- **What to do:** check `error.code === 'user_cancelled'`.
+- **What to do:** check `error.code === 'user_cancelled'`. Do not match the message: on iOS it is still AppAuth's "general error -3" text, but on Android it is now "The browser was closed", so a message check can pass on iOS and fail on Android.
 
 ### Android logout codes
 
@@ -360,6 +360,8 @@ jest.mock('react-native-app-auth', () => ({
 }));
 ```
 
+The `requireActual` spread also keeps `isAppAuthError` real. `isAppAuthError` is true only for an `Error` with a string `code`, so a mocked rejection needs one: `Object.assign(new Error('closed'), { code: 'user_cancelled' })`. A plain object fails the check.
+
 ## Results
 
 ### Absent values are left out
@@ -378,7 +380,7 @@ jest.mock('react-native-app-auth', () => ({
 
 - **What changed:** when the provider does not issue a new refresh token, `refresh` resolves without `refreshToken`.
 - **Who is affected:** apps that store `result.refreshToken` unconditionally.
-- **What to do:** `const next = result.refreshToken ?? oldRefreshToken`.
+- **What to do:** `const next = result.refreshToken ?? oldRefreshToken`. The same applies to `idToken`: when the result has none, keep the one from sign-in if you use it later, for example as `idTokenHint` for logout.
 
 ### Android refresh sends the client secret one way
 
@@ -467,8 +469,8 @@ jest.mock('react-native-app-auth', () => ({
 ### The config type selects the result
 
 - **What changed:** `AuthConfiguration` resolves `AuthorizeTokenResult`, which has no `authorizationCode`. A config with `skipCodeExchange: true` is a `CodeAuthConfiguration` and resolves `AuthorizeCodeResult`. `AnyAuthConfiguration` resolves the `AuthorizeResult` union, which you narrow with `'authorizationCode' in result`. A 9.x config typed `AuthConfiguration` with `skipCodeExchange: true` no longer compiles.
-- **Who is affected:** TypeScript apps that skip the exchange or read `authorizationCode`. This includes a config declared without a type: in `const config = { ..., skipCodeExchange: true }` TypeScript widens the flag to `boolean`, so `authorize(config)` resolves the union and `result.authorizationCode` no longer compiles.
-- **What to do:** type such configs as `CodeAuthConfiguration`, or keep the literal with `skipCodeExchange: true as const`.
+- **Who is affected:** TypeScript apps that annotate a result as `AuthorizeResult` (the 9.x docs did): it is now the union, so `result.refreshToken` and `result.accessToken` no longer compile without narrowing. TypeScript apps that skip the exchange or read `authorizationCode`. This includes a config declared without a type: in `const config = { ..., skipCodeExchange: true }` TypeScript widens the flag to `boolean`, so `authorize(config)` resolves the union and `result.authorizationCode` no longer compiles.
+- **What to do:** type a result from `authorize` with an `AuthConfiguration` as `AuthorizeTokenResult`, or let TypeScript infer it. Type configs that skip the exchange as `CodeAuthConfiguration`, or keep the literal with `skipCodeExchange: true as const`.
 
 ### Other type changes
 

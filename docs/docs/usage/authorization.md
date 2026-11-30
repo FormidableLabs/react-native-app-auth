@@ -125,7 +125,9 @@ Start `authorize` and `logout` while the app is on screen. Android 10 and later 
 
 :::
 
-With a full browser app (`chrome`, `firefox` or `samsung` in `androidAllowCustomBrowsers`), the user can switch back to your app before finishing. The library counts that as closing the browser: the call rejects with `user_cancelled`, and a redirect that arrives later is ignored, not kept for `resumePendingAuthorize()`. A Custom Tab or an Auth Tab does not have this problem, so prefer the `…CustomTab` names.
+With a full browser app (`chrome`, `firefox` or `samsung` in `androidAllowCustomBrowsers`), the user can switch back to your app before finishing. The library counts that as closing the browser: the call rejects with `user_cancelled`, and a redirect that arrives later is ignored, not kept for `resumePendingAuthorize()`. A Custom Tab or an Auth Tab keeps the flow when the user switches back through Recents, so prefer the `…CustomTab` names.
+
+One case closes any browser step: the user leaves the browser and returns through the app's launcher icon. A `singleTask` main activity (the Expo and React Native template default) then clears the activities above it, and the call rejects with `user_cancelled`. This is Android task behaviour. Treat it as a cancel and let the user start again.
 
 ### Resuming an interrupted sign-in (Android)
 

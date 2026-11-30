@@ -20,3 +20,7 @@ if (authState.refreshToken) {
   });
 }
 ```
+
+## The `iss` check
+
+B2C discovery publishes an issuer with the tenant ID, not the user-flow URL you pass as `issuer`. This is fine: the library compares the authorization response's `iss` with the issuer in the discovery document, not with the URL you pass. B2C does not send `iss` today, so the check does not apply. If a sign-in rejects with `authentication_error` because of `iss`, pass explicit `serviceConfiguration` endpoints instead.
