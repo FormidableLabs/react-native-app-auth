@@ -2,7 +2,10 @@ package com.rnappauth
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.util.Log
+import com.rnappauth.browser.BrowserResultSink
 
 /**
  * Receives the redirect on the Custom Tabs path: the library manifest gives it an intent filter for
@@ -11,17 +14,38 @@ import android.os.Bundle
  * RedirectUriReceiverActivity, in this library's package; apps with several redirect schemes
  * re-declare it with `tools:node="replace"`. It is exported, so an intent without data, which is no
  * redirect, is not forwarded: it would read as a closed browser and cancel the flow.
+ *
+ * RNAppAuthActivity settles whatever launch it holds with the URL it gets, and the URL is all this
+ * activity knows. So while a flow owns the browser step, a redirect without that launch's `state`
+ * (a late one of an earlier sign-in, say) is dropped, and the flow and its browser stay as they are.
  */
 public class RNAppAuthRedirectActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     intent.data?.let { redirect ->
-      startActivity(
-        Intent(this, RNAppAuthActivity::class.java)
-          .setData(redirect)
-          .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-      )
+      if (BrowserResultSink.process.forwardsRedirect(states(redirect))) {
+        startActivity(
+          Intent(this, RNAppAuthActivity::class.java)
+            .setData(redirect)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+      } else {
+        Log.w(TAG, "Dropped a redirect whose state does not belong to the authorize or logout in progress")
+      }
     }
     finish()
+  }
+
+  // An opaque URI (no `//` or `/` after the scheme) has no query to read.
+  private fun states(redirect: Uri): List<String> =
+    try {
+      redirect.getQueryParameters(STATE)
+    } catch (error: UnsupportedOperationException) {
+      emptyList()
+    }
+
+  private companion object {
+    const val TAG = "RNAppAuth"
+    const val STATE = "state"
   }
 }

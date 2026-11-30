@@ -28,6 +28,9 @@ internal class BrowserResultSink(
   interface Listener {
     fun shouldOpen(state: String): Boolean
 
+    /** The `state` of the launch that owns the browser step, or null when no flow owns it. */
+    fun awaitedRedirectState(): String?
+
     /** The browser step of the launch with [state] opened, on [path]. */
     fun presented(state: String, path: BrowserPath)
 
@@ -53,6 +56,12 @@ internal class BrowserResultSink(
 
   /** Whether the flow still wants its browser. With no module there is nobody to report to. */
   fun shouldOpen(state: String): Boolean = listener?.shouldOpen(state) ?: false
+
+  /**
+   * Whether a redirect that carries the `state` values [states] goes on to RNAppAuthActivity. With
+   * no module there is no flow to protect, so it goes on and the stash keeps the result.
+   */
+  fun forwardsRedirect(states: List<String>): Boolean = RedirectForwarding.forward(states, listener?.awaitedRedirectState())
 
   fun presented(state: String, path: BrowserPath) {
     listener?.presented(state, path)

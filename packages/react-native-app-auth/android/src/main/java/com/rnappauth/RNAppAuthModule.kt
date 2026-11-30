@@ -38,6 +38,8 @@ public class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAp
     object : BrowserResultSink.Listener {
       override fun shouldOpen(state: String) = core.shouldOpenBrowser(state)
 
+      override fun awaitedRedirectState() = core.awaitedRedirectState()
+
       override fun presented(state: String, path: BrowserPath) = core.onBrowserPresented(state)
 
       override fun presentFailed(state: String, failure: LaunchFailure) = core.onBrowserLaunchFailed(state, failure)

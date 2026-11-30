@@ -107,6 +107,9 @@ internal interface FlowHarness {
   /** The live module's listener on the browser result sink. */
   fun deliver(delivery: Delivery)
 
+  /** What the live module tells RNAppAuthRedirectActivity: the `state` a forwarded redirect must carry. */
+  fun awaitedRedirectState(): String?
+
   fun cancel(): Boolean
 
   fun finishExchange(settlement: Settlement)
@@ -188,6 +191,8 @@ internal class CoordinatorHarness : FlowHarness {
   }
 
   override fun deliver(delivery: Delivery) = run(coordinator.deliver(delivery))
+
+  override fun awaitedRedirectState(): String? = coordinator.awaitedRedirectState()
 
   override fun cancel(): Boolean {
     val result = coordinator.cancel()

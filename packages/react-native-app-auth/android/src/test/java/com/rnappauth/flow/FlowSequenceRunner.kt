@@ -5,6 +5,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.rnappauth.browser.AuthTabResults
+import com.rnappauth.browser.RedirectForwarding
 import java.io.File
 import kotlin.random.Random
 
@@ -204,7 +205,9 @@ internal class FlowSequenceRunner(
           }
         if (!harness.presentFailed(failure)) runnerIgnored++
       }
-      "redirect" -> handed = redirect(event.params, launch(event, index))
+      "redirect" ->
+        handed =
+          if (event.params["launch"] == "previous") receive(event.params, launch(event, index)) else redirect(event.params, launch(event, index))
       "lateEvent" -> handed = redirect(mapOf("state" to "match"), current())
       "userCancel" -> deliver(RedirectOutcome.UserCancelled("User cancelled flow"), launch(event, index))
       // RNAppAuthActivity resumes with no redirect and settles only its own launch.
@@ -396,6 +399,32 @@ internal class FlowSequenceRunner(
     if (launch.kind == FlowKind.Authorize) stashed = params to launch
     deliver(redirectOutcome(params, launch), launch)
     return params to launch
+  }
+
+  /**
+   * An earlier launch's redirect on the Custom Tabs path, which reaches RNAppAuthRedirectActivity
+   * with nothing but its URL. The receiver forwards it only as RedirectForwarding decides. Forwarded
+   * while a flow owns the browser step, RNAppAuthActivity parses it against that flow's request and
+   * delivers it as that launch's result; forwarded with no such flow (the process died or JS
+   * reloaded), it reaches the earlier launch's own activity. (An Auth Tab result is addressed by its
+   * launcher's key instead, so it never needs this.)
+   */
+  private fun receive(params: Map<String, String>, launch: Launch): Pair<Map<String, String>, Launch>? {
+    val urlState = (redirectOutcome(params, launch) as RedirectOutcome.Redirect).state
+    val awaited = harness.awaitedRedirectState()
+    if (!RedirectForwarding.forward(listOfNotNull(urlState), awaited)) {
+      runnerIgnored++
+      return null
+    }
+    if (awaited == null) return redirect(params, launch)
+    val owner = current()
+    check(awaited == owner.state) { "The flow that owns the browser step is not the current launch" }
+    val parsed = redirectOutcome(params, launch) as RedirectOutcome.Redirect
+    deliver(
+      RedirectOutcome.Redirect(parsed.error, urlState, urlState == owner.state, parsed.iss, owner.policy, parsed.result),
+      owner,
+    )
+    return null
   }
 
   private fun redirectOutcome(params: Map<String, String>, launch: Launch): RedirectOutcome {

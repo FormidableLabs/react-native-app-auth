@@ -104,6 +104,8 @@ internal class CoreHarness : FlowHarness {
 
   override fun deliver(delivery: Delivery) = core.onBrowserResult(delivery)
 
+  override fun awaitedRedirectState(): String? = core.awaitedRedirectState()
+
   override fun cancel(): Boolean {
     var cancelled: Boolean? = null
     core.cancel { settlement -> cancelled = (settlement as Settlement.Success).value as Boolean }

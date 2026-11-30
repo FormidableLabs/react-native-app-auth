@@ -51,6 +51,8 @@ class RecoveryTest {
       object : BrowserResultSink.Listener {
         override fun shouldOpen(state: String) = core.shouldOpenBrowser(state)
 
+        override fun awaitedRedirectState() = core.awaitedRedirectState()
+
         override fun presented(state: String, path: BrowserPath) = core.onBrowserPresented(state)
 
         override fun presentFailed(state: String, failure: LaunchFailure) = core.onBrowserLaunchFailed(state, failure)
@@ -407,6 +409,8 @@ class RecoveryTest {
       object : BrowserResultSink.Listener {
         override fun shouldOpen(state: String) = false
 
+        override fun awaitedRedirectState(): String? = null
+
         override fun presented(state: String, path: BrowserPath) = Unit
 
         override fun presentFailed(state: String, failure: LaunchFailure) = Unit
@@ -418,6 +422,27 @@ class RecoveryTest {
     )
     deliver(response())
     assertEquals(true, stashedFirst)
+  }
+
+  @Test
+  fun theReceiverForwardsOnlyTheRedirectOfTheLaunchThatOwnsTheBrowserStep() {
+    // RNAppAuthRedirectActivity has only the URL, and RNAppAuthActivity parses what it forwards
+    // against the launch it holds: a late redirect of an earlier sign-in would settle the next one.
+    val core = core()
+    assertTrue("no flow: forwarded, for recovery", sink.forwardsRedirect(listOf("any")))
+    live(core)
+    val first = platform.launches.last().state
+    core.cancel {}
+    assertTrue("a settled flow owns no browser step", sink.forwardsRedirect(listOf(first)))
+    val waiting = live(core)
+    val second = platform.launches.last().state
+    assertFalse("the earlier launch's redirect", sink.forwardsRedirect(listOf(first)))
+    assertFalse("no state", sink.forwardsRedirect(emptyList()))
+    assertFalse("state twice", sink.forwardsRedirect(listOf(second, second)))
+    assertEquals("pending", waiting.outcome)
+    assertTrue("its own redirect", sink.forwardsRedirect(listOf(second)))
+    invalidate(core)
+    assertTrue("JS reloaded: forwarded, for recovery", sink.forwardsRedirect(listOf(first)))
   }
 
   @Test

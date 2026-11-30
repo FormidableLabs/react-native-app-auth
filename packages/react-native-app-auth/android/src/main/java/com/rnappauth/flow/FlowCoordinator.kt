@@ -73,6 +73,15 @@ internal class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
   /** Whether the flow whose request carries [expectedState] is still waiting for its browser. */
   fun isLaunching(expectedState: String): Boolean = synchronized(stash.lock) { launchingFlow(expectedState) != null }
 
+  /**
+   * The `state` of the launch that owns the browser step now: the live flow is opening its browser
+   * or waiting for its redirect. Null when no flow owns it, as after process death or a JS reload.
+   */
+  fun awaitedRedirectState(): String? =
+    synchronized(stash.lock) {
+      current?.takeIf { it.state == FlowState.Launching || it.state == FlowState.AwaitingRedirect }?.expectedState
+    }
+
   /** The browser of the flow whose request carries [expectedState] is now showing. */
   fun presented(expectedState: String): List<FlowCommand<C>> =
     synchronized(stash.lock) {

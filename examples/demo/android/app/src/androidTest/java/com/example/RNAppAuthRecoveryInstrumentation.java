@@ -177,10 +177,36 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 "8 a live result settles once and leaves nothing to claim");
 
         Result wrongState = authorize(module, "sent-state", true);
-        awaitBrowser();
+        RNAppAuthActivity wrongStateBrowser = awaitBrowser();
+        int received = activities.receivers.get();
         redirect("other-state", "fixture-code");
-        wrongState.waitForSettlement();
-        check("authentication_error".equals(wrongState.error), "b a redirect with another state rejects the live flow (I4)");
+        check(waitFor(() -> activities.receivers.get() > received) && waitForQuiet(() -> wrongState.settlements.get() == 0) &&
+                        !activities.destroyed.contains(wrongStateBrowser),
+                "b a redirect with another state is dropped by the receiver: the live flow and its browser stay");
+        redirect("sent-state", "sent-code");
+        check("sent-code".equals(((ReadableMap) wrongState.await()).getString("authorizationCode")) && wrongState.settlements.get() == 1,
+                "b the flow then settles with its own redirect");
+
+        // A late redirect of a cancelled sign-in, an OAuth error in it, while the next one waits.
+        Result earlier = authorize(module, "earlier-state", true);
+        awaitBrowser();
+        Result cancelEarlier = new Result();
+        module.cancel(cancelEarlier.promise);
+        earlier.waitForSettlement();
+        Result next = authorize(module, "next-state", true);
+        if (!waitFor(() -> opened("next-state"))) throw new AssertionError("The next browser did not open");
+        int receivedLate = activities.receivers.get();
+        startRedirect(Uri.parse(REDIRECT).buildUpon().appendQueryParameter("error", "access_denied")
+                .appendQueryParameter("state", "earlier-state").build());
+        check(Boolean.TRUE.equals(cancelEarlier.await()) && "flow_cancelled".equals(earlier.error) &&
+                        waitFor(() -> activities.receivers.get() > receivedLate) && waitForQuiet(() -> next.settlements.get() == 0) &&
+                        opened("next-state"),
+                "n the cancelled sign-in's late redirect leaves the next sign-in and its browser waiting");
+        redirect("next-state", "next-code");
+        check("next-code".equals(((ReadableMap) next.await()).getString("authorizationCode")) && next.settlements.get() == 1 &&
+                        waitFor(this::noBrowserStep),
+                "n the next sign-in then settles once with its own redirect");
+        activities.skipCreated();
 
         int resumed = activities.hostResumes.get();
         Result cancelled = authorize(module, "cancel-state", true);
@@ -243,7 +269,10 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
 
     /** What the browser does on the Custom Tabs path: a VIEW intent for the redirect. */
     private void redirect(String state, String code) {
-        Uri uri = Uri.parse(REDIRECT).buildUpon().appendQueryParameter("code", code).appendQueryParameter("state", state).build();
+        startRedirect(Uri.parse(REDIRECT).buildUpon().appendQueryParameter("code", code).appendQueryParameter("state", state).build());
+    }
+
+    private void startRedirect(Uri uri) {
         // Addressed to our receiver: the unmigrated demo also declares AppAuth's for the same scheme.
         getTargetContext().startActivity(new Intent(Intent.ACTION_VIEW, uri)
                 .setClassName(getTargetContext(), RECEIVER)
@@ -874,6 +903,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         final List<Delivery> deliveries = Collections.synchronizedList(new ArrayList<>());
 
         @Override public boolean shouldOpen(String state) { return true; }
+        @Override public String awaitedRedirectState() { return null; }
         @Override public void presented(String state, BrowserPath path) { paths.put(state, path); presented.add(state); }
         @Override public void presentFailed(String state, LaunchFailure failure) { if (failure instanceof LaunchFailure.StartFailed) failed.add(state); }
         @Override public void deliver(Delivery delivery) { deliveries.add(delivery); }
