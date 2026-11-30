@@ -13,6 +13,8 @@ import android.os.Bundle;
 
 import androidx.browser.auth.AuthTabIntent;
 import androidx.browser.customtabs.CustomTabsClient;
+import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.browser.customtabs.TrustedWebUtils;
 
 import com.facebook.react.bridge.BridgeReactContext;
 import com.facebook.react.bridge.JavaOnlyMap;
@@ -77,6 +79,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     private static final String LEGACY_RECEIVER = "net.openid.appauth.RedirectUriReceiverActivity";
     private static final String RECEIVER = "com.rnappauth.RNAppAuthRedirectActivity";
     private static final String FAKE_BROWSER = "com.example.test";
+    private static final String CHROME = "com.android.chrome";
     private static final String MANAGEMENT = "net.openid.appauth.AuthorizationManagementActivity";
 
     private final BrowserResultSink sink = BrowserResultSink.Companion.getProcess();
@@ -137,6 +140,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             cancelThenAuthorize();
         }
         appAuthManagementActivity();
+        if (!legacy) trustedWebActivity();
         authTabRedirects();
         // Before savedState(): its locale changes recreate the host, which the module flows open from.
         abandoned();
@@ -247,7 +251,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     }
 
     private Result authorize(RNAppAuthModule module, String state, boolean skip, String redirectUrl, boolean authTab) {
+        return authorize(module, state, skip, redirectUrl, authTab, false);
+    }
+
+    private Result authorize(RNAppAuthModule module, String state, boolean skip, String redirectUrl, boolean authTab, boolean trustedWebActivity) {
         JavaOnlyMap request = JavaOnlyMap.of(
+                "androidTrustedWebActivity", trustedWebActivity,
                 "serviceConfiguration", JavaOnlyMap.of(
                         "authorizationEndpoint", "http://127.0.0.1:9/authorize",
                         "tokenEndpoint", "http://127.0.0.1:9/token"),
@@ -575,6 +584,73 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         check(!stash.getHasPending(), "j nothing is left to claim after the cancelled and relaunched flows");
         activities.skipCreated();
         module.invalidate();
+    }
+
+    // ---- (o): Trusted Web Activity launches carry a Custom Tabs session ----
+
+    private void trustedWebActivity() throws Exception {
+        clearStash();
+        boolean chromeService = CustomTabsClient.getPackageName(getTargetContext(), Collections.singletonList(CHROME), true) != null;
+        // Holds the browser intents RNAppAuthActivity starts, so their extras can be read.
+        List<Intent> intercepted = Collections.synchronizedList(new ArrayList<>());
+        ActivityMonitor monitor = new ActivityMonitor() {
+            @Override public ActivityResult onStartActivity(Intent intent) {
+                if (!Intent.ACTION_VIEW.equals(intent.getAction()) || !(CHROME.equals(intent.getPackage()) || FAKE_BROWSER.equals(intent.getPackage()))) {
+                    return null;
+                }
+                intercepted.add(intent);
+                return new ActivityResult(Activity.RESULT_CANCELED, null);
+            }
+        };
+        addMonitor(monitor);
+        Recorder recorder = new Recorder();
+        sink.listen(recorder);
+        try {
+            if (chromeService) {
+                Intent sent = interceptedLaunch(trustedLaunch("twa-chrome-state", CHROME), intercepted, recorder);
+                check(sent.getExtras() != null && sent.getExtras().getBinder(CustomTabsIntent.EXTRA_SESSION) != null &&
+                                sent.getBooleanExtra(TrustedWebUtils.EXTRA_LAUNCH_AS_TRUSTED_WEB_ACTIVITY, false),
+                        "o a Trusted Web Activity launch in Chrome carries a Custom Tabs session and the TWA flag");
+            } else {
+                skip("o a Trusted Web Activity launch in Chrome carries a Custom Tabs session (no Chrome Custom Tabs service)");
+            }
+            Intent fallback = interceptedLaunch(trustedLaunch("twa-fake-state", FAKE_BROWSER), intercepted, recorder);
+            check(fallback.getExtras() == null || fallback.getExtras().getBinder(CustomTabsIntent.EXTRA_SESSION) == null,
+                    "o a browser without a Custom Tabs service still opens, as a plain Custom Tab");
+        } finally {
+            removeMonitor(monitor);
+            sink.stopListening(recorder);
+        }
+        if (!chromeService) return;
+        RNAppAuthModule module = module();
+        Result signIn = authorize(module, "twa-flow-state", true, REDIRECT, false, true);
+        if (!waitFor(() -> opened("twa-flow-state"))) throw new AssertionError("The TWA browser did not open");
+        redirect("twa-flow-state", "twa-code");
+        check("twa-code".equals(((ReadableMap) signIn.await()).getString("authorizationCode")) && signIn.settlements.get() == 1,
+                "o a sign-in with androidTrustedWebActivity opens Chrome and completes");
+        waitFor(this::noBrowserStep);
+        activities.skipCreated();
+        module.invalidate();
+    }
+
+    private BrowserLaunch trustedLaunch(String state, String browser) {
+        AuthorizationRequest request = request(fixtureConfiguration(9), state, "stay", null);
+        return new BrowserLaunch(FlowKind.Authorize, request.jsonSerializeString(), request.state, BrowserPath.CustomTabs,
+                browser, true, false, true, null);
+    }
+
+    /** Starts [launch], returns the browser intent RNAppAuthActivity sent, and settles the launch. */
+    private Intent interceptedLaunch(BrowserLaunch launch, List<Intent> intercepted, Recorder recorder) throws Exception {
+        int before = intercepted.size();
+        getTargetContext().startActivity(new Intent(getTargetContext(), RNAppAuthActivity.class).putExtras(launch.toBundle())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        RNAppAuthActivity activity = activities.awaitNewBrowser();
+        if (!waitFor(() -> intercepted.size() > before) || !recorder.awaitPresented(launch.getState())) {
+            throw new AssertionError("RNAppAuthActivity did not open the browser for " + launch.getState());
+        }
+        redirect(launch.getState(), "intercepted-code");
+        if (!activities.awaitDestroyed(activity)) throw new AssertionError("The intercepted launch did not settle");
+        return intercepted.get(before);
     }
 
     // ---- (p): AppAuth's own activity stays for other AppAuth clients in the app ----

@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.browser.customtabs.CustomTabsSession
 import androidx.browser.customtabs.TrustedWebUtils
 import com.rnappauth.browser.AuthTabRedirect
 import com.rnappauth.browser.AuthTabResultKeys
@@ -16,6 +17,7 @@ import com.rnappauth.browser.AuthTabResults
 import com.rnappauth.browser.BrowserLaunch
 import com.rnappauth.browser.BrowserPath
 import com.rnappauth.browser.BrowserResultSink
+import com.rnappauth.browser.CustomTabsSessionBinding
 import com.rnappauth.flow.Delivery
 import com.rnappauth.flow.FlowKind
 import com.rnappauth.flow.LaunchFailure
@@ -32,7 +34,8 @@ import java.lang.ref.WeakReference
  *
  * Two paths:
  * - Custom Tabs: the redirect comes back as a new intent from [RNAppAuthRedirectActivity]. Resuming
- *   after the browser opened without one means the person closed the tab.
+ *   after the browser opened without one means the person closed the tab. A Trusted Web Activity
+ *   launch first binds the browser's Custom Tabs service and opens with its session.
  * - Auth Tab: the browser returns the redirect as an activity result. Each launch registers its own
  *   launcher, under a key of its own ([AuthTabResultKeys]), and unregisters it once it settles or is
  *   replaced. The key is saved with the activity and registered again on creation, before the
@@ -58,6 +61,9 @@ public class RNAppAuthActivity : ComponentActivity() {
   private var authTabKeys = AuthTabResultKeys()
   private var authTabLauncher: ActivityResultLauncher<Intent>? = null
   private var authTabOutcome: RedirectOutcome? = null
+
+  // A Trusted Web Activity launch: the browser's Custom Tabs session, bound until this goes away.
+  private var sessionBinding: CustomTabsSessionBinding? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -86,6 +92,7 @@ public class RNAppAuthActivity : ComponentActivity() {
         started = false
         settled = false
         releaseAuthTab()
+        releaseSession()
         authTabOutcome = null
       }
       // cancel(): the module settled the flow already. A close for an older launch is ignored.
@@ -103,6 +110,8 @@ public class RNAppAuthActivity : ComponentActivity() {
       intent.data != null -> settle(launch, launch.redirect(requireNotNull(intent.data)))
       authTabOutcome != null -> settle(launch, requireNotNull(authTabOutcome))
       !started -> open(launch)
+      // A Trusted Web Activity launch still waits for its session; the browser has not opened.
+      sessionBinding?.waiting == true -> Unit
       // The Custom Tab closed without a redirect.
       launch.path == BrowserPath.CustomTabs -> settle(launch, RedirectOutcome.UserCancelled("The browser was closed"))
       // Auth Tab: its result comes with the return from the tab.
@@ -124,6 +133,7 @@ public class RNAppAuthActivity : ComponentActivity() {
     // so the flow never waits forever. A configuration change recreates it with its saved state.
     if (isFinishing && !isChangingConfigurations) settleAbandoned()
     if (current?.get() === this) current = null
+    releaseSession()
     super.onDestroy()
   }
 
@@ -145,12 +155,29 @@ public class RNAppAuthActivity : ComponentActivity() {
       return
     }
     started = true
-    try {
-      Log.i(TAG, "Opening ${launch.path} in ${launch.browserPackage}")
+    if (launch.path == BrowserPath.CustomTabs && launch.customTab && launch.trustedWebActivity) {
+      sessionBinding =
+        CustomTabsSessionBinding(this, launch.browserPackage, SESSION_TIMEOUT_MILLIS) { session ->
+          // The flow may have been cancelled, or a newer launch taken, while the browser bound.
+          if (!settled && this.launch === launch && !isFinishing && !isDestroyed) {
+            if (session == null) Log.w(TAG, "No Custom Tabs session from ${launch.browserPackage}: opening a plain Custom Tab, not a Trusted Web Activity")
+            startBrowser(launch) { openCustomTab(launch, session) }
+          }
+        }
+      return
+    }
+    startBrowser(launch) {
       when (launch.path) {
         BrowserPath.AuthTab -> openAuthTab(launch)
-        BrowserPath.CustomTabs -> openCustomTab(launch)
+        BrowserPath.CustomTabs -> openCustomTab(launch, null)
       }
+    }
+  }
+
+  private fun startBrowser(launch: BrowserLaunch, open: () -> Unit) {
+    try {
+      Log.i(TAG, "Opening ${launch.path} in ${launch.browserPackage}")
+      open()
     } catch (error: ActivityNotFoundException) {
       launchFailed(launch, LaunchFailure.BrowserNotFound(error.message))
       return
@@ -162,11 +189,13 @@ public class RNAppAuthActivity : ComponentActivity() {
     sink.presented(launch.state, launch.path)
   }
 
-  private fun openCustomTab(launch: BrowserLaunch) {
+  /** [session] is the Trusted Web Activity's; without one the tab opens as a plain Custom Tab. */
+  private fun openCustomTab(launch: BrowserLaunch, session: CustomTabsSession?) {
     val intent =
       if (launch.customTab) {
-        val customTabs = CustomTabsIntent.Builder().setEphemeralBrowsingEnabled(launch.ephemeral).build()
-        if (launch.trustedWebActivity) {
+        val builder = if (session != null) CustomTabsIntent.Builder(session) else CustomTabsIntent.Builder()
+        val customTabs = builder.setEphemeralBrowsingEnabled(launch.ephemeral).build()
+        if (session != null) {
           customTabs.intent.putExtra(TrustedWebUtils.EXTRA_LAUNCH_AS_TRUSTED_WEB_ACTIVITY, true)
         }
         customTabs.intent
@@ -232,6 +261,11 @@ public class RNAppAuthActivity : ComponentActivity() {
     sink.deliver(Delivery(Any(), launch.state, launch.kind, outcome, recoverable))
   }
 
+  private fun releaseSession() {
+    sessionBinding?.release()
+    sessionBinding = null
+  }
+
   private fun finishSettled() {
     settled = true
     releaseAuthTab()
@@ -246,6 +280,9 @@ public class RNAppAuthActivity : ComponentActivity() {
     private const val KEY_SETTLED = "com.rnappauth.settled"
     private const val KEY_AUTH_TAB = "com.rnappauth.authTab"
     private const val KEY_AUTH_TAB_SEQUENCE = "com.rnappauth.authTabSequence"
+
+    // How long a Trusted Web Activity launch waits for the browser's Custom Tabs session, as AppAuth.
+    private const val SESSION_TIMEOUT_MILLIS = 1000L
 
     // The instance of this process, for cancel(); main thread only.
     private var current: WeakReference<RNAppAuthActivity>? = null
