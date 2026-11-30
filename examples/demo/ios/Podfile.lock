@@ -1355,7 +1355,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-app-auth (9.0.0):
+  - react-native-app-auth (9.1.0):
     - AppAuth (~> 3.0)
     - hermes-engine
     - RCTRequired
@@ -2123,7 +2123,7 @@ EXTERNAL SOURCES:
     :path: build/rncore-facades/Yoga
 
 SPEC CHECKSUMS:
-  AppAuth: 5dec4b6a833eb0342b26bacbc5f3af694f71274a
+  AppAuth: b19b479e4e20f31869ce3fc2302312dc3fce98b8
   boost: 8502bfdc46e2804408af2e163049ece181009af4
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4
@@ -2171,7 +2171,7 @@ SPEC CHECKSUMS:
   React-Mapbuffer: a2dae4f2cb335ebb97f2240494d0c2bab84cd339
   React-microtasksnativemodule: 8b3aaa5f3b907ecf071b105589868d9f027a448d
   React-mutationobservernativemodule: 11d77d3f7360578f07847843544ada23cc473049
-  react-native-app-auth: 1140c9465597d7d4039419b5c9d3e64f4feba34a
+  react-native-app-auth: e73159cf2d2398255b9a636f6e3857bc23b75248
   react-native-safe-area-context: b1c9f15a36e597e9cef4c5526e209ef2645bc2e0
   React-NativeModulesApple: 52f3def085f129de1307e3eb78e26729ff70f421
   React-networking: 1e6441349ac72bfd4f7a79c300c3dd76993a7058
