@@ -301,7 +301,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### `user_cancelled` and `flow_cancelled`
 
-- **What changed:** closing the browser rejects with `user_cancelled` on both platforms (9.x: for sign-in, `authentication_failed` on iOS and `authentication_error` on Android; for logout, `end_session_failed` on both). `cancel()` rejects the flow with `flow_cancelled`. On iOS, a failure to present the sign-in sheet is `authentication_failed` or `end_session_failed`, not a cancellation.
+- **What changed:** closing the browser rejects with `user_cancelled` on both platforms (9.x: for sign-in, `authentication_failed` on iOS and `authentication_error` on Android; for logout, `end_session_failed` on both). `cancel()` rejects the flow with `flow_cancelled`. On iOS, a failure to present the sign-in sheet is `authentication_failed` or `end_session_failed`, not a cancellation. A sheet that closes on a URL with the redirect URL's scheme but another path also rejects with `user_cancelled`; 9.x left that flow waiting with no sheet on screen.
 - **Who is affected:** apps that detect cancellation by code or message.
 - **What to do:** check `error.code === 'user_cancelled'`. Do not match the message: on iOS it is still AppAuth's "general error -3" text, but on Android it is now "The browser was closed", so a message check can pass on iOS and fail on Android.
 

@@ -179,6 +179,8 @@ func application(
 
 `resumeExternalUserAgentFlow(with:)` returns `true` for the redirect of the flow that is waiting: the URL goes to that flow's redirect URL (scheme, host, port and path; not the query) and carries exactly one `state` query parameter, equal to that flow's state. The query is read as form-urlencoded, so `+` is a space. It also returns `true` for the flow's redirect URL with no `state`, and the flow rejects with the provider's `error` or a state mismatch. For any other URL, or when no flow is waiting, it returns `false` and changes nothing, so pass the URL on to your own handling. A redirect with another `state` does not end the flow; it keeps waiting.
 
+The default sign-in sheet does not go through the AppDelegate. It closes on any URL with the redirect URL's scheme. If that URL is not the flow's redirect URL (for example another path), the flow rejects with `user_cancelled`, as when the user closes the sheet.
+
 :::warning[Your own `state`]
 
 If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored.
