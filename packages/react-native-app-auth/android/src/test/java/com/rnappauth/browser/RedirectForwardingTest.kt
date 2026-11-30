@@ -78,6 +78,7 @@ class RedirectForwardingTest {
         Triple("https://app.example/auth/callback/", "https://app.example/auth/callback", true),
         Triple("https://app.example/auth/callback//", "https://app.example/auth/callback", false),
         Triple("https://app.example/auth/call%62ack", "https://app.example/auth/callback", true),
+        Triple("https://app.example/auth%2Fcallback", "https://app.example/auth/callback", false),
         Triple("https://App.Example/auth/callback", "https://app.example/auth/callback", false),
         Triple("https://user@app.example/auth/callback", "https://app.example/auth/callback", false),
         Triple("com.example://host/path/", "com.example://host/path", true),

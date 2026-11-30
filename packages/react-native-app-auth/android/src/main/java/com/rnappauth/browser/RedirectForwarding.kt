@@ -1,6 +1,5 @@
 package com.rnappauth.browser
 
-import java.io.ByteArrayOutputStream
 import java.net.URLDecoder
 
 /**
@@ -20,7 +19,8 @@ internal data class AwaitedRedirect(val state: String, val redirectUrl: String?,
  * `state` decides). With no `state` the flow rejects it: the provider's `error`, or a state
  * mismatch, as on the Auth Tab path. Anything else, such as another
  * path on the same scheme or a late redirect of a cancelled sign-in, is dropped and the flow keeps
- * waiting. iOS resumes a session the same way. With no such flow (the process died or JS reloaded
+ * waiting. iOS resumes a session by the same rule, except for the path differences [sameEndpoint]
+ * lists. With no such flow (the process died or JS reloaded
  * while the browser was open) every redirect is forwarded, so the result reaches the stash for
  * `resumePendingAuthorize()`; RNAppAuthActivity checks it against the launch's redirect URL.
  */
@@ -55,14 +55,16 @@ internal object RedirectForwarding {
 
   /**
    * Whether [url] goes to [redirectUrl], as AppAuth-iOS decides for every URL it resumes with: the
-   * same scheme (any case), user, password, host (case kept), port and path. The path is compared
-   * decoded and with one trailing slash dropped, as Foundation's `NSURL.path` reads it; the query
-   * and fragment do not count. Both URLs are split as `android.net.Uri` splits them, the way the
-   * launch reads the redirect URL, so every redirect URL a launch accepts can match its callback; a
-   * URL with no scheme matches nothing. For http and https an empty path is `/`, as the browser
-   * sends it. Two differences from iOS, both stricter: dot segments are not resolved, and a URL with
-   * no `/` after the scheme (`com.example:callback`) must match up to its query, where iOS compares
-   * nothing.
+   * same scheme (any case), user, password, host (case kept), port and path, with one trailing
+   * slash dropped from the path; the query and fragment do not count. Both URLs are split as
+   * `android.net.Uri` splits them, the way the launch reads the redirect URL, so every redirect URL a
+   * launch accepts can match its callback; a URL with no scheme matches nothing. For http and https
+   * an empty path is `/`, as the browser sends it. The user and the path are compared in one encoded
+   * form: an escaped unreserved character is the character (`%62` is `b`), any other escape stays an
+   * escape in upper case (`%2F` is not `/`), and a character a URI does not allow is escaped (`|` is
+   * `%7C`). Three differences from iOS, all stricter: iOS compares the decoded `NSURL.path`, so there
+   * `%2F` is `/`; dot segments are not resolved; and a URL with no `/` after the scheme
+   * (`com.example:callback`) must match up to its query, where iOS compares nothing.
    */
   internal fun sameEndpoint(url: String, redirectUrl: String): Boolean {
     val a = endpoint(url) ?: return false
@@ -108,29 +110,40 @@ internal object RedirectForwarding {
       port = hostPort?.takeIf { it.contains(':') }?.substringAfter(':')
     }
     if ((scheme == "http" || scheme == "https") && authority != null && path.isEmpty()) path = "/"
-    val decoded = decode(path).let { if (it.length > 1) it.removeSuffix("/") else it }
-    return Endpoint(scheme, null, userInfo?.let(::decode), host, port?.ifEmpty { null }, decoded)
+    val normalized = normalize(path).let { if (it.length > 1) it.removeSuffix("/") else it }
+    return Endpoint(scheme, null, userInfo?.let(::normalize), host, port?.ifEmpty { null }, normalized)
   }
 
-  // Percent-decodes [value] as UTF-8; `+` stays. A broken escape stays as it is.
-  private fun decode(value: String): String {
-    if (!value.contains('%')) return value
-    val bytes = ByteArrayOutputStream()
+  // [value] in one encoded form: escaped unreserved characters decoded, other escapes in upper
+  // case, and every character outside the URI set (a `%` that starts no escape among them) escaped
+  // as UTF-8.
+  private fun normalize(value: String): String {
+    val out = StringBuilder()
     var i = 0
     while (i < value.length) {
       if (value[i] == '%' && i + 2 < value.length && isHex(value[i + 1]) && isHex(value[i + 2])) {
-        bytes.write(value.substring(i + 1, i + 3).toInt(16))
+        val byte = value.substring(i + 1, i + 3).toInt(16)
+        if (byte < 0x80 && byte.toChar() in UNRESERVED) out.append(byte.toChar()) else out.append(escape(byte))
         i += 3
       } else {
         val end = i + Character.charCount(value.codePointAt(i))
-        bytes.write(value.substring(i, end).toByteArray(Charsets.UTF_8))
+        val text = value.substring(i, end)
+        if (end == i + 1 && (text[0] in UNRESERVED || text[0] in RESERVED)) {
+          out.append(text)
+        } else {
+          text.toByteArray(Charsets.UTF_8).forEach { out.append(escape(it.toInt() and 0xFF)) }
+        }
         i = end
       }
     }
-    return bytes.toString("UTF-8")
+    return out.toString()
   }
+
+  private fun escape(byte: Int) = "%" + byte.toString(16).uppercase().padStart(2, '0')
 
   private fun isHex(c: Char) = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
 
   private const val STATE = "state"
+  private const val UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+  private const val RESERVED = ":/?#[]@!$&'()*+,;="
 }
