@@ -1,6 +1,7 @@
 package com.rnappauth.browser
 
 import java.net.URI
+import java.net.URLDecoder
 import java.net.URISyntaxException
 
 /** The launch that owns the browser step: the `state` its request carries and its redirect URL. */
@@ -30,6 +31,24 @@ internal object RedirectForwarding {
       else -> false
     }
 
+  /**
+   * The `state` values of a redirect's [encodedQuery], read as form-urlencoded (`+` is a space), as
+   * `Uri.getQueryParameter` reads them for RedirectParsing and AppAuth. `Uri.getQueryParameters`
+   * keeps `+`. A value with a broken escape stays as it is, so it matches no launch's state.
+   */
+  fun states(encodedQuery: String?): List<String> =
+    encodedQuery.orEmpty().split('&').mapNotNull { pair ->
+      val name = pair.substringBefore('=')
+      if (formDecode(name) != STATE || name == pair) null else formDecode(pair.substringAfter('='))
+    }
+
+  private fun formDecode(value: String): String =
+    try {
+      URLDecoder.decode(value, "UTF-8")
+    } catch (error: IllegalArgumentException) {
+      value
+    }
+
   /** Same scheme (any case), authority and path; the query and fragment do not count. */
   internal fun sameEndpoint(url: String, redirectUrl: String): Boolean {
     val a = endpoint(url) ?: return false
@@ -47,4 +66,6 @@ internal object RedirectForwarding {
     } catch (error: URISyntaxException) {
       null
     }
+
+  private const val STATE = "state"
 }

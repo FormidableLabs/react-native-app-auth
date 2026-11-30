@@ -57,4 +57,27 @@ class RedirectForwardingTest {
       assertEquals("$url vs $redirectUrl", same, RedirectForwarding.sameEndpoint(url, redirectUrl))
     }
   }
+
+  @Test
+  fun theReceiverReadsStateAsFormUrlencoded() {
+    val redirect = "com.example:/callback?code=c&state=a+b"
+    assertEquals(true, RedirectForwarding.forward(RedirectForwarding.states("code=c&state=a+b"), redirect, AwaitedRedirect("a b", null)))
+    val rows =
+      listOf(
+        null to emptyList(),
+        "" to emptyList(),
+        "code=c" to emptyList(),
+        "state" to emptyList(),
+        "state=" to listOf(""),
+        "state=a%2Bb" to listOf("a+b"),
+        "state=%C3%A9t%C3%A9" to listOf("\u00e9t\u00e9"),
+        "st%61te=s" to listOf("s"),
+        "state=s&state=t" to listOf("s", "t"),
+        "state=a=b" to listOf("a=b"),
+        "state=50%" to listOf("50%"),
+      )
+    for ((query, states) in rows) {
+      assertEquals("$query", states, RedirectForwarding.states(query))
+    }
+  }
 }

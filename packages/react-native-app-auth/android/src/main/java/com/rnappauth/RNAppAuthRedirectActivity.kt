@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import com.rnappauth.browser.BrowserResultSink
+import com.rnappauth.browser.RedirectForwarding
 
 /**
  * Receives the redirect on the Custom Tabs path: the library manifest gives it an intent filter for
@@ -19,7 +20,7 @@ import com.rnappauth.browser.BrowserResultSink
  * activity knows. So while a flow owns the browser step, a redirect with another `state` (a late
  * one of an earlier sign-in, say) is dropped, and the flow and its browser stay as they are. A
  * redirect with no `state` to the launch's redirect URL goes on, and the flow rejects it
- * ([RedirectForwarding][com.rnappauth.browser.RedirectForwarding]).
+ * ([RedirectForwarding]).
  */
 public class RNAppAuthRedirectActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,14 +41,9 @@ public class RNAppAuthRedirectActivity : Activity() {
 
   // An opaque URI (no `//` or `/` after the scheme) has no query to read.
   private fun states(redirect: Uri): List<String> =
-    try {
-      redirect.getQueryParameters(STATE)
-    } catch (error: UnsupportedOperationException) {
-      emptyList()
-    }
+    if (redirect.isOpaque) emptyList() else RedirectForwarding.states(redirect.encodedQuery)
 
   private companion object {
     const val TAG = "RNAppAuth"
-    const val STATE = "state"
   }
 }
