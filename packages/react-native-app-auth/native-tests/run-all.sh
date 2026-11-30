@@ -85,13 +85,22 @@ log_dir="$package_dir/native-tests/logs/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$log_dir"
 echo "run-all: logs in $log_dir"
 
-# The pods are stale when the lockfiles differ (CocoaPods' own check) or when the Podfile or the
-# library's podspec or Codegen spec changed after the last pod install.
+# The library pod's source files, as its podspec globs them. CocoaPods lists them in the Pods
+# project, so a file added or removed takes a pod install to build.
+pod_sources() {
+  (cd "$package_dir" && find ios -type f \( -name '*.h' -o -name '*.m' -o -name '*.mm' -o -name '*.swift' \) | LC_ALL=C sort)
+}
+pod_sources_stamp="$demo_dir/ios/Pods/.react-native-app-auth-sources"
+
+# The pods are stale when the lockfiles differ (CocoaPods' own check), when the Podfile or the
+# library's podspec or Codegen spec changed after the last pod install, or when the library's source
+# files differ from those at the last pod install this script ran.
 pods_stale() {
   local ios_dir="$demo_dir/ios"
   local manifest="$ios_dir/Pods/Manifest.lock"
   [ -f "$manifest" ] || return 0
   cmp -s "$ios_dir/Podfile.lock" "$manifest" || return 0
+  pod_sources | cmp -s - "$pod_sources_stamp" || return 0
   [ "$ios_dir/Podfile" -nt "$manifest" ] && return 0
   [ "$package_dir/react-native-app-auth.podspec" -nt "$manifest" ] && return 0
   [ "$package_dir/src/NativeRNAppAuth.ts" -nt "$manifest" ] && return 0
@@ -130,6 +139,7 @@ check_ios_build() {
   if pods_stale; then
     echo "run-all: Pods missing or stale, running pod install"
     (cd "$demo_dir/ios" && pod install) || return 1
+    pod_sources > "$pod_sources_stamp"
   fi
   (cd "$demo_dir/ios" && xcodebuild -workspace Example.xcworkspace -scheme Example \
     -configuration Debug -destination 'generic/platform=iOS Simulator' \
