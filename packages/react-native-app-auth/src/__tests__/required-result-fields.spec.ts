@@ -2,7 +2,7 @@
 // instead of resolving with the field undefined.
 import { TurboModuleRegistry } from 'react-native';
 import { authorize, refresh, resumePendingAuthorize } from '../index';
-import type { AuthConfiguration } from '../types';
+import type { AnyAuthConfiguration, AuthConfiguration } from '../types';
 import { setPlatform } from './helpers';
 
 jest.mock('react-native', () => {
@@ -107,5 +107,46 @@ describe('required result fields of a recovered result (Android)', () => {
   it('still resolves null when nothing was claimed', async () => {
     native.resumePendingAuthorize!.mockResolvedValue(null);
     await expect(resumePendingAuthorize()).resolves.toBeNull();
+  });
+});
+
+describe('a result is checked against the skipCodeExchange value at call time', () => {
+  const deferred = () => {
+    let resolve!: (value: unknown) => void;
+    const promise = new Promise((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+
+  beforeEach(() => {
+    setPlatform('android');
+    Object.values(native).forEach((mock) => mock.mockReset());
+  });
+
+  it.each([
+    ['authorize', 'authorize'],
+    ['resumePendingAuthorize', 'resumePendingAuthorize'],
+  ] as const)('%s resolves a code result when skipCodeExchange changes during the call', async (name, method) => {
+    const pending = deferred();
+    native[method]!.mockReturnValue(pending.promise);
+    const shared: AnyAuthConfiguration = { ...config, skipCodeExchange: true };
+    const call = name === 'authorize' ? authorize(shared) : resumePendingAuthorize(shared);
+    shared.skipCodeExchange = false;
+    pending.resolve(code);
+    await expect(call).resolves.toBe(code);
+  });
+
+  it.each([
+    ['authorize', 'authorize'],
+    ['resumePendingAuthorize', 'resumePendingAuthorize'],
+  ] as const)('%s resolves a token result when skipCodeExchange changes during the call', async (name, method) => {
+    const pending = deferred();
+    native[method]!.mockReturnValue(pending.promise);
+    const shared: AnyAuthConfiguration = { ...config, skipCodeExchange: false };
+    const call = name === 'authorize' ? authorize(shared) : resumePendingAuthorize(shared);
+    shared.skipCodeExchange = true;
+    pending.resolve(tokens);
+    await expect(call).resolves.toBe(tokens);
   });
 });

@@ -205,7 +205,7 @@ export async function authorize(config: AnyAuthConfiguration): Promise<Authorize
   validateAuthorizationParameters(config.additionalParameters);
 
   const result = await callNative<AuthorizeResult>(module => module.authorize(request));
-  return requireFields(result, config.skipCodeExchange === true, 'token_exchange_failed');
+  return requireFields(result, request.skipCodeExchange === true, 'token_exchange_failed');
 }
 
 /**
@@ -239,7 +239,7 @@ export async function resumePendingAuthorize(
   );
   return result === null
     ? null
-    : requireFields(result, config.skipCodeExchange === true, 'token_exchange_failed');
+    : requireFields(result, request.skipCodeExchange === true, 'token_exchange_failed');
 }
 
 export const refresh = async (
