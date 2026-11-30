@@ -106,7 +106,7 @@ Metro's default port may already be in use on your machine. Pass `--port <port>`
 2. Unit: `yarn test`.
 3. Native: any change under `android/`, `ios/` or `plugin/` needs a native build. Build the bare demo for both platforms, run `./gradlew :react-native-app-auth:test` for changes under `android/`, and run `yarn test:swift` and `yarn test:ios-redirects` for changes under `ios/`. For plugin changes, also run `yarn test:expo-prebuild` (the two prebuilds must give identical output) and build the Expo example for both platforms. Run `test:ios-presenter` and `test:android-recovery` when you touch presentation or recovery code. `yarn test:native` runs the macOS, JVM and build checks in one go; add the device and prebuild flags as the change needs.
 
-CI runs install, build, lint, typecheck, the type tests, the pack check and Jest; nothing native. Green JS tests are not evidence that native code compiles or that an auth flow works, so say exactly which native checks you ran.
+CI runs install, build, lint, typecheck, the type tests, the pack check and Jest, and in separate jobs the Kotlin JVM tests and the Swift core and redirect router tests (`test:swift`, `test:ios-redirects`). It builds no app and runs nothing on a device, simulator or real sign-in. Green CI is not evidence that the library compiles into an app or that an auth flow works, so say exactly which native checks you ran.
 
 ## Conventions
 
