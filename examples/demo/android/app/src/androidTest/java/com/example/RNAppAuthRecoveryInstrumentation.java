@@ -10,6 +10,7 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 
 import androidx.browser.auth.AuthTabIntent;
 import androidx.browser.customtabs.CustomTabsClient;
@@ -1074,8 +1075,8 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     }
 
     private static boolean waitFor(BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 30_000;
-        while (System.currentTimeMillis() < deadline) {
+        long deadline = SystemClock.elapsedRealtime() + 30_000;
+        while (SystemClock.elapsedRealtime() < deadline) {
             if (condition.getAsBoolean()) return true;
             Thread.sleep(50);
         }
