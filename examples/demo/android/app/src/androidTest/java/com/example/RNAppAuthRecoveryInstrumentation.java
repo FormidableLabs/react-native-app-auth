@@ -3,6 +3,7 @@ package com.example;
 import android.app.Activity;
 import android.app.Application;
 import android.app.Instrumentation;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -32,6 +33,7 @@ import com.rnappauth.recovery.RecoveryStash;
 
 import kotlin.Unit;
 import kotlin.jvm.functions.Function0;
+import net.openid.appauth.AuthorizationManagementActivity;
 import net.openid.appauth.AuthorizationRequest;
 import net.openid.appauth.AuthorizationServiceConfiguration;
 import net.openid.appauth.AuthorizationServiceDiscovery;
@@ -65,7 +67,7 @@ import java.util.function.BooleanSupplier;
  * Flows the module starts open Chrome from a host activity of the app; checks that start
  * RNAppAuthActivity directly open {@link FakeBrowserActivity} from the test APK instead. The
  * live-flow races of 9.x run as JVM tests (RecoveryTest in the library) against the same core.
- * Each check message starts with its case label, a letter (a)–(l) or a number, which the
+ * Each check message starts with its case label, a letter (a)–(p) or a number, which the
  * section headers below name.
  */
 public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
@@ -75,6 +77,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     private static final String LEGACY_RECEIVER = "net.openid.appauth.RedirectUriReceiverActivity";
     private static final String RECEIVER = "com.rnappauth.RNAppAuthRedirectActivity";
     private static final String FAKE_BROWSER = "com.example.test";
+    private static final String MANAGEMENT = "net.openid.appauth.AuthorizationManagementActivity";
 
     private final BrowserResultSink sink = BrowserResultSink.Companion.getProcess();
     private final RecoveryStash<Delivery> stash = sink.getStash();
@@ -133,6 +136,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             liveFlows();
             cancelThenAuthorize();
         }
+        appAuthManagementActivity();
         authTabRedirects();
         // Before savedState(): its locale changes recreate the host, which the module flows open from.
         abandoned();
@@ -571,6 +575,24 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         check(!stash.getHasPending(), "j nothing is left to claim after the cancelled and relaunched flows");
         activities.skipCreated();
         module.invalidate();
+    }
+
+    // ---- (p): AppAuth's own activity stays for other AppAuth clients in the app ----
+
+    private void appAuthManagementActivity() throws Exception {
+        PackageManager packages = getTargetContext().getPackageManager();
+        boolean declared;
+        try {
+            packages.getActivityInfo(new ComponentName(getTargetContext(), MANAGEMENT), 0);
+            declared = true;
+        } catch (PackageManager.NameNotFoundException error) {
+            declared = false;
+        }
+        AuthorizationRequest request = request(fixtureConfiguration(9), "management-state", null, null);
+        Intent start = AuthorizationManagementActivity.createStartForResultIntent(getTargetContext(), request,
+                new Intent(Intent.ACTION_VIEW, request.toUri()));
+        check(declared && packages.resolveActivity(start, 0) != null,
+                "p the merged manifest keeps " + MANAGEMENT + ", so another AppAuth client's intent resolves");
     }
 
     /**

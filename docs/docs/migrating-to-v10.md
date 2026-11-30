@@ -69,7 +69,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Re-declare `RNAppAuthRedirectActivity`, not AppAuth's receiver
 
-- **What changed:** the redirect is received by `com.rnappauth.RNAppAuthRedirectActivity`. AppAuth's `RedirectUriReceiverActivity` and `AuthorizationManagementActivity` are removed from the merged manifest. If an app still declares AppAuth's receiver for the redirect (the 9.x pattern for several schemes or https), authorize and logout reject with `configuration_error` before opening a browser.
+- **What changed:** the redirect is received by `com.rnappauth.RNAppAuthRedirectActivity`. AppAuth's `RedirectUriReceiverActivity` is removed from the merged manifest. AppAuth's `AuthorizationManagementActivity` stays, so another AppAuth client in the app keeps working, but this library no longer opens it. If an app still declares AppAuth's receiver for the redirect (the 9.x pattern for several schemes or https), authorize and logout reject with `configuration_error` before opening a browser.
 - **Who is affected:** apps with `net.openid.appauth.RedirectUriReceiverActivity` in their `AndroidManifest.xml`.
 - **What to do:** rename it to `com.rnappauth.RNAppAuthRedirectActivity`, keep `tools:node="replace"` and the intent filters.
 

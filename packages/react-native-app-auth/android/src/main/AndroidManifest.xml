@@ -25,9 +25,6 @@
         </activity>
 
         <activity
-            android:name="net.openid.appauth.AuthorizationManagementActivity"
-            tools:node="remove" />
-        <activity
             android:name="net.openid.appauth.RedirectUriReceiverActivity"
             tools:node="remove" />
     </application>
