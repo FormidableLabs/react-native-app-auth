@@ -2,7 +2,7 @@ name: Pull Request
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ main, release/9.x ]
 
 permissions:
   contents: read

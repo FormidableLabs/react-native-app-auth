@@ -108,3 +108,22 @@ On a merge of a feature PR, the changesets GitHub action will open a new PR titl
 ### Publishing packages
 
 On the merge of a version packages PR, the changesets GitHub action will publish the packages to npm.
+
+### Maintaining 9.x
+
+`release/9.x` starts at the `react-native-app-auth@9.1.0` release tag. It keeps
+the 9.x React Native and platform requirements. Bring specific compatible fixes
+and their patch changesets onto this branch; do not merge `main` into it.
+Fixes should also reach `main`, which is the 10.x release line.
+
+Open backport PRs against `release/9.x`. The release workflow creates a separate
+`changeset-release/release/9.x` version PR targeting that branch. Merging the
+version PR publishes with the existing Production environment and npm trusted
+publisher. The initial maintenance-branch setup contains no changesets and does
+not introduce a new package version by itself.
+
+Maintenance releases use the npm tag `latest-9`. This lets existing 9.x semver
+ranges receive patches without replacing the default `latest` tag. For an
+explicit 9.x installation, use `react-native-app-auth@latest-9`. While 10.0 is a
+prerelease under `next`, `latest` stays on 9.x; the maintenance workflow does
+not promote its releases to `latest`.
