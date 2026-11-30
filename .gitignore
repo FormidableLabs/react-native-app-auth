@@ -61,3 +61,8 @@ examples/expo-cng/*.tsbuildinfo
 
 # The demo uses the repository root Yarn workspace lockfile.
 /examples/demo/package-lock.json
+
+# Swift Package Manager
+.build/
+.swiftpm/
+packages/react-native-app-auth/ios/Package.resolved
