@@ -41,6 +41,6 @@ Pass the same `iosPrefersEphemeralSession` and `androidPrefersEphemeralSession` 
 
 - **idTokenHint** - (`string`) the ID token sent with the request
 - **postLogoutRedirectUri** - (`string`) the redirect URL sent with the request
-- **state** - (`string`) the state of the request. A response with a different `state` rejects with `end_session_failed`.
+- **state** - (`string`) the state of the request. A response without this `state` rejects with `end_session_failed`. On the Android Custom Tabs path and with `iosCustomBrowser`, a response with another `state` is ignored and the logout keeps waiting.
 
 Logout shares the one-flow slot with `authorize`: while either is in flight, another rejects with `authentication_in_progress`, and [`cancel()`](./authorization#cancelling-a-flow) cancels a logout too. On Android, a logout that finishes after a JS reload or an app restart is dropped, with a warning in the log.

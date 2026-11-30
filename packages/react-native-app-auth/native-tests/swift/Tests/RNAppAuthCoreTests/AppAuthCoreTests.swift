@@ -261,8 +261,9 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertNil(core.redirectTarget(for: url))
   }
 
-  /// The URL path takes only a URL whose single `state` is the live launch's, whatever the
-  /// agent and the flow kind; any other URL is the app's.
+  /// The URL path takes a URL whose single `state` is the live launch's, or a URL with no `state`,
+  /// which the session then checks against its redirect URL and rejects; whatever the agent and the
+  /// flow kind. A URL with another `state`, or more than one, is the app's.
   func testRedirectTargetTakesOnlyAURLAddressedToTheLiveLaunch() {
     for (kind, browser) in [(FlowKind.authorize, nil), (.authorize, "safari"), (.logout, nil), (.logout, "safari")] as [(FlowKind, String?)] {
       let platform = FakePlatform()
@@ -286,8 +287,8 @@ final class AppAuthCoreTests: XCTestCase {
       XCTAssertEqual(target("error=access_denied&state=live"), "live", probe.label)
       XCTAssertNil(target("code=c&state=wrong"), probe.label)
       XCTAssertNil(target("error=access_denied&state=wrong"), probe.label)
-      XCTAssertNil(target("code=c"), probe.label)
-      XCTAssertNil(target("error=access_denied"), probe.label)
+      XCTAssertEqual(target("code=c"), "live", probe.label)
+      XCTAssertEqual(target("error=access_denied"), "live", probe.label)
       XCTAssertNil(target("code=c&state="), probe.label)
       XCTAssertNil(target("code=c&state=live&state=live"), probe.label)
       XCTAssertNil(target("code=c&state=wrong&state=live"), probe.label)
@@ -298,6 +299,24 @@ final class AppAuthCoreTests: XCTestCase {
       XCTAssertEqual(probe.settlements, 1, probe.label)
       XCTAssertNil(target("code=c&state=live"), probe.label)
     }
+  }
+
+  /// A custom-browser logout whose provider sends no `state` back: the URL goes to the session, whose
+  /// state check fails, and the flow rejects at once, as the default sheet and Android do.
+  func testAStatelessRedirectOnTheURLPathRejectsTheWaitingLogout() {
+    var request = logoutRequest()
+    request.iosCustomBrowser = "safari"
+    let probe = Probe("logout")
+    core.logout(request, reply: probe.settle)
+    present(0, state: "s")
+
+    XCTAssertEqual(core.redirectTarget(for: URL(string: "com.example:/logout")!), "s")
+    // What AppAuth's session reports for that URL: its state check failed, with the redirect's (no) state.
+    let mismatch = ErrorFields(domain: ErrorMapping.authorizationDomain, code: ErrorMapping.oauthClientError, description: "State mismatch")
+    platform.launches[0].deliver(Delivery(launchState: "s", kind: .logout, outcome: ErrorMapping.sessionOutcome(mismatch, kind: .logout)))
+    XCTAssertEqual(probe.code, ErrorCode.endSessionFailed)
+    XCTAssertEqual(probe.settlements, 1)
+    XCTAssertNil(core.redirectTarget(for: URL(string: "com.example:/logout")!))
   }
 
   /// The URL path reads the query as AppAuth does (OIDURLQueryComponent, form-urlencoded):

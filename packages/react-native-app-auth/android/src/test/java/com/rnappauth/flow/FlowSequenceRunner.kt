@@ -5,6 +5,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.rnappauth.browser.AuthTabResults
+import com.rnappauth.browser.AwaitedRedirect
 import com.rnappauth.browser.RedirectForwarding
 import java.io.File
 import kotlin.random.Random
@@ -403,16 +404,17 @@ internal class FlowSequenceRunner(
 
   /**
    * An earlier launch's redirect on the Custom Tabs path, which reaches RNAppAuthRedirectActivity
-   * with nothing but its URL. The receiver forwards it only as RedirectForwarding decides. Forwarded
-   * while a flow owns the browser step, RNAppAuthActivity parses it against that flow's request and
-   * delivers it as that launch's result; forwarded with no such flow (the process died or JS
-   * reloaded), it reaches the earlier launch's own activity. (An Auth Tab result is addressed by its
-   * launcher's key instead, so it never needs this.)
+   * with nothing but its URL, the redirect URL every launch here shares. The receiver forwards it
+   * only as RedirectForwarding decides. Forwarded while a flow owns the browser step (one without
+   * `state`), RNAppAuthActivity parses it against that flow's request and delivers it as that
+   * launch's result; forwarded with no such flow (the process died or JS reloaded), it reaches the
+   * earlier launch's own activity. (An Auth Tab result is addressed by its launcher's key instead,
+   * so it never needs this.)
    */
   private fun receive(params: Map<String, String>, launch: Launch): Pair<Map<String, String>, Launch>? {
     val urlState = (redirectOutcome(params, launch) as RedirectOutcome.Redirect).state
     val awaited = harness.awaitedRedirectState()
-    if (!RedirectForwarding.forward(listOfNotNull(urlState), awaited)) {
+    if (!RedirectForwarding.forward(listOfNotNull(urlState), REDIRECT_URL, awaited?.let { AwaitedRedirect(it, REDIRECT_URL) })) {
       runnerIgnored++
       return null
     }
@@ -424,7 +426,7 @@ internal class FlowSequenceRunner(
       RedirectOutcome.Redirect(parsed.error, urlState, urlState == owner.state, parsed.iss, owner.policy, parsed.result),
       owner,
     )
-    return null
+    return params to owner
   }
 
   private fun redirectOutcome(params: Map<String, String>, launch: Launch): RedirectOutcome {
@@ -474,6 +476,7 @@ internal class FlowSequenceRunner(
 
   companion object {
     const val EXPECTED_ISSUER = "https://issuer.example"
+    private const val REDIRECT_URL = "com.example:/callback"
     private val AFTER_SETTLED = setOf("presented", "presentFailed", "redirect", "userCancel", "cancel", "resultCode", "lateEvent")
 
     fun FlowState.isLive() =

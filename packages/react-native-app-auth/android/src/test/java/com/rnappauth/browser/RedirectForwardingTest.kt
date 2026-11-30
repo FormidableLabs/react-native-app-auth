@@ -1,0 +1,60 @@
+package com.rnappauth.browser
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class RedirectForwardingTest {
+  private val awaited = AwaitedRedirect("s", "com.example:/callback")
+
+  @Test
+  fun withNoFlowEveryRedirectGoesOn() {
+    assertEquals(true, RedirectForwarding.forward(listOf("any"), "com.example:/callback?state=any", null))
+    assertEquals(true, RedirectForwarding.forward(emptyList(), "com.example:/other", null))
+  }
+
+  @Test
+  fun theLaunchsOwnStateGoesOnOnce() {
+    assertEquals(true, RedirectForwarding.forward(listOf("s"), "com.example:/callback?code=c&state=s", awaited))
+    assertEquals(false, RedirectForwarding.forward(listOf("s", "s"), "com.example:/callback?state=s&state=s", awaited))
+    assertEquals(false, RedirectForwarding.forward(listOf("other"), "com.example:/callback?code=c&state=other", awaited))
+    assertEquals(false, RedirectForwarding.forward(listOf("other", "s"), "com.example:/callback?state=other&state=s", awaited))
+    assertEquals(false, RedirectForwarding.forward(listOf(""), "com.example:/callback?code=c&state=", awaited))
+  }
+
+  @Test
+  fun aStatelessRedirectGoesOnOnlyToTheLaunchsRedirectUrl() {
+    val rows =
+      listOf(
+        "com.example:/callback" to true,
+        "com.example:/callback?error=access_denied" to true,
+        "COM.EXAMPLE:/callback?code=c" to true,
+        "com.example:/callback#fragment" to true,
+        "com.example:/other" to false,
+        "com.example:/callback/more" to false,
+        "com.example://callback" to false,
+        "com.other:/callback" to false,
+        "com.example:callback" to false,
+        "not a url" to false,
+      )
+    for ((url, forwarded) in rows) {
+      assertEquals(url, forwarded, RedirectForwarding.forward(emptyList(), url, awaited))
+    }
+    assertEquals(false, RedirectForwarding.forward(emptyList(), "com.example:/callback", AwaitedRedirect("s", null)))
+  }
+
+  @Test
+  fun theRedirectUrlComparesSchemeAuthorityAndPath() {
+    val rows =
+      listOf(
+        Triple("https://app.example/auth/callback?code=c", "https://app.example/auth/callback", true),
+        Triple("HTTPS://app.example/auth/callback", "https://app.example/auth/callback", true),
+        Triple("https://app.example:8443/auth/callback", "https://app.example/auth/callback", false),
+        Triple("https://other.example/auth/callback", "https://app.example/auth/callback", false),
+        Triple("com.example:callback?x=1", "com.example:callback", true),
+        Triple("com.example:other", "com.example:callback", false),
+      )
+    for ((url, redirectUrl, same) in rows) {
+      assertEquals("$url vs $redirectUrl", same, RedirectForwarding.sameEndpoint(url, redirectUrl))
+    }
+  }
+}

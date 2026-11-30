@@ -69,7 +69,11 @@ internal class FlowModel(private val android: Boolean) {
       "startAgain" -> secondStart = start(event, Probe("startAgain@$index"))
       "presented" -> presented()
       "presentFailed" -> presentFailed(event.params["reason"])
-      "redirect", "userCancel", "resultCode" -> deliver(Result(target(event), event))
+      "redirect", "userCancel", "resultCode" -> {
+        val result = Result(target(event), event)
+        val live = flow
+        if (android && reachesWaitingFlow(event) && live != null && live.state == FlowState.AwaitingRedirect) validate(live, result) else deliver(result)
+      }
       "appReturned" -> if (state == FlowState.AwaitingRedirect) deliver(Result(current, FlowEvent("userCancel")))
       "lateEvent" -> deliver(Result(current, FlowEvent("redirect", mapOf("state" to "match"))))
       "cancel" -> cancel()
@@ -166,6 +170,11 @@ internal class FlowModel(private val android: Boolean) {
       }
     settle(launch, code)
   }
+
+  // Android: an earlier launch's redirect without `state` reaches the receiver, which hands it to the
+  // flow that waits for its redirect.
+  private fun reachesWaitingFlow(event: FlowEvent) =
+    event.name == "redirect" && event.params["launch"] == "previous" && event.params["state"] == "absent"
 
   private fun target(event: FlowEvent): Attempt =
     if (event.params["launch"] == "previous") checkNotNull(previous) { "${event.name} names a previous launch, but fewer than two were accepted" } else current

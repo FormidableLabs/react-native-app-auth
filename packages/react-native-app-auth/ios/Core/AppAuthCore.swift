@@ -165,12 +165,14 @@ final class AppAuthCore {
     reply(.success(result.cancelled))
   }
 
-  /// The `state` of the live launch when `url` is addressed to it: a flow waits for its redirect and
-  /// the URL carries exactly one `state` query item, equal to that flow's. Otherwise nil, and
-  /// the URL is not ours to handle: no flow waits, or the URL has no `state`, another one or
-  /// more than one, like a link the app opens for itself or another app's hand-off. The query is read
-  /// as form-urlencoded, as AppAuth's OIDURLQueryComponent reads it ('+' is a space, then
-  /// percent-decoding), so this is an exact pre-check of AppAuth's own state check.
+  /// The `state` of the live launch when `url` may be addressed to it: a flow waits for its redirect
+  /// and the URL carries exactly one `state` query item, equal to that flow's, or none. A URL with
+  /// no `state` goes to the session, which takes it only when it is the flow's redirect URL (AppAuth
+  /// compares scheme, host, port and path) and then rejects it: the provider's `error`, or a state
+  /// mismatch. Otherwise nil, and the URL is not ours to handle: no flow waits, or the URL has another
+  /// `state` or more than one, like another app's hand-off or the late redirect of an earlier
+  /// sign-in. The query is read as form-urlencoded, as AppAuth's OIDURLQueryComponent reads it ('+' is
+  /// a space, then percent-decoding), so a matching `state` passes AppAuth's own state check.
   func redirectTarget(for url: URL) -> String? {
     guard !invalidated, let flow = coordinator.liveFlow, flow.state == .awaitingRedirect,
       let expected = flow.expectedState
@@ -180,7 +182,7 @@ final class AppAuthCore {
     let query = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%20")
     components?.percentEncodedQuery = query
     let states = components?.queryItems?.filter { $0.name == "state" } ?? []
-    guard states.count == 1, states[0].value == expected else { return nil }
+    guard states.isEmpty || (states.count == 1 && states[0].value == expected) else { return nil }
     return expected
   }
 

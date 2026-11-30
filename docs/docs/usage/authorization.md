@@ -91,7 +91,7 @@ A user who closes the browser makes the call reject with `user_cancelled`.
 
 ## The state parameter
 
-Each sign-in sends its own `state`, and the redirect must carry the same value. A redirect for an earlier sign-in is ignored. Both platforms read the redirect's `state` as form-urlencoded, so `+` is a space.
+Each sign-in sends its own `state`, and the redirect must carry the same value. A redirect for an earlier sign-in is ignored. A redirect with no `state` rejects the sign-in. Both platforms read the redirect's `state` as form-urlencoded, so `+` is a space.
 
 :::warning[Your own `state`]
 

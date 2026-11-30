@@ -16,21 +16,23 @@ import com.rnappauth.browser.BrowserResultSink
  * redirect, is not forwarded: it would read as a closed browser and cancel the flow.
  *
  * RNAppAuthActivity settles whatever launch it holds with the URL it gets, and the URL is all this
- * activity knows. So while a flow owns the browser step, a redirect without that launch's `state`
- * (a late one of an earlier sign-in, say) is dropped, and the flow and its browser stay as they are.
+ * activity knows. So while a flow owns the browser step, a redirect with another `state` (a late
+ * one of an earlier sign-in, say) is dropped, and the flow and its browser stay as they are. A
+ * redirect with no `state` to the launch's redirect URL goes on, and the flow rejects it
+ * ([RedirectForwarding][com.rnappauth.browser.RedirectForwarding]).
  */
 public class RNAppAuthRedirectActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     intent.data?.let { redirect ->
-      if (BrowserResultSink.process.forwardsRedirect(states(redirect))) {
+      if (BrowserResultSink.process.forwardsRedirect(states(redirect), redirect.toString())) {
         startActivity(
           Intent(this, RNAppAuthActivity::class.java)
             .setData(redirect)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )
       } else {
-        Log.w(TAG, "Dropped a redirect whose state does not belong to the authorize or logout in progress")
+        Log.w(TAG, "Dropped a redirect that does not belong to the authorize or logout in progress")
       }
     }
     finish()

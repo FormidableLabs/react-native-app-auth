@@ -95,7 +95,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### `resumeExternalUserAgentFlow(with:)` takes only its own redirect
 
-- **What changed:** it returns `true` only for a URL with exactly one `state` query parameter equal to the waiting flow's state, read as form-urlencoded (`+` is a space). Otherwise it returns `false` and settles nothing: a wrong-state redirect on the custom-browser path no longer rejects the flow, which keeps waiting. With no flow waiting it returns `false`.
+- **What changed:** it returns `true` for a URL with exactly one `state` query parameter equal to the waiting flow's state, read as form-urlencoded (`+` is a space), and for the flow's redirect URL with no `state`, which rejects the flow with the provider's `error` or a state mismatch. A URL with another `state`, or more than one, returns `false` and settles nothing: on the custom-browser path the flow keeps waiting. Any other URL, or no flow waiting, returns `false`.
 - **Who is affected:** apps whose URL handler relies on the return value.
 - **What to do:** pass every URL it declines to your own handling, as the snippets do.
 
@@ -183,7 +183,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Your own `state` must be new for every sign-in
 
-- **What changed:** if you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored. Both platforms read the redirect's `state` as form-urlencoded, so `+` is a space.
+- **What changed:** if you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored, and the flow keeps waiting. A redirect with no `state` rejects the flow. Both platforms read the redirect's `state` as form-urlencoded, so `+` is a space.
 - **Who is affected:** apps that pass their own `state`.
 - **What to do:** generate a new `state` for every sign-in. Never reuse a fixed value.
 
@@ -287,7 +287,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### iOS logout checks its input and response
 
-- **What changed:** a `postLogoutRedirectUrl` that is not a URL, or a value of the wrong type, rejects with `configuration_error` instead of crashing, and a response with a different `state` rejects with `end_session_failed`. As in 9.x, a missing `idToken` or `postLogoutRedirectUrl` is caught in JavaScript first; it rejects with `configuration_error` (see [Configuration errors reject](#configuration-errors-reject)).
+- **What changed:** a `postLogoutRedirectUrl` that is not a URL, or a value of the wrong type, rejects with `configuration_error` instead of crashing, and a response without the request's `state` rejects with `end_session_failed`. With `iosCustomBrowser`, a response with another `state` is ignored and the logout keeps waiting. As in 9.x, a missing `idToken` or `postLogoutRedirectUrl` is caught in JavaScript first; it rejects with `configuration_error` (see [Configuration errors reject](#configuration-errors-reject)).
 - **Who is affected:** nobody negatively.
 - **What to do:** nothing.
 

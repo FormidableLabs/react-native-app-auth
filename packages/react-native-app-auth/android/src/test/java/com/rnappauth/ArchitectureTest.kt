@@ -17,7 +17,7 @@ class ArchitectureTest {
         File(sources, "com/rnappauth/results/ResultMaps.kt") +
         File(sources, "com/rnappauth/protocol/Parameters.kt") +
         File(sources, "com/rnappauth/requests/Requests.kt") +
-        listOf("BrowserPath.kt", "RedirectReceivers.kt", "AuthTabRedirect.kt", "AuthTabResultKeys.kt").map { File(sources, "com/rnappauth/browser/$it") }
+        listOf("BrowserPath.kt", "RedirectReceivers.kt", "AuthTabRedirect.kt", "AuthTabResultKeys.kt", "RedirectForwarding.kt").map { File(sources, "com/rnappauth/browser/$it") }
     val forbidden = Regex("""^import (android|androidx|com\.facebook|net\.openid)\.""", RegexOption.MULTILINE)
     val offenders = pure.filter { forbidden.containsMatchIn(it.readText()) }.map { it.name }
     assertEquals(emptyList<String>(), offenders)

@@ -66,10 +66,11 @@ public final class RNAppAuthCoreBridge: NSObject {
     core.cancel { Self.settle($0, resolve, { _, _, _ in }) }
   }
 
-  /// A URL from the AppDelegate. True when the live flow's session accepted it. False, and the app
-  /// may handle the URL, when no flow waits for a redirect, when the URL's `state` is not
-  /// the live launch's (absent, different or repeated), or when AppAuth finds it is not the
-  /// flow's redirect URL.
+  /// A URL from the AppDelegate. True when the live flow's session accepted it: a URL with the live
+  /// launch's `state` settles the flow, and a URL with no `state` to the flow's redirect URL rejects
+  /// it. False, and the app may handle the URL, when no flow waits for a redirect, when the URL's
+  /// `state` is another launch's or repeated, or when AppAuth finds it is not the flow's redirect
+  /// URL (an app link without `state`, say).
   @objc(resumeExternalUserAgentFlowWithURL:)
   public func resumeExternalUserAgentFlow(with url: URL) -> Bool {
     guard let state = core.redirectTarget(for: url) else { return false }

@@ -1,5 +1,6 @@
 package com.rnappauth.core
 
+import com.rnappauth.browser.AwaitedRedirect
 import com.rnappauth.flow.Delivery
 import com.rnappauth.flow.Failure
 import com.rnappauth.flow.Flow
@@ -42,10 +43,14 @@ internal fun interface Reply {
  * that produced them, after the coordinator's lock is released.
  */
 internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<Delivery>) {
-  /** A flow's per-call data: where it settles, its exchange options, and how it opens its browser. */
+  /**
+   * A flow's per-call data: where it settles, its exchange options, the redirect URL its request
+   * names, and how it opens its browser.
+   */
   class Call(
     val reply: Reply,
     val exchange: ExchangeOptions?,
+    val redirectUrl: String?,
     val launch: (Flow<Call>) -> Unit,
   )
 
@@ -199,7 +204,7 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
         request.connectionTimeoutMillis,
         request.dangerouslyAllowInsecureHttpRequests,
       )
-    start(FlowKind.Authorize, request.skipCodeExchange, reply, exchange) { flow ->
+    start(FlowKind.Authorize, request.skipCodeExchange, reply, exchange, request.redirectUrl) { flow ->
       configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
         val secure =
           BrowserEndpoints.require(result, "authorizationEndpoint", request.dangerouslyAllowInsecureHttpRequests) {
@@ -222,7 +227,7 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
         ConnectionOptions.DEFAULT_TIMEOUT_MILLIS,
         request.dangerouslyAllowInsecureHttpRequests,
       )
-    start(FlowKind.Logout, false, reply, null) { flow ->
+    start(FlowKind.Logout, false, reply, null, request.postLogoutRedirectUrl) { flow ->
       configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
         val secure =
           BrowserEndpoints.require(requireEndSession(result), "endSessionEndpoint", request.dangerouslyAllowInsecureHttpRequests) {
@@ -250,7 +255,7 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
         clientAuthMethod = request.clientAuthMethod,
         additionalParameters = Parameters.forCodeExchange(request.additionalParameters),
       )
-    when (val result = coordinator.resume(request.skipCodeExchange, Call(reply, exchange) {})) {
+    when (val result = coordinator.resume(request.skipCodeExchange, Call(reply, exchange, redirectUrl = null) {})) {
       is ResumeResult.Nothing -> reply.settle(Settlement.Success(null))
       is ResumeResult.Claimed -> run(result.commands)
     }
@@ -288,6 +293,10 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
   /** The `state` a redirect must carry while a flow owns the browser step, or null when none does. */
   fun awaitedRedirectState(): String? = coordinator.awaitedRedirectState()
 
+  /** The launch that owns the browser step: its `state` and redirect URL. Null when none does. */
+  fun awaitedRedirect(): AwaitedRedirect? =
+    coordinator.awaitedRedirectFlow()?.let { flow -> flow.expectedState?.let { AwaitedRedirect(it, flow.context.redirectUrl) } }
+
   /** Whether the flow whose request carries [state] still wants its browser opened. */
   fun shouldOpenBrowser(state: String): Boolean = coordinator.isLaunching(state)
 
@@ -304,9 +313,10 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
     skipCodeExchange: Boolean,
     reply: Reply,
     exchange: ExchangeOptions?,
+    redirectUrl: String?,
     launch: (Flow<Call>) -> Unit,
   ) {
-    when (val result = coordinator.start(kind, skipCodeExchange, Call(reply, exchange, launch))) {
+    when (val result = coordinator.start(kind, skipCodeExchange, Call(reply, exchange, redirectUrl, launch))) {
       is StartResult.Rejected -> reply.settle(Settlement.Rejected(result.failure))
       is StartResult.Started -> {
         if (kind == FlowKind.Logout) logoutStarted = true

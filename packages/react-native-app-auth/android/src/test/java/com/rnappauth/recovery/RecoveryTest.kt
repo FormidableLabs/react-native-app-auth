@@ -1,5 +1,6 @@
 package com.rnappauth.recovery
 
+import com.rnappauth.browser.AwaitedRedirect
 import com.rnappauth.browser.BrowserPath
 import com.rnappauth.browser.BrowserResultSink
 import com.rnappauth.core.AppAuthCore
@@ -51,7 +52,7 @@ class RecoveryTest {
       object : BrowserResultSink.Listener {
         override fun shouldOpen(state: String) = core.shouldOpenBrowser(state)
 
-        override fun awaitedRedirectState() = core.awaitedRedirectState()
+        override fun awaitedRedirect() = core.awaitedRedirect()
 
         override fun presented(state: String, path: BrowserPath) = core.onBrowserPresented(state)
 
@@ -409,7 +410,7 @@ class RecoveryTest {
       object : BrowserResultSink.Listener {
         override fun shouldOpen(state: String) = false
 
-        override fun awaitedRedirectState(): String? = null
+        override fun awaitedRedirect(): AwaitedRedirect? = null
 
         override fun presented(state: String, path: BrowserPath) = Unit
 
@@ -430,20 +431,34 @@ class RecoveryTest {
     // RNAppAuthRedirectActivity has only the URL, and RNAppAuthActivity parses what it forwards
     // against the launch it holds: a late redirect of an earlier sign-in would settle the next one.
     val core = core()
-    assertTrue("no flow: forwarded, for recovery", sink.forwardsRedirect(listOf("any")))
+    val redirect = "io.identityserver.demo:/oauthredirect"
+    assertTrue("no flow: forwarded, for recovery", sink.forwardsRedirect(listOf("any"), redirect))
     live(core)
     val first = platform.launches.last().state
     core.cancel {}
-    assertTrue("a settled flow owns no browser step", sink.forwardsRedirect(listOf(first)))
+    assertTrue("a settled flow owns no browser step", sink.forwardsRedirect(listOf(first), redirect))
     val waiting = live(core)
     val second = platform.launches.last().state
-    assertFalse("the earlier launch's redirect", sink.forwardsRedirect(listOf(first)))
-    assertFalse("no state", sink.forwardsRedirect(emptyList()))
-    assertFalse("state twice", sink.forwardsRedirect(listOf(second, second)))
+    assertFalse("the earlier launch's redirect", sink.forwardsRedirect(listOf(first), redirect))
+    assertFalse("state twice", sink.forwardsRedirect(listOf(second, second), redirect))
+    assertFalse("no state, another path", sink.forwardsRedirect(emptyList(), "io.identityserver.demo:/other"))
     assertEquals("pending", waiting.outcome)
-    assertTrue("its own redirect", sink.forwardsRedirect(listOf(second)))
+    assertTrue("its own redirect", sink.forwardsRedirect(listOf(second), redirect))
+    // The flow rejects it, as on the Auth Tab path: a redirect with no state still ends the flow.
+    assertTrue("no state, the launch's redirect URL", sink.forwardsRedirect(emptyList(), "$redirect?error=access_denied"))
     invalidate(core)
-    assertTrue("JS reloaded: forwarded, for recovery", sink.forwardsRedirect(listOf(first)))
+    assertTrue("JS reloaded: forwarded, for recovery", sink.forwardsRedirect(listOf(first), redirect))
+  }
+
+  @Test
+  fun theReceiverForwardsAStatelessRedirectToTheLogoutRedirectUrl() {
+    val core = core()
+    val probe = Probe("logout")
+    core.logout(logout(), probe::settle)
+    platform.present()
+    assertTrue(sink.forwardsRedirect(emptyList(), "io.identityserver.demo:/logout"))
+    assertFalse(sink.forwardsRedirect(emptyList(), "io.identityserver.demo:/oauthredirect"))
+    assertEquals("pending", probe.outcome)
   }
 
   @Test

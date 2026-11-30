@@ -23,6 +23,7 @@ import com.facebook.react.bridge.ReadableMap;
 import com.rnappauth.RNAppAuthActivity;
 import com.rnappauth.RNAppAuthModule;
 import com.rnappauth.browser.AuthTabRedirect;
+import com.rnappauth.browser.AwaitedRedirect;
 import com.rnappauth.browser.BrowserLaunch;
 import com.rnappauth.browser.BrowserPath;
 import com.rnappauth.browser.BrowserResultSink;
@@ -76,6 +77,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     private static final String VERIFIER = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
     private static final String ISSUER = "https://issuer.fixture.example";
     private static final String REDIRECT = "io.identityserver.demo:/oauthredirect";
+    private static final String LOGOUT_REDIRECT = "io.identityserver.demo:/logout";
     private static final String LEGACY_RECEIVER = "net.openid.appauth.RedirectUriReceiverActivity";
     private static final String RECEIVER = "com.rnappauth.RNAppAuthRedirectActivity";
     private static final String FAKE_BROWSER = "com.example.test";
@@ -218,6 +220,21 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 "n the next sign-in then settles once with its own redirect");
         activities.skipCreated();
 
+        // A logout whose provider sends no state back. The receiver drops a state-less redirect to
+        // another path and passes on the one to the logout's redirect URL, which rejects at once.
+        Result logout = logout(module, LOGOUT_REDIRECT);
+        RNAppAuthActivity logoutBrowser = awaitBrowser();
+        int receivedElsewhere = activities.receivers.get();
+        startRedirect(Uri.parse("io.identityserver.demo:/elsewhere"));
+        check(waitFor(() -> activities.receivers.get() > receivedElsewhere) && waitForQuiet(() -> logout.settlements.get() == 0) &&
+                        !activities.destroyed.contains(logoutBrowser),
+                "q a redirect with no state to another path is dropped: the logout and its browser stay");
+        startRedirect(Uri.parse(LOGOUT_REDIRECT));
+        logout.waitForSettlement();
+        check("end_session_failed".equals(logout.error) && logout.settlements.get() == 1 &&
+                        activities.awaitDestroyed(logoutBrowser) && waitFor(this::noBrowserStep),
+                "q a logout redirect with no state rejects end_session_failed and ends the browser step");
+
         int resumed = activities.hostResumes.get();
         Result cancelled = authorize(module, "cancel-state", true);
         RNAppAuthActivity cancelledBrowser = awaitBrowser();
@@ -272,6 +289,21 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 "skipCodeExchange", skip);
         Result result = new Result();
         module.authorize(request, result.promise);
+        return result;
+    }
+
+    private Result logout(RNAppAuthModule module, String postLogoutRedirectUrl) {
+        JavaOnlyMap request = JavaOnlyMap.of(
+                "serviceConfiguration", JavaOnlyMap.of(
+                        "authorizationEndpoint", "http://127.0.0.1:9/authorize",
+                        "tokenEndpoint", "http://127.0.0.1:9/token",
+                        "endSessionEndpoint", "http://127.0.0.1:9/logout"),
+                "idToken", "fixture-id-token",
+                "postLogoutRedirectUrl", postLogoutRedirectUrl,
+                "androidUseAuthTab", false,
+                "dangerouslyAllowInsecureHttpRequests", true);
+        Result result = new Result();
+        module.logout(request, result.promise);
         return result;
     }
 
@@ -1006,7 +1038,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         final List<Delivery> deliveries = Collections.synchronizedList(new ArrayList<>());
 
         @Override public boolean shouldOpen(String state) { return true; }
-        @Override public String awaitedRedirectState() { return null; }
+        @Override public AwaitedRedirect awaitedRedirect() { return null; }
         @Override public void presented(String state, BrowserPath path) { paths.put(state, path); presented.add(state); }
         @Override public void presentFailed(String state, LaunchFailure failure) { if (failure instanceof LaunchFailure.StartFailed) failed.add(state); }
         @Override public Function0<Unit> accept(Delivery delivery) { deliveries.add(delivery); return () -> Unit.INSTANCE; }

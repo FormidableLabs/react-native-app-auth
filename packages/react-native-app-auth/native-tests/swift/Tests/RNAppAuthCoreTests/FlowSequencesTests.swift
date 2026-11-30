@@ -16,6 +16,9 @@ final class FlowSequencesTests: XCTestCase {
     "second-process-death-then-resume",
     "reload-before-redirect-then-resume",
     "orphan-survives-reload",
+    // The redirect receiver is Android's; iOS takes a URL through AppAuthCoreTests' URL path cases.
+    "stateless-redirect-rejects-the-waiting-logout",
+    "stateless-error-redirect-rejects-the-waiting-authorize",
   ]
 
   func testSkipsExactlyTheAndroidOnlyRows() throws {
