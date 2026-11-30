@@ -313,6 +313,18 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun prefetchPreloadsNoAuthorizationEndpointThatAuthorizeWouldReject() {
+    val http = ServiceConfigurationRequest("http://explicit.example/authorize", "http://explicit.example/token", null, null)
+    val secure = Probe("secure")
+    core.prefetchConfiguration(prefetch(serviceConfiguration = http, warm = true), secure::settle)
+    val insecure = Probe("insecure")
+    core.prefetchConfiguration(prefetch(serviceConfiguration = http, warm = true, insecure = true), insecure::settle)
+    assertEquals(listOf(null, "http://explicit.example/authorize"), platform.warmUps)
+    assertEquals(true, secure.value)
+    assertEquals(true, insecure.value)
+  }
+
+  @Test
   fun prefetchWarmsUpTheBrowserTheAllowListSelects() {
     core.prefetchConfiguration(prefetch(warm = true, browsers = listOf("chromeCustomTab")), Probe("chrome")::settle)
     core.prefetchConfiguration(prefetch(warm = true), Probe("any")::settle)

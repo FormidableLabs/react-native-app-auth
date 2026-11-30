@@ -76,10 +76,12 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
       )
     val done = { result: ConfigurationResult ->
       if (request.warmAndPrefetchChrome) {
-        platform.warmUp(
-          (result as? ConfigurationResult.Found)?.configuration?.authorizationEndpoint,
-          request.androidAllowCustomBrowsers,
-        )
+        // The browser preloads only a page authorize would open; it still warms up without one.
+        val endpoint =
+          (result as? ConfigurationResult.Found)?.configuration?.authorizationEndpoint?.takeIf {
+            BrowserEndpoints.failure(it, "authorizationEndpoint", request.dangerouslyAllowInsecureHttpRequests) == null
+          }
+        platform.warmUp(endpoint, request.androidAllowCustomBrowsers)
       }
       when (result) {
         is ConfigurationResult.Found -> reply.settle(Settlement.Success(true))
