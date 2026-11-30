@@ -18,7 +18,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Errors:** a closed browser is now `user_cancelled` on both platforms. Configuration errors reject with `configuration_error` and never throw synchronously.
 - **Android:** sign-in opens in an Auth Tab on recent Chrome; set `androidUseAuthTab: false` to keep Custom Tabs.
 - **Revoke:** `revoke` resolves nothing and rejects with `revoke_failed` when the endpoint does not answer 2xx, a redirect included; stop reading a `Response`. It now runs in the native module, so mock it in Jest ([example](#importing-without-the-native-module)).
-- **Plain `http://` in development:** pass `dangerouslyAllowInsecureHttpRequests: true` to every call, `revoke` included. iOS now enforces it, and `revoke` enforces it on both platforms.
+- **Plain `http://` in development:** pass `dangerouslyAllowInsecureHttpRequests: true` to every call, `revoke` included. iOS now enforces it, `revoke` enforces it on both platforms, and so do the authorization and end-session pages the browser opens.
 
 ## Dependencies
 
@@ -231,9 +231,15 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### iOS enforces `dangerouslyAllowInsecureHttpRequests`
 
-- **What changed:** on iOS, a request to a plain `http://` URL now fails before it is sent unless `dangerouslyAllowInsecureHttpRequests` is `true`, as on Android. Discovery of an `http://` issuer rejects with `service_configuration_fetch_error`; an `http://` token or registration endpoint in `serviceConfiguration` rejects with `token_exchange_failed`, `token_refresh_failed` or `registration_failed`. `error.nativeError` gives the reason. It covers discovery (also for logout), the code exchange, refresh and registration. The `authorizationEndpoint` and `endSessionEndpoint` pages open in the browser and are not checked, on either platform. 9.x ignored the flag on iOS and left `http://` to App Transport Security alone.
+- **What changed:** on iOS, a request to a plain `http://` URL now fails before it is sent unless `dangerouslyAllowInsecureHttpRequests` is `true`, as on Android. Discovery of an `http://` issuer rejects with `service_configuration_fetch_error`; an `http://` token or registration endpoint in `serviceConfiguration` rejects with `token_exchange_failed`, `token_refresh_failed` or `registration_failed`. `error.nativeError` gives the reason. It covers discovery (also for logout), the code exchange, refresh and registration. The browser pages are checked too: see [Browser pages must use https](#browser-pages-must-use-https). 9.x ignored the flag on iOS and left `http://` to App Transport Security alone.
 - **Who is affected:** iOS apps that use a plain `http://` server in development with an App Transport Security exception but without the flag.
 - **What to do:** pass `dangerouslyAllowInsecureHttpRequests: true` in development only. Keep the App Transport Security exception too.
+
+### Browser pages must use https
+
+- **What changed:** the `authorizationEndpoint` and `endSessionEndpoint` pages, from `serviceConfiguration` or from discovery, must use `https://`. An `http://` page rejects authorize or logout with `configuration_error` before the browser opens, unless `dangerouslyAllowInsecureHttpRequests` is `true`. There is no exception for `localhost` or `127.0.0.1`. Other schemes always reject. Custom-scheme redirect URLs are not affected. 9.x opened any URL in the browser on both platforms.
+- **Who is affected:** apps that sign in against a plain `http://` provider in development without the flag, for example a local test server.
+- **What to do:** pass `dangerouslyAllowInsecureHttpRequests: true` to `authorize` and `logout` in development only.
 
 ### Android discovery cache
 

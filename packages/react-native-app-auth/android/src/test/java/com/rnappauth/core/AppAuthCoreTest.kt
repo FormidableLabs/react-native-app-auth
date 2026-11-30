@@ -205,6 +205,50 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun browserEndpointsMustUseHttpsUnlessInsecureHttpIsAllowed() {
+    // (endpoint, insecure, launches)
+    val cases =
+      listOf(
+        Triple("https://idp.example/page", false, true),
+        Triple("HTTPS://idp.example/page", false, true),
+        Triple("http://idp.example/page", false, false),
+        Triple("http://127.0.0.1:9010/page", false, false),
+        Triple("http://idp.example/page", true, true),
+        Triple("ftp://idp.example/page", true, false),
+        Triple("idp.example/page", true, false),
+      )
+    for ((endpoint, insecure, launches) in cases) {
+      for ((kind, discovered) in listOf(FlowKind.Authorize to false, FlowKind.Authorize to true, FlowKind.Logout to false, FlowKind.Logout to true)) {
+        val platform = FakePlatform()
+        val core = AppAuthCore(platform, RecoveryStash<Delivery> { it.token })
+        val label = "$kind ${if (discovered) "discovered" else "configured"} $endpoint insecure=$insecure"
+        var failure: Failure? = null
+        val settle = { settlement: Settlement -> failure = (settlement as? Settlement.Rejected)?.failure }
+        if (kind == FlowKind.Authorize) {
+          if (discovered) {
+            platform.discoveredAuthorizationEndpoint = { endpoint }
+            core.authorize(authorize(insecure = insecure), settle)
+          } else {
+            core.authorize(authorize(serviceConfiguration = ServiceConfigurationRequest(endpoint, "https://t", null, null), insecure = insecure), settle)
+          }
+        } else {
+          if (discovered) {
+            platform.discoveredEndSessionEndpoint = endpoint
+            core.logout(logout(insecure = insecure), settle)
+          } else {
+            core.logout(logout(ServiceConfigurationRequest("https://a", "https://t", null, endpoint), insecure), settle)
+          }
+        }
+        assertEquals(label, if (launches) 1 else 0, platform.launches.size)
+        if (!launches) {
+          assertEquals(label, AppAuthCore.CONFIGURATION_ERROR, failure?.code)
+          assertTrue(label, failure?.message?.contains("must use https") == true)
+        }
+      }
+    }
+  }
+
+  @Test
   fun discoveryFailuresRejectTheCall() {
     platform.discoveryFailure = Failure("service_configuration_fetch_error", "Network error")
     val authorize = Probe("authorize")
@@ -910,14 +954,14 @@ class AppAuthCoreTest {
   private fun resume() =
     ResumePendingAuthorizeRequest(null, null, 15000.0, false, null, null, "basic", false)
 
-  private fun logout(serviceConfiguration: ServiceConfigurationRequest? = null) =
+  private fun logout(serviceConfiguration: ServiceConfigurationRequest? = null, insecure: Boolean = false) =
     LogoutRequest(
       issuer = "https://issuer.example",
       serviceConfiguration = serviceConfiguration,
       idToken = "id-token",
       postLogoutRedirectUrl = "com.example:/logout",
       additionalParameters = null,
-      dangerouslyAllowInsecureHttpRequests = false,
+      dangerouslyAllowInsecureHttpRequests = insecure,
       androidAllowCustomBrowsers = null,
       androidPrefersEphemeralSession = false,
       androidUseAuthTab = false,

@@ -201,7 +201,11 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
       )
     start(FlowKind.Authorize, request.skipCodeExchange, reply, exchange) { flow ->
       configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
-        launch(flow, result) { configuration, shouldLaunch, done ->
+        val secure =
+          BrowserEndpoints.require(result, "authorizationEndpoint", request.dangerouslyAllowInsecureHttpRequests) {
+            it.authorizationEndpoint
+          }
+        launch(flow, secure) { configuration, shouldLaunch, done ->
           platform.launchAuthorization(configuration, request, shouldLaunch, done)
         }
       }
@@ -220,7 +224,11 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
       )
     start(FlowKind.Logout, false, reply, null) { flow ->
       configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
-        launch(flow, requireEndSession(result)) { configuration, shouldLaunch, done ->
+        val secure =
+          BrowserEndpoints.require(requireEndSession(result), "endSessionEndpoint", request.dangerouslyAllowInsecureHttpRequests) {
+            it.endSessionEndpoint
+          }
+        launch(flow, secure) { configuration, shouldLaunch, done ->
           platform.launchEndSession(configuration, request, shouldLaunch, done)
         }
       }

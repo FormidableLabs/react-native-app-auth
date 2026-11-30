@@ -44,6 +44,7 @@ final class FakePlatform: Platform {
   /// The policy the next discovery reports.
   var discoveredPolicy = IssuerPolicy.none
   /// The end-session endpoint the next discovery reports.
+  var discoveredAuthorizationEndpoint = "https://issuer.example/authorize"
   var discoveredEndSessionEndpoint: String? = "https://issuer.example/logout"
   /// The revocation endpoint the next discovery reports for an issuer.
   var discoveredRevocationEndpoint: (String) -> String? = { "\($0)/revoke" }
@@ -74,7 +75,9 @@ final class FakePlatform: Platform {
   func configuration(from endpoints: ServiceConfigurationRequest, issuer: String?) throws -> ServiceConfig {
     explicitConfigurations.append(endpoints)
     if let configurationError { throw ConfigurationError(configurationError) }
-    return ServiceConfig(issuerPolicy: .none, endSessionEndpoint: endpoints.endSessionEndpoint, native: endpoints)
+    return ServiceConfig(
+      issuerPolicy: .none, authorizationEndpoint: endpoints.authorizationEndpoint, endSessionEndpoint: endpoints.endSessionEndpoint,
+      native: endpoints)
   }
 
   func fetchConfiguration(issuer: String, connection: ConnectionOptions, done: @escaping (ConfigurationResult) -> Void) {
@@ -82,7 +85,8 @@ final class FakePlatform: Platform {
     let result: ConfigurationResult =
       discoveryFailure.map { .failed($0) } ?? .found(
         ServiceConfig(
-          issuerPolicy: discoveredPolicy, endSessionEndpoint: discoveredEndSessionEndpoint,
+          issuerPolicy: discoveredPolicy, authorizationEndpoint: discoveredAuthorizationEndpoint,
+          endSessionEndpoint: discoveredEndSessionEndpoint,
           revocationEndpoint: discoveredRevocationEndpoint(issuer), native: issuer))
     if deferDiscovery {
       pendingDiscoveries.append { done(result) }

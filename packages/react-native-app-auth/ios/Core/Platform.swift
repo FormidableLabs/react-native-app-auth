@@ -4,14 +4,20 @@ import Foundation
 /// with the issuer policy the RFC 9207 check applies to authorize flows that use it.
 struct ServiceConfig {
   let issuerPolicy: IssuerPolicy
+  /// The page an authorize opens in the browser.
+  let authorizationEndpoint: String?
   /// What a logout needs; nil when the app or the discovery document gave none.
   let endSessionEndpoint: String?
   /// The discovery document's `revocation_endpoint` when it is a non-empty string.
   let revocationEndpoint: String?
   let native: Any
 
-  init(issuerPolicy: IssuerPolicy, endSessionEndpoint: String?, revocationEndpoint: String? = nil, native: Any) {
+  init(
+    issuerPolicy: IssuerPolicy, authorizationEndpoint: String?, endSessionEndpoint: String?, revocationEndpoint: String? = nil,
+    native: Any
+  ) {
     self.issuerPolicy = issuerPolicy
+    self.authorizationEndpoint = authorizationEndpoint
     self.endSessionEndpoint = endSessionEndpoint
     self.revocationEndpoint = revocationEndpoint
     self.native = native

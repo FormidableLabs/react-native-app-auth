@@ -38,6 +38,7 @@ internal class FakePlatform : Platform {
   class Fetch(val issuer: String, val connection: ConnectionOptions, val done: (ConfigurationResult) -> Unit)
 
   var discoveredPolicy = IssuerPolicy("https://issuer.example", required = false)
+  var discoveredAuthorizationEndpoint: ((String) -> String) = { issuer -> "$issuer/authorize" }
   var discoveredEndSessionEndpoint: String? = "https://issuer.example/logout"
   /** The discovered document's revocation endpoint; null means the document names none. */
   var discoveredRevocationEndpoint: ((String) -> String?) = { issuer -> "$issuer/revoke" }
@@ -87,7 +88,7 @@ internal class FakePlatform : Platform {
       } else {
         ConfigurationResult.Found(
           ServiceConfig(
-            "${fetch.issuer}/authorize",
+            discoveredAuthorizationEndpoint(fetch.issuer),
             discoveredEndSessionEndpoint,
             discoveredPolicy,
             "discovered:${fetch.issuer}",

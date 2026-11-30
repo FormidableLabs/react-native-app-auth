@@ -600,6 +600,47 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(platform.discoveries.count, 0)
   }
 
+  func testBrowserEndpointsMustUseHttpsUnlessInsecureHttpIsAllowed() {
+    // (endpoint, allowInsecureHttp, launches)
+    let cases: [(String, Bool, Bool)] = [
+      ("https://idp.example/page", false, true), ("HTTPS://idp.example/page", false, true),
+      ("http://idp.example/page", false, false), ("http://127.0.0.1:9010/page", false, false),
+      ("http://idp.example/page", true, true), ("ftp://idp.example/page", true, false), ("idp.example/page", true, false),
+    ]
+    for (endpoint, insecure, launches) in cases {
+      for (kind, discovered) in [(FlowKind.authorize, false), (.authorize, true), (.logout, false), (.logout, true)] {
+        platform = FakePlatform()
+        core = AppAuthCore(platform: platform)
+        let label = "\(kind) \(discovered ? "discovered" : "configured") \(endpoint) insecure=\(insecure)"
+        let probe = Probe(label)
+        if kind == .authorize {
+          var request = authorizeRequest(connection: Connection(dangerouslyAllowInsecureHttpRequests: insecure))
+          if discovered {
+            platform.discoveredAuthorizationEndpoint = endpoint
+          } else {
+            request.serviceConfiguration = ServiceConfigurationRequest(authorizationEndpoint: endpoint, tokenEndpoint: "https://t")
+          }
+          core.authorize(request, reply: probe.settle)
+        } else {
+          var request = logoutRequest()
+          request.dangerouslyAllowInsecureHttpRequests = insecure
+          if discovered {
+            platform.discoveredEndSessionEndpoint = endpoint
+          } else {
+            request.serviceConfiguration = ServiceConfigurationRequest(
+              authorizationEndpoint: "https://a", tokenEndpoint: "https://t", endSessionEndpoint: endpoint)
+          }
+          core.logout(request, reply: probe.settle)
+        }
+        XCTAssertEqual(platform.launches.count, launches ? 1 : 0, label)
+        if !launches {
+          XCTAssertEqual(probe.code, ErrorCode.configurationError, label)
+          XCTAssertTrue(probe.failure?.message?.contains("must use https") == true, label)
+        }
+      }
+    }
+  }
+
   func testNoIssuerAndNoEndpointsRejectsConfigurationError() {
     for call in ["authorize", "refresh", "register", "logout"] {
       let probe = Probe(call)

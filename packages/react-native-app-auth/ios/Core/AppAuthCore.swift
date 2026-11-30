@@ -121,7 +121,10 @@ final class AppAuthCore {
     let leavesApp = leavesApp(request.iosCustomBrowser, request.redirectUrl)
     start(.authorize, request.skipCodeExchange, reply, exchange, client, leavesApp) { [weak self] flow in
       self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
-        self?.launch(flow, result) { platform, configuration, shouldLaunch, done, deliver in
+        let secure = BrowserEndpoints.require(
+          result, \.authorizationEndpoint, name: "authorizationEndpoint",
+          allowInsecureHttp: request.connection.dangerouslyAllowInsecureHttpRequests)
+        self?.launch(flow, secure) { platform, configuration, shouldLaunch, done, deliver in
           platform.launchAuthorization(
             configuration, request: request, shouldLaunch: shouldLaunch, done: done, deliver: deliver)
         }
@@ -135,7 +138,10 @@ final class AppAuthCore {
     let leavesApp = leavesApp(request.iosCustomBrowser, request.postLogoutRedirectUrl)
     start(.logout, false, reply, nil, .none, leavesApp) { [weak self] flow in
       self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
-        self?.launch(flow, Self.requireEndSession(result)) { platform, configuration, shouldLaunch, done, deliver in
+        let secure = BrowserEndpoints.require(
+          Self.requireEndSession(result), \.endSessionEndpoint, name: "endSessionEndpoint",
+          allowInsecureHttp: request.dangerouslyAllowInsecureHttpRequests)
+        self?.launch(flow, secure) { platform, configuration, shouldLaunch, done, deliver in
           platform.launchEndSession(configuration, request: request, shouldLaunch: shouldLaunch, done: done, deliver: deliver)
         }
       }

@@ -52,7 +52,9 @@ final class AppAuthPlatform: Platform {
     let native = OIDServiceConfiguration(
       authorizationEndpoint: authorization, tokenEndpoint: token, issuer: nil, registrationEndpoint: registration,
       endSessionEndpoint: endSession)
-    return ServiceConfig(issuerPolicy: .none, endSessionEndpoint: endSession?.absoluteString, native: native)
+    return ServiceConfig(
+      issuerPolicy: .none, authorizationEndpoint: authorization.absoluteString, endSessionEndpoint: endSession?.absoluteString,
+      native: native)
   }
 
   func fetchConfiguration(issuer: String, connection: ConnectionOptions, done: @escaping (ConfigurationResult) -> Void) {
@@ -71,6 +73,7 @@ final class AppAuthPlatform: Platform {
             .found(
               ServiceConfig(
                 issuerPolicy: Self.issuerPolicy(configuration),
+                authorizationEndpoint: configuration.authorizationEndpoint.absoluteString,
                 endSessionEndpoint: configuration.endSessionEndpoint?.absoluteString,
                 revocationEndpoint: Self.revocationEndpoint(configuration), native: configuration)))
         }
