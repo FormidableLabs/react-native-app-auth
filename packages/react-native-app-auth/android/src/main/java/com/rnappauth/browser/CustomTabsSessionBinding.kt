@@ -24,7 +24,7 @@ internal class CustomTabsSessionBinding(
   private val main = Handler(Looper.getMainLooper())
   private var pending: ((CustomTabsSession?) -> Unit)? = ready
   private val timeout = Runnable { answer(null) }
-  private var bound = false
+  private var registered = true
 
   private val connection =
     object : CustomTabsServiceConnection() {
@@ -36,13 +36,14 @@ internal class CustomTabsSessionBinding(
     }
 
   init {
-    bound =
+    val connected =
       try {
         CustomTabsClient.bindCustomTabsService(context, browserPackage, connection)
       } catch (error: SecurityException) {
         false
       }
-    if (bound) main.postDelayed(timeout, timeoutMillis) else main.post { answer(null) }
+    // Android keeps the connection registered even when bindService returns false; release() unbinds it.
+    if (connected) main.postDelayed(timeout, timeoutMillis) else main.post { answer(null) }
   }
 
   /** Whether [ready] has not been called yet. */
@@ -53,12 +54,12 @@ internal class CustomTabsSessionBinding(
   fun release() {
     pending = null
     main.removeCallbacks(timeout)
-    if (bound) {
-      bound = false
+    if (registered) {
+      registered = false
       try {
         context.unbindService(connection)
       } catch (error: IllegalArgumentException) {
-        // Not bound any more.
+        // Not registered: the binding threw.
       }
     }
   }
