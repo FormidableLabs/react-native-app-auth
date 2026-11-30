@@ -13,6 +13,7 @@ import {
 import { configurationError, wrapNativeAuthPromise } from './errors';
 import type {
   AnyAuthConfiguration,
+  AppAuthError,
   AuthConfiguration,
   AuthorizeCodeResult,
   AuthorizeResult,
@@ -101,10 +102,36 @@ const nativeModule = (): Spec => {
   return NativeRNAppAuth;
 };
 
-// Native results are not checked at runtime; their per-platform shapes are pinned in
-// test-fixtures/result-shapes.json.
+// Native results keep the per-platform shapes pinned in test-fixtures/result-shapes.json, where an
+// absent value is an absent key. Only the fields RFC 6749 requires are checked here.
 const callNative = <T>(call: (module: Spec) => Promise<unknown>): Promise<T> =>
   wrapNativeAuthPromise(call(nativeModule()) as Promise<T>);
+
+const resultError = (code: string, message: string): AppAuthError => {
+  const error = new Error(message) as AppAuthError;
+  error.code = code;
+  return error;
+};
+
+const hasString = (result: unknown, key: string): boolean => {
+  const value = (result as Record<string, unknown> | null)?.[key];
+  return typeof value === 'string' && value !== '';
+};
+
+/** Rejects a code result without its code, and a token result without its token or type. */
+const requireFields = <T>(result: T, codeResult: boolean, failure: string): T => {
+  if (codeResult) {
+    if (!hasString(result, 'authorizationCode')) {
+      throw resultError('authentication_failed', 'The authorization response has no code');
+    }
+  } else {
+    const missing = ['accessToken', 'tokenType'].filter((key) => !hasString(result, key));
+    if (missing.length > 0) {
+      throw resultError(failure, `The token response has no ${missing.join(' or ')}`);
+    }
+  }
+  return result;
+};
 
 // Every public call is async, so a configuration error (a failed check, a missing configuration,
 // the linking error) rejects with `configuration_error` and never throws synchronously. Up to the
@@ -177,7 +204,8 @@ export async function authorize(config: AnyAuthConfiguration): Promise<Authorize
   validateClientAuthMethod(config.clientAuthMethod);
   validateAuthorizationParameters(config.additionalParameters);
 
-  return callNative(module => module.authorize(request));
+  const result = await callNative<AuthorizeResult>(module => module.authorize(request));
+  return requireFields(result, config.skipCodeExchange === true, 'token_exchange_failed');
 }
 
 /**
@@ -206,7 +234,12 @@ export async function resumePendingAuthorize(
     return null;
   }
 
-  return callNative(module => module.resumePendingAuthorize(request));
+  const result = await callNative<AuthorizeResult | null>(module =>
+    module.resumePendingAuthorize(request)
+  );
+  return result === null
+    ? null
+    : requireFields(result, config.skipCodeExchange === true, 'token_exchange_failed');
 }
 
 export const refresh = async (
@@ -225,7 +258,8 @@ export const refresh = async (
   validateClientAuthMethod(config.clientAuthMethod);
   validateRefreshToken(refreshConfig.refreshToken);
 
-  return callNative(module => module.refresh(request));
+  const result = await callNative<RefreshResult>(module => module.refresh(request));
+  return requireFields(result, false, 'token_refresh_failed');
 };
 
 /**

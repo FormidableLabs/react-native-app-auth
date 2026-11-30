@@ -9,7 +9,7 @@ import {
   SECOND_IN_MS,
 } from '../index';
 import type { AuthConfiguration, RegistrationConfiguration } from '../types';
-import { unchecked } from './helpers';
+import { completeResult, unchecked } from './helpers';
 
 jest.mock('react-native', () => {
   const RNAppAuth = {
@@ -43,10 +43,10 @@ describe('AppAuth', () => {
     mockRegister.mockReturnValue('REGISTERED');
 
     mockAuthorize = nativeModule.authorize;
-    mockAuthorize.mockReturnValue('AUTHORIZED');
+    mockAuthorize.mockReturnValue(completeResult);
 
     mockRefresh = nativeModule.refresh;
-    mockRefresh.mockReturnValue('REFRESHED');
+    mockRefresh.mockReturnValue(completeResult);
 
     mockLogout = nativeModule.logout;
     mockLogout.mockReturnValue('LOGOUT');
@@ -175,8 +175,8 @@ describe('AppAuth', () => {
   describe('register', () => {
     beforeEach(() => {
       mockRegister.mockReset();
-      mockAuthorize.mockReset();
-      mockRefresh.mockReset();
+      mockAuthorize.mockReset().mockReturnValue(completeResult);
+      mockRefresh.mockReset().mockReturnValue(completeResult);
       mockLogout.mockReset();
     });
 
@@ -423,8 +423,8 @@ describe('AppAuth', () => {
   describe('authorize', () => {
     beforeEach(() => {
       mockRegister.mockReset();
-      mockAuthorize.mockReset();
-      mockRefresh.mockReset();
+      mockAuthorize.mockReset().mockReturnValue(completeResult);
+      mockRefresh.mockReset().mockReturnValue(completeResult);
       mockLogout.mockReset();
     });
 
@@ -770,8 +770,8 @@ describe('AppAuth', () => {
   describe('refresh', () => {
     beforeEach(() => {
       mockRegister.mockReset();
-      mockAuthorize.mockReset();
-      mockRefresh.mockReset();
+      mockAuthorize.mockReset().mockReturnValue(completeResult);
+      mockRefresh.mockReset().mockReturnValue(completeResult);
       mockLogout.mockReset();
       require('react-native').Platform.OS = 'ios';
     });
@@ -917,8 +917,8 @@ describe('AppAuth', () => {
   describe('end session', () => {
     beforeEach(() => {
       mockRegister.mockReset();
-      mockAuthorize.mockReset();
-      mockRefresh.mockReset();
+      mockAuthorize.mockReset().mockReturnValue(completeResult);
+      mockRefresh.mockReset().mockReturnValue(completeResult);
       mockLogout.mockReset();
     });
 

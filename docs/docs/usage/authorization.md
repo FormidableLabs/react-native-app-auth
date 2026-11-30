@@ -34,7 +34,7 @@ By default `authorize` exchanges the authorization code for tokens and resolves 
 
 A value the provider did not return is left out of the result on both platforms; it is never `""` or `null`. The additional-parameter maps hold strings only: a value that is not a string arrives as JSON text.
 
-`accessToken`, `tokenType` (here and in the [refresh result](./refresh)) and `authorizationCode` are typed as always present, because RFC 6749 requires them. A provider that omits them breaks the RFC, and the field is then `undefined` at runtime. One exception: AppAuth-Android requires `token_type`, so on Android a token response without it rejects `authorize` with `token_exchange_failed` and `refresh` with `token_refresh_failed`.
+`accessToken`, `tokenType` (here and in the [refresh result](./refresh)) and `authorizationCode` are always present, because RFC 6749 requires them. A token response without `access_token` or `token_type` rejects `authorize` with `token_exchange_failed` and `refresh` with `token_refresh_failed`. With `skipCodeExchange: true`, a redirect without `code` rejects with `authentication_failed`. Both platforms behave the same, and `resumePendingAuthorize` applies the same rule.
 
 With `skipCodeExchange: true`, `authorize` resolves an `AuthorizeCodeResult` instead, and your app exchanges the code itself:
 

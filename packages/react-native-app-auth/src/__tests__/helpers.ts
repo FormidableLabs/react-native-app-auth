@@ -9,3 +9,10 @@ export const unchecked = <T>(value: unknown): T => value as T;
 export const setPlatform = (os: PlatformOSType): void => {
   (Platform as { OS: PlatformOSType }).OS = os;
 };
+
+/** A native result every method resolves with: it has the fields the JS API requires. */
+export const completeResult = {
+  accessToken: 'fixture-access',
+  tokenType: 'Bearer',
+  authorizationCode: 'fixture-code',
+};

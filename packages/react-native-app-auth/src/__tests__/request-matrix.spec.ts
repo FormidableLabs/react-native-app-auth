@@ -11,7 +11,7 @@ import {
 } from '../adapter';
 import * as api from '../index';
 import type { Spec } from '../NativeRNAppAuth';
-import { setPlatform } from './helpers';
+import { completeResult, setPlatform } from './helpers';
 
 jest.mock('react-native', () => {
   const RNAppAuth = {
@@ -89,7 +89,7 @@ describe('request matrix fixture', () => {
       setPlatform(platform);
       for (const mock of Object.values(nativeModule)) {
         mock.mockReset();
-        mock.mockResolvedValue(null);
+        mock.mockResolvedValue(completeResult);
       }
 
       await publicApi[entry.method](...entry.args);

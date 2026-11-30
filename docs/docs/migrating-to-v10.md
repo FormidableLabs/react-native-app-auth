@@ -370,6 +370,12 @@ The `requireActual` spread also keeps `isAppAuthError` real. `isAppAuthError` is
 - **Who is affected:** apps that compare result fields with `""` or `null`, or read nested maps.
 - **What to do:** check fields with `!= null`. Check `idToken` and `accessTokenExpirationDate` before you use them.
 
+### A result without a required field rejects
+
+- **What changed:** a token response without `access_token` or `token_type` rejects `authorize` (and a recovered `resumePendingAuthorize`) with `token_exchange_failed`, and `refresh` with `token_refresh_failed`. A `skipCodeExchange` result without `code` rejects with `authentication_failed`. 9.x resolved with `""` on iOS and `null` on Android, except that Android already rejected a missing `token_type`. The front-channel tokens of a `skipCodeExchange` result stay optional.
+- **Who is affected:** apps whose provider omits one of these fields, which RFC 6749 requires.
+- **What to do:** nothing for a provider that follows RFC 6749. Otherwise, handle the rejection, or fix the provider's response.
+
 ### Result maps are always present
 
 - **What changed:** `additionalParameters` is required in the types of `AuthorizeCodeResult`, `RefreshResult` and `RegistrationResponse`, as `authorizeAdditionalParameters` and `tokenAdditionalParameters` are in `AuthorizeTokenResult`. Both platforms always return the map, empty when the provider sent no other parameters; 9.x typed it as optional.

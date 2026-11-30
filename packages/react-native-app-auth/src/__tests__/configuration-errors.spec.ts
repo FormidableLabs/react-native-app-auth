@@ -1,7 +1,7 @@
 import { TurboModuleRegistry } from 'react-native';
 import type { PlatformOSType } from 'react-native';
 import * as api from '../index';
-import { setPlatform, unchecked } from './helpers';
+import { completeResult, setPlatform, unchecked } from './helpers';
 
 jest.mock('react-native', () => {
   const RNAppAuth = {
@@ -67,7 +67,7 @@ describe('a configuration error', () => {
   beforeEach(() => {
     for (const mock of Object.values(nativeModule)) {
       mock.mockReset();
-      mock.mockResolvedValue(null);
+      mock.mockResolvedValue(completeResult);
     }
   });
 

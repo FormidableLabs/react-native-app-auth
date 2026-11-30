@@ -1,7 +1,7 @@
 import { TurboModuleRegistry } from 'react-native';
 import matrix from '../../test-fixtures/request-matrix.json';
 import * as api from '../index';
-import { setPlatform } from './helpers';
+import { completeResult, setPlatform } from './helpers';
 
 jest.mock('react-native', () => {
   const RNAppAuth = {
@@ -73,7 +73,7 @@ const withField = (entry: MatrixCase, field: Field, value: unknown): unknown[] =
 const resetNative = (): void => {
   for (const mock of Object.values(nativeModule)) {
     mock.mockReset();
-    mock.mockResolvedValue(null);
+    mock.mockResolvedValue(completeResult);
   }
 };
 

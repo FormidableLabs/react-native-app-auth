@@ -2,7 +2,7 @@ import { TurboModuleRegistry } from 'react-native';
 import matrix from '../../test-fixtures/request-matrix.json';
 import fixture from '../../test-fixtures/request-rejections.json';
 import * as api from '../index';
-import { setPlatform } from './helpers';
+import { completeResult, setPlatform } from './helpers';
 
 jest.mock('react-native', () => {
   const RNAppAuth = {
@@ -88,7 +88,7 @@ describe('request rejection rows', () => {
       setPlatform(platform);
       for (const mock of Object.values(nativeModule)) {
         mock.mockReset();
-        mock.mockResolvedValue({});
+        mock.mockResolvedValue(completeResult);
       }
       const entry = caseOf(row);
       const index = row.arg ?? 0;
