@@ -93,6 +93,28 @@ class RedirectForwardingTest {
   }
 
   @Test
+  fun everyRedirectUrlTheLaunchAcceptsMatchesItsOwnCallback() {
+    // The launch reads the redirect URL as android.net.Uri does, which accepts these.
+    val rows =
+      listOf(
+        "com.example.app:/cb|x" to listOf("com.example.app:/cb|x?code=c&state=s", "com.example.app:/cb%7Cx?code=c&state=s", "com.example.app:/cb%7cx"),
+        "com.example.app:/cb path?x={y}" to listOf("com.example.app:/cb path?code=c&state=s", "com.example.app:/cb%20path?code=c&state=s"),
+        "com.example.app:/oauth2redirect" to listOf("com.example.app:/oauth2redirect?code=c&state=s"),
+        "HTTPS://host" to listOf("https://host/?code=c&state=s", "https://host?code=c&state=s"),
+        "https://user@auth.example.com:8443/cb#x" to listOf("https://user@auth.example.com:8443/cb?code=c&state=s"),
+      )
+    for ((redirectUrl, callbacks) in rows) {
+      val awaited = AwaitedRedirect("s", redirectUrl, browserOpen = true)
+      for (url in callbacks) {
+        assertEquals("$url vs $redirectUrl", true, RedirectForwarding.sameEndpoint(url, redirectUrl))
+        assertEquals("$url with the state", true, RedirectForwarding.forward(listOf("s"), url, awaited))
+        assertEquals("$url with no state", true, RedirectForwarding.forward(emptyList(), url, awaited))
+      }
+      assertEquals("another path vs $redirectUrl", false, RedirectForwarding.forward(listOf("s"), "com.example.app:/other?state=s", awaited))
+    }
+  }
+
+  @Test
   fun theReceiverReadsStateAsFormUrlencoded() {
     val redirect = "com.example:/callback?code=c&state=a+b"
     assertEquals(true, RedirectForwarding.forward(RedirectForwarding.states("code=c&state=a+b"), redirect, AwaitedRedirect("a b", null, browserOpen = true)))

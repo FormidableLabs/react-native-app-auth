@@ -1,8 +1,7 @@
 package com.rnappauth.browser
 
-import java.net.URI
+import java.io.ByteArrayOutputStream
 import java.net.URLDecoder
-import java.net.URISyntaxException
 
 /**
  * The launch that owns the browser step: the `state` its request carries, its redirect URL, and
@@ -58,32 +57,80 @@ internal object RedirectForwarding {
    * Whether [url] goes to [redirectUrl], as AppAuth-iOS decides for every URL it resumes with: the
    * same scheme (any case), user, password, host (case kept), port and path. The path is compared
    * decoded and with one trailing slash dropped, as Foundation's `NSURL.path` reads it; the query
-   * and fragment do not count. Two differences from iOS, both stricter: dot segments are not
-   * resolved, and a URL with no `/` after the scheme (`com.example:callback`) must match up to its
-   * query, where iOS compares nothing.
+   * and fragment do not count. Both URLs are split as `android.net.Uri` splits them, the way the
+   * launch reads the redirect URL, so every redirect URL a launch accepts can match its callback; a
+   * URL with no scheme matches nothing. For http and https an empty path is `/`, as the browser
+   * sends it. Two differences from iOS, both stricter: dot segments are not resolved, and a URL with
+   * no `/` after the scheme (`com.example:callback`) must match up to its query, where iOS compares
+   * nothing.
    */
   internal fun sameEndpoint(url: String, redirectUrl: String): Boolean {
     val a = endpoint(url) ?: return false
     val b = endpoint(redirectUrl) ?: return false
-    return a.first.equals(b.first, ignoreCase = true) && a.second == b.second
+    return a == b
   }
 
-  // The scheme, and what identifies the endpoint after it.
-  private fun endpoint(url: String): Pair<String, List<Any?>>? =
-    try {
-      val uri = URI(url)
-      val scheme = uri.scheme ?: return null
-      val rest =
-        if (uri.isOpaque) {
-          listOf(uri.rawSchemeSpecificPart.substringBefore('?'))
-        } else {
-          val path = uri.path.orEmpty().let { if (it.length > 1) it.removeSuffix("/") else it }
-          listOf(uri.userInfo, uri.host ?: uri.authority, uri.port, path)
-        }
-      scheme to rest
-    } catch (error: URISyntaxException) {
-      null
+  private data class Endpoint(
+    val scheme: String,
+    val opaque: String?,
+    val userInfo: String?,
+    val host: String?,
+    val port: String?,
+    val path: String,
+  )
+
+  // The parts of [url] that name the endpoint, split as android.net.Uri splits them: the scheme ends
+  // at the first `:` (none before a `/`, `?` or `#`), the fragment at the first `#`, the query at the
+  // first `?`, and the authority, after `//`, at the next `/`.
+  private fun endpoint(url: String): Endpoint? {
+    val colon = url.indexOf(':')
+    if (colon <= 0 || url.substring(0, colon).any { it == '/' || it == '?' || it == '#' }) return null
+    val scheme = url.substring(0, colon).lowercase()
+    val part = url.substring(colon + 1).substringBefore('#').substringBefore('?')
+    if (!part.startsWith("/")) return Endpoint(scheme, part, null, null, null, "")
+    var authority: String? = null
+    var path = part
+    if (part.startsWith("//")) {
+      val end = part.indexOf('/', 2).let { if (it < 0) part.length else it }
+      authority = part.substring(2, end)
+      path = part.substring(end)
     }
+    val userInfo = authority?.takeIf { it.contains('@') }?.substringBeforeLast('@')
+    val hostPort = authority?.substringAfterLast('@')
+    val host: String?
+    val port: String?
+    if (hostPort != null && hostPort.startsWith("[")) {
+      val close = hostPort.indexOf(']')
+      host = if (close < 0) hostPort else hostPort.substring(0, close + 1)
+      port = if (close < 0) null else hostPort.substring(close + 1).removePrefix(":")
+    } else {
+      host = hostPort?.substringBefore(':')
+      port = hostPort?.takeIf { it.contains(':') }?.substringAfter(':')
+    }
+    if ((scheme == "http" || scheme == "https") && authority != null && path.isEmpty()) path = "/"
+    val decoded = decode(path).let { if (it.length > 1) it.removeSuffix("/") else it }
+    return Endpoint(scheme, null, userInfo?.let(::decode), host, port?.ifEmpty { null }, decoded)
+  }
+
+  // Percent-decodes [value] as UTF-8; `+` stays. A broken escape stays as it is.
+  private fun decode(value: String): String {
+    if (!value.contains('%')) return value
+    val bytes = ByteArrayOutputStream()
+    var i = 0
+    while (i < value.length) {
+      if (value[i] == '%' && i + 2 < value.length && isHex(value[i + 1]) && isHex(value[i + 2])) {
+        bytes.write(value.substring(i + 1, i + 3).toInt(16))
+        i += 3
+      } else {
+        val end = i + Character.charCount(value.codePointAt(i))
+        bytes.write(value.substring(i, end).toByteArray(Charsets.UTF_8))
+        i = end
+      }
+    }
+    return bytes.toString("UTF-8")
+  }
+
+  private fun isHex(c: Char) = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
 
   private const val STATE = "state"
 }

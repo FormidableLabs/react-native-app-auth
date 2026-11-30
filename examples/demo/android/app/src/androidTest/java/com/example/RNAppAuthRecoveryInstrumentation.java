@@ -510,6 +510,20 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                         waitForQuiet(() -> recorder.deliveries.size() == 1) && !stash.getHasPending(),
                 "e an Auth Tab RESULT_OK with a redirect to another path ends the launch as closed once, with nothing to claim");
         sink.stopListening(recorder);
+
+        // A redirect URL that android.net.Uri reads but java.net.URI rejects: the launch's own redirect.
+        clearStash();
+        Recorder lenient = new Recorder();
+        sink.listen(lenient);
+        String lenientState = "auth-tab-bar-path";
+        AuthorizationRequest bar = request(fixtureConfiguration(9), lenientState, "result", AuthTabIntent.RESULT_OK, null,
+                "io.identityserver.demo:/cb|x");
+        RNAppAuthActivity barActivity = launch(bar, BrowserPath.AuthTab);
+        lenient.awaitDelivery();
+        check(redirectFor(lenient.deliveries, lenientState) && activities.awaitDestroyed(barActivity) &&
+                        waitForQuiet(() -> lenient.deliveries.size() == 1),
+                "e an Auth Tab RESULT_OK to a redirect URL with a vertical bar in its path is the launch's own redirect");
+        sink.stopListening(lenient);
     }
 
     // ---- (i): an instance finished before it settled settles on the way out ----
@@ -1140,11 +1154,16 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     /** [resultPath]: the path of the redirect the fake browser returns, in place of the redirect URL's. */
     private AuthorizationRequest request(AuthorizationServiceConfiguration configuration, String state, String fake, Integer resultCode,
                                          String resultPath) {
+        return request(configuration, state, fake, resultCode, resultPath, REDIRECT);
+    }
+
+    private AuthorizationRequest request(AuthorizationServiceConfiguration configuration, String state, String fake, Integer resultCode,
+                                         String resultPath, String redirectUrl) {
         Map<String, String> parameters = new HashMap<>();
         if (fake != null) parameters.put("rnaa_fake", fake);
         if (resultCode != null) parameters.put("rnaa_code", String.valueOf(resultCode));
         if (resultPath != null) parameters.put("rnaa_path", resultPath);
-        return new AuthorizationRequest.Builder(configuration, "fixture-client", ResponseTypeValues.CODE, Uri.parse(REDIRECT))
+        return new AuthorizationRequest.Builder(configuration, "fixture-client", ResponseTypeValues.CODE, Uri.parse(redirectUrl))
                 .setCodeVerifier(VERIFIER).setScope("profile").setState(state).setAdditionalParameters(parameters).build();
     }
 
