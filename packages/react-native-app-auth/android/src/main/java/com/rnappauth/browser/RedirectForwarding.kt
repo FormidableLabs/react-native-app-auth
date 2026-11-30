@@ -56,7 +56,8 @@ internal object RedirectForwarding {
   /**
    * Whether [url] goes to [redirectUrl], as AppAuth-iOS decides for every URL it resumes with: the
    * same scheme (any case), user, password, host (case kept), port and path, with one trailing
-   * slash dropped from the path; the query and fragment do not count. Both URLs are split as
+   * slash dropped from the path; the query and fragment do not count. The port is a number
+   * (`:08443` is `:8443`), and no port is not `:443`. Both URLs are split as
    * `android.net.Uri` splits them, the way the launch reads the redirect URL, so every redirect URL a
    * launch accepts can match its callback; a URL with no scheme matches nothing. For http and https
    * an empty path is `/`, as the browser sends it. The user and the path are compared in one encoded
@@ -109,9 +110,15 @@ internal object RedirectForwarding {
       host = hostPort?.substringBefore(':')
       port = hostPort?.takeIf { it.contains(':') }?.substringAfter(':')
     }
+    // A port is its decimal value, with no limit (iOS reads `:99999` too). Any other port text
+    // matches nothing, as iOS cannot read such a URL.
+    val portNumber = port?.ifEmpty { null }?.let { digits ->
+      if (digits.any { it !in '0'..'9' }) return null
+      digits.trimStart('0').ifEmpty { "0" }
+    }
     if ((scheme == "http" || scheme == "https") && authority != null && path.isEmpty()) path = "/"
     val normalized = normalize(path).let { if (it.length > 1) it.removeSuffix("/") else it }
-    return Endpoint(scheme, null, userInfo?.let(::normalize), host, port?.ifEmpty { null }, normalized)
+    return Endpoint(scheme, null, userInfo?.let(::normalize), host, portNumber, normalized)
   }
 
   // [value] in one encoded form: escaped unreserved characters decoded, other escapes in upper

@@ -94,6 +94,26 @@ class RedirectForwardingTest {
   }
 
   @Test
+  fun thePortComparesAsANumber() {
+    val rows =
+      listOf(
+        Triple("https://app.example:08443/cb", "https://app.example:8443/cb", true),
+        Triple("https://app.example:8443/cb", "https://app.example:08443/cb", true),
+        Triple("https://[::1]:08443/cb", "https://[::1]:8443/cb", true),
+        Triple("https://app.example:00/cb", "https://app.example:0/cb", true),
+        Triple("https://app.example:099999/cb", "https://app.example:99999/cb", true),
+        Triple("https://app.example:8443/cb", "https://app.example:8444/cb", false),
+        Triple("https://app.example/cb", "https://app.example:443/cb", false),
+        Triple("https://app.example:/cb", "https://app.example/cb", true),
+        Triple("https://app.example:abc/cb", "https://app.example:abc/cb", false),
+        Triple("https://app.example:+80/cb", "https://app.example:80/cb", false),
+      )
+    for ((url, redirectUrl, same) in rows) {
+      assertEquals("$url vs $redirectUrl", same, RedirectForwarding.sameEndpoint(url, redirectUrl))
+    }
+  }
+
+  @Test
   fun everyRedirectUrlTheLaunchAcceptsMatchesItsOwnCallback() {
     // The launch reads the redirect URL as android.net.Uri does, which accepts these.
     val rows =
