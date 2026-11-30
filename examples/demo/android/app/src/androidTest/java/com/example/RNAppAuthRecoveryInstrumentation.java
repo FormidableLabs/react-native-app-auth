@@ -657,6 +657,8 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             removeMonitor(monitor);
             sink.stopListening(recorder);
         }
+        endedWhileBinding(false);
+        endedWhileBinding(true);
         if (!chromeService) return;
         RNAppAuthModule module = module();
         Result signIn = authorize(module, "twa-flow-state", true, REDIRECT, false, true);
@@ -698,6 +700,74 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         }
     }
 
+    /**
+     * A Trusted Web Activity sign-in whose browser step ends while it waits for the browser's Custom
+     * Tabs session: the activity finishes, or cancel() runs. The flow settles, no browser opens, and
+     * the next sign-in opens and resolves. The module's launch is sent on to the fake browser, whose
+     * service never connects, so the wait lasts until the session times out.
+     */
+    private void endedWhileBinding(boolean cancel) throws Exception {
+        String state = cancel ? "twa-cancelled-binding-state" : "twa-finished-binding-state";
+        String held = "com.example.heldLaunch";
+        List<BrowserLaunch> launches = Collections.synchronizedList(new ArrayList<>());
+        AtomicInteger browserStarts = new AtomicInteger();
+        ActivityMonitor monitor = new ActivityMonitor() {
+            @Override public ActivityResult onStartActivity(Intent intent) {
+                if (Intent.ACTION_VIEW.equals(intent.getAction()) && FAKE_BROWSER.equals(intent.getPackage())) {
+                    browserStarts.incrementAndGet();
+                    return new ActivityResult(Activity.RESULT_CANCELED, null);
+                }
+                boolean toActivity = intent.getComponent() != null && RNAppAuthActivity.class.getName().equals(intent.getComponent().getClassName());
+                BrowserLaunch launch = toActivity && !intent.hasExtra(held) ? BrowserLaunch.Companion.from(intent.getExtras()) : null;
+                if (launch == null || !launch.getTrustedWebActivity()) return null;
+                launches.add(launch);
+                return new ActivityResult(Activity.RESULT_CANCELED, null);
+            }
+        };
+        sessionService(true);
+        addMonitor(monitor);
+        RNAppAuthModule module = module();
+        try {
+            Result signIn = authorize(module, state, true, REDIRECT, false, true);
+            if (!waitFor(() -> !launches.isEmpty())) throw new AssertionError("The Trusted Web Activity launch did not start");
+            BrowserLaunch sent = launches.get(0);
+            BrowserLaunch toFake = new BrowserLaunch(sent.getKind(), sent.getRequest(), sent.getState(), sent.getPath(), FAKE_BROWSER,
+                    true, sent.getEphemeral(), true, null);
+            activities.skipCreated();
+            getTargetContext().startActivity(new Intent(getTargetContext(), RNAppAuthActivity.class).putExtras(toFake.toBundle())
+                    .putExtra(held, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            RNAppAuthActivity activity = activities.awaitNewBrowser();
+            if (!waitFor(() -> bindingSession(activity))) throw new AssertionError("The Trusted Web Activity launch did not wait for a session");
+            AtomicBoolean endedWhileWaiting = new AtomicBoolean();
+            Result cancelled = new Result();
+            runOnMainSync(() -> {
+                endedWhileWaiting.set(waitingForSession(activity));
+                if (cancel) module.cancel(cancelled.promise); else activity.finish();
+            });
+            signIn.waitForSettlement();
+            boolean settled = cancel
+                    ? Boolean.TRUE.equals(cancelled.await()) && "flow_cancelled".equals(signIn.error)
+                    : "authentication_failed".equals(signIn.error);
+            check(endedWhileWaiting.get() && settled && signIn.settlements.get() == 1 && activities.awaitDestroyed(activity) &&
+                            waitForQuiet(() -> browserStarts.get() == 0),
+                    "o a Trusted Web Activity sign-in " + (cancel ? "cancelled" : "whose activity finishes") +
+                            " while it waits for its session rejects " + signIn.error + " and opens no browser");
+        } finally {
+            removeMonitor(monitor);
+            sessionService(false);
+        }
+        String next = state + "-next";
+        Result after = authorize(module, next, true);
+        boolean opened = waitFor(() -> opened(next));
+        if (opened) redirect(next, "code-" + next);
+        Object code = opened ? after.await() : null;
+        check(code != null && ("code-" + next).equals(((ReadableMap) code).getString("authorizationCode")) && after.settlements.get() == 1,
+                "o the next sign-in then opens and resolves");
+        waitFor(this::noBrowserStep);
+        activities.skipCreated();
+        module.invalidate();
+    }
+
     /** Turns the fake browser's SilentCustomTabsService on or off, through the fake browser itself. */
     private void sessionService(boolean enabled) throws InterruptedException {
         // An explicit component and no package: the browser monitors only stop intents with a package.
@@ -714,17 +784,20 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
 
     private boolean bindingSession(RNAppAuthActivity activity) {
         AtomicBoolean waiting = new AtomicBoolean();
-        runOnMainSync(() -> {
-            try {
-                java.lang.reflect.Field field = RNAppAuthActivity.class.getDeclaredField("sessionBinding");
-                field.setAccessible(true);
-                Object binding = field.get(activity);
-                waiting.set(binding != null && (Boolean) binding.getClass().getMethod("getWaiting").invoke(binding));
-            } catch (ReflectiveOperationException error) {
-                throw new AssertionError(error);
-            }
-        });
+        runOnMainSync(() -> waiting.set(waitingForSession(activity)));
         return waiting.get();
+    }
+
+    /** Main thread. */
+    private static boolean waitingForSession(RNAppAuthActivity activity) {
+        try {
+            java.lang.reflect.Field field = RNAppAuthActivity.class.getDeclaredField("sessionBinding");
+            field.setAccessible(true);
+            Object binding = field.get(activity);
+            return binding != null && (Boolean) binding.getClass().getMethod("getWaiting").invoke(binding);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
     }
 
     private BrowserLaunch trustedLaunch(String state, String browser) {

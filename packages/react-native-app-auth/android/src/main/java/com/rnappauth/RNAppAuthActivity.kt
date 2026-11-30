@@ -53,6 +53,9 @@ public class RNAppAuthActivity : ComponentActivity() {
   private val sink = BrowserResultSink.process
 
   private var launch: BrowserLaunch? = null
+
+  // Whether the launch's browser has opened. A Trusted Web Activity launch that still waits for its
+  // session has opened none: ended now, it fails to start instead of reporting a closed browser.
   private var started = false
   private var settled = false
 
@@ -109,9 +112,9 @@ public class RNAppAuthActivity : ComponentActivity() {
       launch == null || settled -> finishSettled()
       intent.data != null -> settle(launch, launch.redirect(requireNotNull(intent.data)))
       authTabOutcome != null -> settle(launch, requireNotNull(authTabOutcome))
-      !started -> open(launch)
       // A Trusted Web Activity launch still waits for its session; the browser has not opened.
       sessionBinding?.waiting == true -> Unit
+      !started -> open(launch)
       // The Custom Tab closed without a redirect.
       launch.path == BrowserPath.CustomTabs -> settle(launch, RedirectOutcome.UserCancelled("The browser was closed"))
       // Auth Tab: its result comes with the return from the tab.
@@ -122,9 +125,9 @@ public class RNAppAuthActivity : ComponentActivity() {
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     launch?.let { outState.putBundle(KEY_LAUNCH, it.toBundle()) }
-    // A Trusted Web Activity launch still waiting for its session has opened no browser, and the
-    // binding goes with this instance: the new one binds again and opens the browser.
-    outState.putBoolean(KEY_STARTED, started && sessionBinding?.waiting != true)
+    // A Trusted Web Activity launch still waiting for its session saves false: the binding goes with
+    // this instance, and the new one binds again and opens the browser.
+    outState.putBoolean(KEY_STARTED, started)
     outState.putBoolean(KEY_SETTLED, settled)
     outState.putInt(KEY_AUTH_TAB_SEQUENCE, authTabKeys.sequence)
     outState.putString(KEY_AUTH_TAB, authTabKeys.current)
@@ -156,7 +159,6 @@ public class RNAppAuthActivity : ComponentActivity() {
       finishSettled()
       return
     }
-    started = true
     if (launch.path == BrowserPath.CustomTabs && launch.customTab && launch.trustedWebActivity) {
       sessionBinding =
         CustomTabsSessionBinding(this, launch.browserPackage, SESSION_TIMEOUT_MILLIS) { session ->
@@ -179,6 +181,7 @@ public class RNAppAuthActivity : ComponentActivity() {
   private fun startBrowser(launch: BrowserLaunch, open: () -> Unit) {
     try {
       Log.i(TAG, "Opening ${launch.path} in ${launch.browserPackage}")
+      started = true
       open()
     } catch (error: ActivityNotFoundException) {
       launchFailed(launch, LaunchFailure.BrowserNotFound(error.message))
