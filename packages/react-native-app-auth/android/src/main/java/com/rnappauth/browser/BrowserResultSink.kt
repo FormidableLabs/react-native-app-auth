@@ -14,6 +14,8 @@ import com.rnappauth.recovery.RecoveryStash
  * A result is offered to the process-wide [stash] first and then handed to the live listener, which
  * takes what its flow is waiting for (and so removes it from the stash), ignores late and duplicate
  * results, and leaves a result for no flow of its own in the stash for `resumePendingAuthorize()`.
+ * Both steps run under the stash's lock, so `resumePendingAuthorize()` never sees a result that is
+ * stashed but not yet decided, such as the redirect of a sign-in that `cancel()` already settled.
  * With no listener (a recreated activity in a new process, or after a JS reload) an authorize result
  * stays stashed; a logout result is dropped with a warning, since JS has no way to claim one.
  *
@@ -36,7 +38,11 @@ internal class BrowserResultSink(
 
     fun presentFailed(state: String, failure: LaunchFailure)
 
-    fun deliver(delivery: Delivery)
+    /**
+     * Decides who owns [delivery]. The sink holds the stash's lock during the call; the returned
+     * work (settling promises, starting an exchange) runs after it is released.
+     */
+    fun accept(delivery: Delivery): () -> Unit
   }
 
   @Volatile private var listener: Listener? = null
@@ -72,10 +78,13 @@ internal class BrowserResultSink(
   }
 
   fun deliver(delivery: Delivery) {
-    if (delivery.recoverable) stash.offer(delivery)
-    val live = listener
+    val work =
+      synchronized(stash.lock) {
+        if (delivery.recoverable) stash.offer(delivery)
+        listener?.accept(delivery)
+      }
     when {
-      live != null -> live.deliver(delivery)
+      work != null -> work()
       delivery.kind == FlowKind.Logout -> warn(AppAuthCore.DROPPED_LOGOUT_WARNING)
     }
   }

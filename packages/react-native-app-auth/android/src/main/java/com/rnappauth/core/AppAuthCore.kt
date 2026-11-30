@@ -266,10 +266,15 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
    * dropped, and nothing can claim it, so say so. A late or duplicate result of this module's own
    * logout is ignored quietly.
    */
-  fun onBrowserResult(delivery: Delivery) {
+  fun onBrowserResult(delivery: Delivery) = acceptBrowserResult(delivery)()
+
+  /** [onBrowserResult] in two steps: the decision now, and the returned work after a caller's lock. */
+  fun acceptBrowserResult(delivery: Delivery): () -> Unit {
     val commands = coordinator.deliver(delivery)
-    if (delivery.kind == FlowKind.Logout && commands.isEmpty() && !logoutStarted) platform.warn(DROPPED_LOGOUT_WARNING)
-    run(commands)
+    return {
+      if (delivery.kind == FlowKind.Logout && commands.isEmpty() && !logoutStarted) platform.warn(DROPPED_LOGOUT_WARNING)
+      run(commands)
+    }
   }
 
   /** The `state` a redirect must carry while a flow owns the browser step, or null when none does. */

@@ -44,7 +44,7 @@ public class RNAppAuthModule(reactContext: ReactApplicationContext) : NativeRNAp
 
       override fun presentFailed(state: String, failure: LaunchFailure) = core.onBrowserLaunchFailed(state, failure)
 
-      override fun deliver(delivery: Delivery) = core.onBrowserResult(delivery)
+      override fun accept(delivery: Delivery) = core.acceptBrowserResult(delivery)
     }
 
   init {

@@ -57,7 +57,7 @@ class RecoveryTest {
 
         override fun presentFailed(state: String, failure: LaunchFailure) = core.onBrowserLaunchFailed(state, failure)
 
-        override fun deliver(delivery: Delivery) = core.onBrowserResult(delivery)
+        override fun accept(delivery: Delivery) = core.acceptBrowserResult(delivery)
       }
     }
 
@@ -415,8 +415,9 @@ class RecoveryTest {
 
         override fun presentFailed(state: String, failure: LaunchFailure) = Unit
 
-        override fun deliver(delivery: Delivery) {
+        override fun accept(delivery: Delivery): () -> Unit {
           stashedFirst = stash.hasPending
+          return {}
         }
       },
     )
@@ -443,6 +444,40 @@ class RecoveryTest {
     assertTrue("its own redirect", sink.forwardsRedirect(listOf(second)))
     invalidate(core)
     assertTrue("JS reloaded: forwarded, for recovery", sink.forwardsRedirect(listOf(first)))
+  }
+
+  @Test
+  fun recoveryCannotClaimTheRedirectOfACancelledSignIn() {
+    // cancel() has settled the flow when its redirect arrives. Recovery that runs while the sink
+    // hands the redirect on must not find it in the stash and exchange a code the app cancelled.
+    val core = core()
+    live(core, skip = false)
+    core.cancel {}
+    val recovery = AtomicReference<Probe>()
+    val module = listener(core)
+    sink.listen(
+      object : BrowserResultSink.Listener by module {
+        override fun accept(delivery: Delivery): () -> Unit {
+          val startup = Thread { recovery.set(resume(core, skip = false)) }.also(Thread::start)
+          startup.join(WINDOW_MILLIS)
+          return module.accept(delivery)
+        }
+      },
+    )
+    deliver(response())
+    sink.listen(module)
+    waitFor { recovery.get() != null }
+    assertEquals("null", recovery.get().outcome)
+    assertEquals(0, platform.exchanges.size)
+    assertFalse(stash.hasPending)
+  }
+
+  private fun waitFor(condition: () -> Boolean) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+    while (!condition()) {
+      assertTrue("timed out", System.nanoTime() < deadline)
+      Thread.sleep(5)
+    }
   }
 
   @Test
@@ -519,5 +554,6 @@ class RecoveryTest {
   private companion object {
     const val VERIFIER = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
     const val RACES = 500
+    const val WINDOW_MILLIS = 300L
   }
 }

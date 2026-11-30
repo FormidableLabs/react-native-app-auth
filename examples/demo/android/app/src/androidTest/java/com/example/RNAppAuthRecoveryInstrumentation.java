@@ -30,6 +30,8 @@ import com.rnappauth.flow.LaunchFailure;
 import com.rnappauth.flow.RedirectOutcome;
 import com.rnappauth.recovery.RecoveryStash;
 
+import kotlin.Unit;
+import kotlin.jvm.functions.Function0;
 import net.openid.appauth.AuthorizationRequest;
 import net.openid.appauth.AuthorizationServiceConfiguration;
 import net.openid.appauth.AuthorizationServiceDiscovery;
@@ -906,7 +908,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         @Override public String awaitedRedirectState() { return null; }
         @Override public void presented(String state, BrowserPath path) { paths.put(state, path); presented.add(state); }
         @Override public void presentFailed(String state, LaunchFailure failure) { if (failure instanceof LaunchFailure.StartFailed) failed.add(state); }
-        @Override public void deliver(Delivery delivery) { deliveries.add(delivery); }
+        @Override public Function0<Unit> accept(Delivery delivery) { deliveries.add(delivery); return () -> Unit.INSTANCE; }
 
         boolean awaitPresented(String state) throws InterruptedException { return waitFor(() -> presented.contains(state)); }
 
