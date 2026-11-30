@@ -95,7 +95,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### `resumeExternalUserAgentFlow(with:)` takes only its own redirect
 
-- **What changed:** it returns `true` for a URL with exactly one `state` query parameter equal to the waiting flow's state, read as form-urlencoded (`+` is a space), and for the flow's redirect URL with no `state`, which rejects the flow with the provider's `error` or a state mismatch. A URL with another `state`, or more than one, returns `false` and settles nothing: on the custom-browser path the flow keeps waiting. Any other URL, or no flow waiting, returns `false`.
+- **What changed:** it returns `true` for the waiting flow's redirect URL (scheme, host, port and path; not the query) with exactly one `state` query parameter equal to the flow's state, read as form-urlencoded (`+` is a space), and for that redirect URL with no `state`, which rejects the flow with the provider's `error` or a state mismatch. A URL with another `state`, or more than one, returns `false` and settles nothing: on the custom-browser path the flow keeps waiting. Any other URL, or no flow waiting, returns `false`.
 - **Who is affected:** apps whose URL handler relies on the return value.
 - **What to do:** pass every URL it declines to your own handling, as the snippets do.
 

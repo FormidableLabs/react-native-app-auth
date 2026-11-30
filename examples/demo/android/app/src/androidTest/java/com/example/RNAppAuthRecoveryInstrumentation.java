@@ -151,6 +151,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         abandoned();
         relaunched();
         datalessRedirect();
+        recoveredRedirectToAnotherPath();
         // The recreation is modelled with a per-app locale change, which needs API 33.
         if (Build.VERSION.SDK_INT >= 33) {
             savedState();
@@ -201,6 +202,18 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         redirect("sent-state", "sent-code");
         check("sent-code".equals(((ReadableMap) wrongState.await()).getString("authorizationCode")) && wrongState.settlements.get() == 1,
                 "b the flow then settles with its own redirect");
+
+        Result otherPath = authorize(module, "path-state", true);
+        RNAppAuthActivity otherPathBrowser = awaitBrowser();
+        int receivedOtherPath = activities.receivers.get();
+        startRedirect(Uri.parse("io.identityserver.demo:/elsewhere").buildUpon().appendQueryParameter("code", "elsewhere-code")
+                .appendQueryParameter("state", "path-state").build());
+        check(waitFor(() -> activities.receivers.get() > receivedOtherPath) && waitForQuiet(() -> otherPath.settlements.get() == 0) &&
+                        !activities.destroyed.contains(otherPathBrowser),
+                "r a redirect with the flow's state to another path is dropped by the receiver: the flow and its browser stay");
+        redirect("path-state", "path-code");
+        check("path-code".equals(((ReadableMap) otherPath.await()).getString("authorizationCode")) && otherPath.settlements.get() == 1,
+                "r the flow then settles with its own redirect");
 
         // A late redirect of a cancelled sign-in, an OAuth error in it, while the next one waits.
         Result earlier = authorize(module, "earlier-state", true);
@@ -587,6 +600,21 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         Delivery delivery = recorder.awaitDelivery();
         check(redirectFor(delivery, "dataless-state") && activities.awaitDestroyed(waiting) && waitForQuiet(() -> recorder.deliveries.size() == 1),
                 "k the redirect with data then settles the launch once");
+        sink.stopListening(recorder);
+    }
+
+    /**
+     * With no flow (after process death) the receiver forwards every redirect. One with the launch's
+     * state to another path has closed the browser, and ends the launch as closed: nothing to claim.
+     */
+    private void recoveredRedirectToAnotherPath() throws Exception {
+        clearStash();
+        Recorder recorder = new Recorder();
+        RNAppAuthActivity waiting = launch(request(fixtureConfiguration(9), "recovered-path-state", "stay", null), BrowserPath.CustomTabs, recorder);
+        startRedirect(Uri.parse("io.identityserver.demo:/elsewhere?code=elsewhere-code&state=recovered-path-state"));
+        recorder.awaitDelivery();
+        check(cancelledFor(recorder.deliveries, "recovered-path-state") && activities.awaitDestroyed(waiting) && !stash.getHasPending(),
+                "r with no flow, a redirect with the launch's state to another path ends the launch as closed, with nothing to claim");
         sink.stopListening(recorder);
     }
 

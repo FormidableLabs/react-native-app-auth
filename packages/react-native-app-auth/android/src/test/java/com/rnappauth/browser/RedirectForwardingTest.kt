@@ -22,6 +22,23 @@ class RedirectForwardingTest {
   }
 
   @Test
+  fun aRedirectWithTheLaunchsStateGoesOnOnlyToTheLaunchsRedirectUrl() {
+    val rows =
+      listOf(
+        "com.example:/callback?code=c&state=s" to true,
+        "com.example:/callback/?code=c&state=s" to true,
+        "com.example:/other?code=c&state=s" to false,
+        "com.example:/callback/more?code=c&state=s" to false,
+        "com.example://callback?code=c&state=s" to false,
+        "com.other:/callback?code=c&state=s" to false,
+      )
+    for ((url, forwarded) in rows) {
+      assertEquals(url, forwarded, RedirectForwarding.forward(listOf("s"), url, awaited))
+    }
+    assertEquals(true, RedirectForwarding.forward(listOf("s"), "com.example:/other?state=s", AwaitedRedirect("s", null)))
+  }
+
+  @Test
   fun aStatelessRedirectGoesOnOnlyToTheLaunchsRedirectUrl() {
     val rows =
       listOf(
@@ -50,6 +67,15 @@ class RedirectForwardingTest {
         Triple("HTTPS://app.example/auth/callback", "https://app.example/auth/callback", true),
         Triple("https://app.example:8443/auth/callback", "https://app.example/auth/callback", false),
         Triple("https://other.example/auth/callback", "https://app.example/auth/callback", false),
+        Triple("https://app.example/auth/callback/", "https://app.example/auth/callback", true),
+        Triple("https://app.example/auth/callback//", "https://app.example/auth/callback", false),
+        Triple("https://app.example/auth/call%62ack", "https://app.example/auth/callback", true),
+        Triple("https://App.Example/auth/callback", "https://app.example/auth/callback", false),
+        Triple("https://user@app.example/auth/callback", "https://app.example/auth/callback", false),
+        Triple("com.example://host/path/", "com.example://host/path", true),
+        Triple("com.example://Host/path", "com.example://host/path", false),
+        Triple("com.example://host", "com.example://host/", false),
+        Triple("com.example:/callback/", "com.example:/callback", true),
         Triple("com.example:callback?x=1", "com.example:callback", true),
         Triple("com.example:other", "com.example:callback", false),
       )

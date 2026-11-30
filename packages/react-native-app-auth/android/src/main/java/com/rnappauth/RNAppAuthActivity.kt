@@ -3,6 +3,7 @@ package com.rnappauth
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -110,7 +111,7 @@ public class RNAppAuthActivity : ComponentActivity() {
     when {
       // A redirect for nothing this activity started, or a flow it has settled.
       launch == null || settled -> finishSettled()
-      intent.data != null -> settle(launch, launch.redirect(requireNotNull(intent.data)))
+      intent.data != null -> settle(launch, redirectOutcome(launch, requireNotNull(intent.data)))
       authTabOutcome != null -> settle(launch, requireNotNull(authTabOutcome))
       // A Trusted Web Activity launch still waits for its session; the browser has not opened.
       sessionBinding?.waiting == true -> Unit
@@ -177,6 +178,14 @@ public class RNAppAuthActivity : ComponentActivity() {
       }
     }
   }
+
+  /**
+   * While a flow owns the browser step the receiver forwards only its launch's redirect; with none
+   * (after process death) it forwards every one. One to another path closed the browser all the
+   * same, so the step ends as closed, which leaves nothing for `resumePendingAuthorize()`.
+   */
+  private fun redirectOutcome(launch: BrowserLaunch, uri: Uri): RedirectOutcome =
+    if (launch.isRedirect(uri)) launch.redirect(uri) else RedirectOutcome.UserCancelled("The browser was closed by a redirect to another URL")
 
   private fun startBrowser(launch: BrowserLaunch, open: () -> Unit) {
     try {

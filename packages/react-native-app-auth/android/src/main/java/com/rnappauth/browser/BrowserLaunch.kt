@@ -38,6 +38,15 @@ internal class BrowserLaunch(
   /** The URL the browser opens. */
   fun browserUri(): Uri = parsed.toUri()
 
+  /** Whether [uri] goes to the request's redirect URL, as the redirect receiver compares them. */
+  fun isRedirect(uri: Uri): Boolean =
+    try {
+      RedirectForwarding.sameEndpoint(uri.toString(), redirectUri(parsed).toString())
+    } catch (error: Exception) {
+      // An unreadable request: [redirect] reports it.
+      true
+    }
+
   fun redirect(uri: Uri): RedirectOutcome =
     try {
       when (val request = parsed) {

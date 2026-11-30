@@ -177,7 +177,7 @@ func application(
 
 #### Which URLs the library takes
 
-`resumeExternalUserAgentFlow(with:)` returns `true` for the redirect of the flow that is waiting: the URL carries exactly one `state` query parameter, equal to that flow's state. The query is read as form-urlencoded, so `+` is a space. It also returns `true` for the flow's redirect URL with no `state`, and the flow rejects with the provider's `error` or a state mismatch. For any other URL, or when no flow is waiting, it returns `false` and changes nothing, so pass the URL on to your own handling. A redirect with another `state` does not end the flow; it keeps waiting.
+`resumeExternalUserAgentFlow(with:)` returns `true` for the redirect of the flow that is waiting: the URL goes to that flow's redirect URL (scheme, host, port and path; not the query) and carries exactly one `state` query parameter, equal to that flow's state. The query is read as form-urlencoded, so `+` is a space. It also returns `true` for the flow's redirect URL with no `state`, and the flow rejects with the provider's `error` or a state mismatch. For any other URL, or when no flow is waiting, it returns `false` and changes nothing, so pass the URL on to your own handling. A redirect with another `state` does not end the flow; it keeps waiting.
 
 :::warning[Your own `state`]
 
