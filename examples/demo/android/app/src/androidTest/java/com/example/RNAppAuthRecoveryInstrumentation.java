@@ -701,6 +701,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         }
         endedWhileBinding(false);
         endedWhileBinding(true);
+        callbackWhileBinding();
         if (!chromeService) return;
         RNAppAuthModule module = module();
         Result signIn = authorize(module, "twa-flow-state", true, REDIRECT, false, true);
@@ -805,6 +806,77 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         Object code = opened ? after.await() : null;
         check(code != null && ("code-" + next).equals(((ReadableMap) code).getString("authorizationCode")) && after.settlements.get() == 1,
                 "o the next sign-in then opens and resolves");
+        waitFor(this::noBrowserStep);
+        activities.skipCreated();
+        module.invalidate();
+    }
+
+    /**
+     * A Trusted Web Activity sign-in that gets a callback with no state to its redirect URL (a late one
+     * of an earlier sign-in, say) while it waits for the browser's Custom Tabs session. Its own state is
+     * not out yet, so the callback is not its own: the receiver drops it, the browser opens when the
+     * wait ends, and the sign-in completes with its own redirect. The next sign-in then gets the slot
+     * without cancel(). The module's launch is sent on to the fake browser, whose service never
+     * connects, so the wait lasts until the session times out; the fake browser then stays open.
+     */
+    private void callbackWhileBinding() throws Exception {
+        String state = "twa-callback-binding-state";
+        String held = "com.example.heldLaunch";
+        List<BrowserLaunch> launches = Collections.synchronizedList(new ArrayList<>());
+        ActivityMonitor monitor = new ActivityMonitor() {
+            @Override public ActivityResult onStartActivity(Intent intent) {
+                boolean toActivity = intent.getComponent() != null && RNAppAuthActivity.class.getName().equals(intent.getComponent().getClassName());
+                BrowserLaunch launch = toActivity && !intent.hasExtra(held) ? BrowserLaunch.Companion.from(intent.getExtras()) : null;
+                if (launch == null || !launch.getTrustedWebActivity()) return null;
+                launches.add(launch);
+                return new ActivityResult(Activity.RESULT_CANCELED, null);
+            }
+        };
+        sessionService(true);
+        addMonitor(monitor);
+        RNAppAuthModule module = module();
+        Result signIn = authorize(module, state, true, REDIRECT, false, true);
+        RNAppAuthActivity activity;
+        boolean waitedThroughCallback;
+        try {
+            if (!waitFor(() -> !launches.isEmpty())) throw new AssertionError("The Trusted Web Activity launch did not start");
+            BrowserLaunch sent = launches.get(0);
+            BrowserLaunch toFake = new BrowserLaunch(sent.getKind(), sent.getRequest(), sent.getState(), sent.getPath(), FAKE_BROWSER,
+                    true, sent.getEphemeral(), true, null);
+            activities.skipCreated();
+            getTargetContext().startActivity(new Intent(getTargetContext(), RNAppAuthActivity.class).putExtras(toFake.toBundle())
+                    .putExtra(held, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            activity = activities.awaitNewBrowser();
+            if (!waitFor(() -> bindingSession(activity))) throw new AssertionError("The Trusted Web Activity launch did not wait for a session");
+            int received = activities.receivers.get();
+            startRedirect(Uri.parse(REDIRECT));
+            if (!waitFor(() -> activities.receivers.get() > received)) throw new AssertionError("The receiver did not get the callback");
+            // The session times out a second after the launch began; the callback must land inside it.
+            waitedThroughCallback = bindingSession(activity) || activities.destroyed.contains(activity);
+        } finally {
+            removeMonitor(monitor);
+        }
+        try {
+            if (!waitedThroughCallback) throw new AssertionError("The callback arrived after the session wait ended");
+            boolean opened = waitFor(() -> opened(state));
+            check(opened && signIn.settlements.get() == 0 && !activities.destroyed.contains(activity),
+                    "o a callback with no state during a Trusted Web Activity's session wait is dropped, and the browser opens");
+            if (opened) redirect(state, "code-" + state);
+            Object code = opened ? signIn.await() : null;
+            check(code != null && ("code-" + state).equals(((ReadableMap) code).getString("authorizationCode")) &&
+                            signIn.settlements.get() == 1 && activities.awaitDestroyed(activity),
+                    "o the sign-in then completes with its own redirect");
+        } finally {
+            sessionService(false);
+        }
+        String next = state + "-next";
+        Result after = authorize(module, next, true);
+        boolean nextOpened = waitFor(() -> opened(next));
+        if (nextOpened) redirect(next, "code-" + next);
+        after.waitForSettlement();
+        check(after.error == null && ("code-" + next).equals(((ReadableMap) after.value).getString("authorizationCode")) &&
+                        after.settlements.get() == 1,
+                "o the next sign-in then gets the slot without cancel() and resolves");
         waitFor(this::noBrowserStep);
         activities.skipCreated();
         module.invalidate();

@@ -295,9 +295,11 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
   /** The `state` a redirect must carry while a flow owns the browser step, or null when none does. */
   fun awaitedRedirectState(): String? = coordinator.awaitedRedirectState()
 
-  /** The launch that owns the browser step: its `state` and redirect URL. Null when none does. */
+  /** The launch that owns the browser step: its `state`, redirect URL and whether its browser shows. Null when none does. */
   fun awaitedRedirect(): AwaitedRedirect? =
-    coordinator.awaitedRedirectFlow()?.let { flow -> flow.expectedState?.let { AwaitedRedirect(it, flow.context.redirectUrl) } }
+    coordinator.browserStepOwner()?.let { (flow, open) ->
+      flow.expectedState?.let { AwaitedRedirect(it, flow.context.redirectUrl, open) }
+    }
 
   /** Whether the flow whose request carries [state] still wants its browser opened. */
   fun shouldOpenBrowser(state: String): Boolean = coordinator.isLaunching(state)

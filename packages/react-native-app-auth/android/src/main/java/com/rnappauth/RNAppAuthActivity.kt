@@ -108,6 +108,9 @@ public class RNAppAuthActivity : ComponentActivity() {
   override fun onResume() {
     super.onResume()
     val launch = launch
+    // A redirect that arrives before this launch's browser opened is not its own: its `state` is not
+    // out yet. Settling on it would finish this activity while the flow waits for its browser.
+    if (!started && intent.data != null) intent.data = null
     when {
       // A redirect for nothing this activity started, or a flow it has settled.
       launch == null || settled -> finishSettled()

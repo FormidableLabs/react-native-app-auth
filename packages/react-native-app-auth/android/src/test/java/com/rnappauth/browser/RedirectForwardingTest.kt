@@ -4,12 +4,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RedirectForwardingTest {
-  private val awaited = AwaitedRedirect("s", "com.example:/callback")
+  private val awaited = AwaitedRedirect("s", "com.example:/callback", browserOpen = true)
 
   @Test
   fun withNoFlowEveryRedirectGoesOn() {
     assertEquals(true, RedirectForwarding.forward(listOf("any"), "com.example:/callback?state=any", null))
     assertEquals(true, RedirectForwarding.forward(emptyList(), "com.example:/other", null))
+  }
+
+  @Test
+  fun nothingGoesOnBeforeTheLaunchsBrowserOpens() {
+    val opening = awaited.copy(browserOpen = false)
+    assertEquals(false, RedirectForwarding.forward(listOf("s"), "com.example:/callback?code=c&state=s", opening))
+    assertEquals(false, RedirectForwarding.forward(emptyList(), "com.example:/callback", opening))
+    assertEquals(false, RedirectForwarding.forward(listOf("s"), "com.example:/other?state=s", AwaitedRedirect("s", null, browserOpen = false)))
   }
 
   @Test
@@ -35,7 +43,7 @@ class RedirectForwardingTest {
     for ((url, forwarded) in rows) {
       assertEquals(url, forwarded, RedirectForwarding.forward(listOf("s"), url, awaited))
     }
-    assertEquals(true, RedirectForwarding.forward(listOf("s"), "com.example:/other?state=s", AwaitedRedirect("s", null)))
+    assertEquals(true, RedirectForwarding.forward(listOf("s"), "com.example:/other?state=s", AwaitedRedirect("s", null, browserOpen = true)))
   }
 
   @Test
@@ -56,7 +64,7 @@ class RedirectForwardingTest {
     for ((url, forwarded) in rows) {
       assertEquals(url, forwarded, RedirectForwarding.forward(emptyList(), url, awaited))
     }
-    assertEquals(false, RedirectForwarding.forward(emptyList(), "com.example:/callback", AwaitedRedirect("s", null)))
+    assertEquals(false, RedirectForwarding.forward(emptyList(), "com.example:/callback", AwaitedRedirect("s", null, browserOpen = true)))
   }
 
   @Test
@@ -87,7 +95,7 @@ class RedirectForwardingTest {
   @Test
   fun theReceiverReadsStateAsFormUrlencoded() {
     val redirect = "com.example:/callback?code=c&state=a+b"
-    assertEquals(true, RedirectForwarding.forward(RedirectForwarding.states("code=c&state=a+b"), redirect, AwaitedRedirect("a b", null)))
+    assertEquals(true, RedirectForwarding.forward(RedirectForwarding.states("code=c&state=a+b"), redirect, AwaitedRedirect("a b", null, browserOpen = true)))
     val rows =
       listOf(
         null to emptyList(),

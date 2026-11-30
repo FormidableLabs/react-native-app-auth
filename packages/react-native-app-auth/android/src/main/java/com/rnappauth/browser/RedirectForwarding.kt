@@ -4,17 +4,22 @@ import java.net.URI
 import java.net.URLDecoder
 import java.net.URISyntaxException
 
-/** The launch that owns the browser step: the `state` its request carries and its redirect URL. */
-internal data class AwaitedRedirect(val state: String, val redirectUrl: String?)
+/**
+ * The launch that owns the browser step: the `state` its request carries, its redirect URL, and
+ * whether its browser has opened. Before it has (a Trusted Web Activity launch waits up to a second
+ * for the browser's session), the `state` is not out yet.
+ */
+internal data class AwaitedRedirect(val state: String, val redirectUrl: String?, val browserOpen: Boolean)
 
 /**
  * Whether RNAppAuthRedirectActivity forwards a redirect to RNAppAuthActivity. Forwarding brings
  * that activity to the top with CLEAR_TOP, which closes the browser above it, and the activity
  * settles the launch it holds with whatever URL it gets. So while a flow owns the browser step,
- * only a redirect to the launch's redirect URL ([sameEndpoint]) is forwarded, and only when it
- * carries that launch's `state`, once, or no `state` (with no known redirect URL, only the `state`
- * decides). With no `state` the flow rejects it: the
- * provider's `error`, or a state mismatch, as on the Auth Tab path. Anything else, such as another
+ * nothing is forwarded before the launch's browser has opened, since no redirect can be its own yet.
+ * After that only a redirect to the launch's redirect URL ([sameEndpoint]) is forwarded, and only
+ * when it carries that launch's `state`, once, or no `state` (with no known redirect URL, only the
+ * `state` decides). With no `state` the flow rejects it: the provider's `error`, or a state
+ * mismatch, as on the Auth Tab path. Anything else, such as another
  * path on the same scheme or a late redirect of a cancelled sign-in, is dropped and the flow keeps
  * waiting. iOS resumes a session the same way. With no such flow (the process died or JS reloaded
  * while the browser was open) every redirect is forwarded, so the result reaches the stash for
@@ -25,6 +30,7 @@ internal object RedirectForwarding {
   fun forward(states: List<String>, redirect: String, awaited: AwaitedRedirect?): Boolean =
     when {
       awaited == null -> true
+      !awaited.browserOpen -> false
       awaited.redirectUrl == null -> states == listOf(awaited.state)
       !sameEndpoint(redirect, awaited.redirectUrl) -> false
       else -> states.isEmpty() || states == listOf(awaited.state)

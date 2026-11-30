@@ -451,6 +451,25 @@ class RecoveryTest {
   }
 
   @Test
+  fun theReceiverDropsEveryRedirectWhileTheLaunchOpensItsBrowser() {
+    // A Trusted Web Activity launch waits for the browser's session before it opens: its state is
+    // not out yet, so no redirect can be its own. RNAppAuthActivity would settle one and finish,
+    // and the flow, which takes results only once its browser shows, would wait forever.
+    val core = core()
+    val redirect = "io.identityserver.demo:/oauthredirect"
+    val probe = Probe("live")
+    core.authorize(authorize(true), probe::settle)
+    val launch = platform.launches.last()
+    assertTrue(launch.shouldLaunch(launch.state))
+    assertFalse("no state, the launch's redirect URL", sink.forwardsRedirect(emptyList(), redirect))
+    assertFalse("the launch's state", sink.forwardsRedirect(listOf(launch.state), redirect))
+    platform.present(launch)
+    assertTrue("its browser shows: its own redirect", sink.forwardsRedirect(listOf(launch.state), redirect))
+    assertTrue("its browser shows: no state", sink.forwardsRedirect(emptyList(), redirect))
+    assertEquals("pending", probe.outcome)
+  }
+
+  @Test
   fun theReceiverForwardsAStatelessRedirectToTheLogoutRedirectUrl() {
     val core = core()
     val probe = Probe("logout")

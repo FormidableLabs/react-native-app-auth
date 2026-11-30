@@ -77,12 +77,18 @@ internal class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
    * The `state` of the launch that owns the browser step now: the live flow is opening its browser
    * or waiting for its redirect. Null when no flow owns it, as after process death or a JS reload.
    */
-  fun awaitedRedirectState(): String? = awaitedRedirectFlow()?.expectedState
+  fun awaitedRedirectState(): String? = browserStepOwner()?.flow?.expectedState
 
-  /** The flow whose `state` [awaitedRedirectState] returns, or null. */
-  fun awaitedRedirectFlow(): Flow<C>? =
+  /**
+   * The flow that owns the browser step and whether its browser shows, read together. A flow that
+   * is still opening its browser owns the step too: no redirect is its own yet, but none may go to
+   * the stash either, which is only for a browser step with no live owner.
+   */
+  fun browserStepOwner(): BrowserStepOwner<C>? =
     synchronized(stash.lock) {
-      current?.takeIf { (it.state == FlowState.Launching || it.state == FlowState.AwaitingRedirect) && it.expectedState != null }
+      current
+        ?.takeIf { (it.state == FlowState.Launching || it.state == FlowState.AwaitingRedirect) && it.expectedState != null }
+        ?.let { BrowserStepOwner(it, it.state == FlowState.AwaitingRedirect) }
     }
 
   /** The browser of the flow whose request carries [expectedState] is now showing. */
@@ -289,3 +295,6 @@ internal class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
     const val END_SESSION_FAILED = "end_session_failed"
   }
 }
+
+/** See [FlowCoordinator.browserStepOwner]. */
+internal data class BrowserStepOwner<C>(val flow: Flow<C>, val browserOpen: Boolean)

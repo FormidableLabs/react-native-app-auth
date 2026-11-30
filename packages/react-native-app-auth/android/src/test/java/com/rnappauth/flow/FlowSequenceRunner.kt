@@ -414,7 +414,7 @@ internal class FlowSequenceRunner(
   private fun receive(params: Map<String, String>, launch: Launch): Pair<Map<String, String>, Launch>? {
     val urlState = (redirectOutcome(params, launch) as RedirectOutcome.Redirect).state
     val awaited = harness.awaitedRedirectState()
-    if (!RedirectForwarding.forward(listOfNotNull(urlState), REDIRECT_URL, awaited?.let { AwaitedRedirect(it, REDIRECT_URL) })) {
+    if (!RedirectForwarding.forward(listOfNotNull(urlState), REDIRECT_URL, awaited?.let { AwaitedRedirect(it, REDIRECT_URL, harness.state == FlowState.AwaitingRedirect) })) {
       runnerIgnored++
       return null
     }

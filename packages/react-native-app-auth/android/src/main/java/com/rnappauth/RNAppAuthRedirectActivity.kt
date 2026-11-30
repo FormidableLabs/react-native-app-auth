@@ -20,7 +20,7 @@ import com.rnappauth.browser.RedirectForwarding
  * activity knows. So while a flow owns the browser step, a redirect to another path, or with
  * another `state` (a late one of an earlier sign-in, say), is dropped, and the flow and its browser
  * stay as they are. A redirect with no `state` to the launch's redirect URL goes on, and the flow
- * rejects it ([RedirectForwarding]).
+ * rejects it ([RedirectForwarding]). Before the launch's browser has opened, nothing goes on.
  */
 public class RNAppAuthRedirectActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
