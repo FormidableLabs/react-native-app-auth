@@ -122,7 +122,9 @@ public class RNAppAuthActivity : ComponentActivity() {
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     launch?.let { outState.putBundle(KEY_LAUNCH, it.toBundle()) }
-    outState.putBoolean(KEY_STARTED, started)
+    // A Trusted Web Activity launch still waiting for its session has opened no browser, and the
+    // binding goes with this instance: the new one binds again and opens the browser.
+    outState.putBoolean(KEY_STARTED, started && sessionBinding?.waiting != true)
     outState.putBoolean(KEY_SETTLED, settled)
     outState.putInt(KEY_AUTH_TAB_SEQUENCE, authTabKeys.sequence)
     outState.putString(KEY_AUTH_TAB, authTabKeys.current)

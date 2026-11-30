@@ -14,6 +14,7 @@ import android.os.Bundle;
 import androidx.browser.auth.AuthTabIntent;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.browser.customtabs.CustomTabsService;
 import androidx.browser.customtabs.TrustedWebUtils;
 
 import com.facebook.react.bridge.BridgeReactContext;
@@ -58,6 +59,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
@@ -649,6 +651,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             Intent fallback = interceptedLaunch(trustedLaunch("twa-fake-state", FAKE_BROWSER), intercepted, recorder);
             check(fallback.getExtras() == null || fallback.getExtras().getBinder(CustomTabsIntent.EXTRA_SESSION) == null,
                     "o a browser without a Custom Tabs service still opens, as a plain Custom Tab");
+            recreatedWhileBinding(intercepted, recorder);
         } finally {
             removeMonitor(monitor);
             sink.stopListening(recorder);
@@ -663,6 +666,64 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         waitFor(this::noBrowserStep);
         activities.skipCreated();
         module.invalidate();
+    }
+
+    /**
+     * A Trusted Web Activity launch recreated while it waits for the browser's Custom Tabs session
+     * (rotation, say) opens the browser from the new instance. The fake browser's service never
+     * connects, so the wait lasts until the session times out.
+     */
+    private void recreatedWhileBinding(List<Intent> intercepted, Recorder recorder) throws Exception {
+        sessionService(true);
+        try {
+            BrowserLaunch launch = trustedLaunch("twa-recreated-state", FAKE_BROWSER);
+            int before = intercepted.size();
+            activities.skipCreated();
+            getTargetContext().startActivity(new Intent(getTargetContext(), RNAppAuthActivity.class).putExtras(launch.toBundle())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            RNAppAuthActivity first = activities.awaitNewBrowser();
+            if (!waitFor(() -> bindingSession(first))) throw new AssertionError("The Trusted Web Activity launch did not wait for a session");
+            runOnMainSync(first::recreate);
+            RNAppAuthActivity recreated = activities.awaitNewBrowser();
+            // Before the fix the new instance settled user_cancelled at once and opened nothing. After the
+            // intercepted start it may settle the same way, as in interceptedLaunch.
+            boolean opened = waitFor(() -> intercepted.size() > before) && recorder.awaitPresented(launch.getState());
+            check(activities.awaitDestroyed(first) && opened,
+                    "o a Trusted Web Activity launch recreated while it waits for its session opens the browser");
+            runOnMainSync(recreated::finish);
+            if (!activities.awaitDestroyed(recreated)) throw new AssertionError("The recreated launch did not settle");
+        } finally {
+            sessionService(false);
+        }
+    }
+
+    /** Turns the fake browser's SilentCustomTabsService on or off, through the fake browser itself. */
+    private void sessionService(boolean enabled) throws InterruptedException {
+        // An explicit component and no package: the browser monitors only stop intents with a package.
+        getTargetContext().startActivity(new Intent(Intent.ACTION_VIEW,
+                Uri.parse("http://127.0.0.1/?rnaa_fake=session-service&rnaa_enabled=" + enabled))
+                .setComponent(new ComponentName(FAKE_BROWSER, "com.example.FakeBrowserActivity"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Intent bind = new Intent(CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION).setPackage(FAKE_BROWSER);
+        if (!waitFor(() -> getTargetContext().getPackageManager().queryIntentServices(bind, 0).isEmpty() != enabled)) {
+            throw new AssertionError("The fake browser's Custom Tabs service is not " + (enabled ? "on" : "off"));
+        }
+        waitFor(() -> !topResumed().contains(FAKE_BROWSER + "/com.example.FakeBrowserActivity"));
+    }
+
+    private boolean bindingSession(RNAppAuthActivity activity) {
+        AtomicBoolean waiting = new AtomicBoolean();
+        runOnMainSync(() -> {
+            try {
+                java.lang.reflect.Field field = RNAppAuthActivity.class.getDeclaredField("sessionBinding");
+                field.setAccessible(true);
+                Object binding = field.get(activity);
+                waiting.set(binding != null && (Boolean) binding.getClass().getMethod("getWaiting").invoke(binding));
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError(error);
+            }
+        });
+        return waiting.get();
     }
 
     private BrowserLaunch trustedLaunch(String state, String browser) {
