@@ -639,16 +639,19 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 browser, true, false, true, null);
     }
 
-    /** Starts [launch], returns the browser intent RNAppAuthActivity sent, and settles the launch. */
+    /** Starts [launch], returns the browser intent RNAppAuthActivity sent, and ends the launch. */
     private Intent interceptedLaunch(BrowserLaunch launch, List<Intent> intercepted, Recorder recorder) throws Exception {
         int before = intercepted.size();
+        activities.skipCreated();
         getTargetContext().startActivity(new Intent(getTargetContext(), RNAppAuthActivity.class).putExtras(launch.toBundle())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         RNAppAuthActivity activity = activities.awaitNewBrowser();
         if (!waitFor(() -> intercepted.size() > before) || !recorder.awaitPresented(launch.getState())) {
             throw new AssertionError("RNAppAuthActivity did not open the browser for " + launch.getState());
         }
-        redirect(launch.getState(), "intercepted-code");
+        // No browser opened, so the instance may already have settled the launch as a closed browser.
+        // A redirect would then start a second instance; finishing ends the launch either way.
+        runOnMainSync(activity::finish);
         if (!activities.awaitDestroyed(activity)) throw new AssertionError("The intercepted launch did not settle");
         return intercepted.get(before);
     }
