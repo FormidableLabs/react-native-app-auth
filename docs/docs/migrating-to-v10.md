@@ -20,6 +20,36 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 - **Revoke:** `revoke` resolves nothing and rejects with `revoke_failed` when the endpoint does not answer 2xx, a redirect included; stop reading a `Response`. It now runs in the native module, so mock it in Jest ([example](#importing-without-the-native-module)).
 - **Plain `http://` in development:** pass `dangerouslyAllowInsecureHttpRequests: true` to every call, `revoke` included. iOS now enforces it, `revoke` enforces it on both platforms, and so do the authorization and end-session pages the browser opens.
 
+## Upgrading with a coding agent
+
+Every section below has the same three parts: **What changed**, **Who is affected** and **What to do**. A coding agent can work through them one by one. Give it this page and a prompt like this one, and review its changes as you would any other upgrade:
+
+```text
+Upgrade this app from react-native-app-auth 9.x to 10.0.
+Read the migration guide first:
+https://commerce.nearform.com/open-source/react-native-app-auth/docs/next/migrating-to-v10
+
+1. Install the new version and do every step of the "Quick checklist".
+2. For each "###" section, decide from this app's code whether "Who is affected"
+   applies. Make the "What to do" change only where it does, and list the
+   sections you skipped with the reason.
+3. Search the app for these, as each one points to a section:
+   - `onActivityResult`, `stashAuthorizationResult` (Android `MainActivity` patch)
+   - `RedirectUriReceiverActivity`, `appAuthRedirectScheme` (Android redirect setup)
+   - `resumeExternalUserAgentFlow`, `RNAppAuthAuthorizationFlowManager` (iOS redirect setup)
+   - code that reads `error.message` or `error.code` from this library (error codes)
+   - `revoke(` (it resolves nothing now)
+   - `refreshToken`, `idToken`, `accessTokenExpirationDate` (they can be absent)
+   - `state` in `additionalParameters` (it must be new for every sign-in)
+   - `dangerouslyAllowInsecureHttpRequests` and any `http://` provider URL
+4. Do not change provider settings, client IDs or secrets. Ask me instead.
+5. Rebuild both native apps (`pod install` first on iOS). A JavaScript reload
+   does not load the new native code. Then tell me which sign-in, refresh,
+   revoke and logout flows to test on each platform.
+```
+
+The agent cannot sign in to your provider or check the result on a device. Run the sign-in, refresh, revoke and logout flows yourself on iOS and Android before you ship.
+
 ## Dependencies
 
 ### AppAuth-iOS 3.0
