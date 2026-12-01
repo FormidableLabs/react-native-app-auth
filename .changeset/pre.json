@@ -1,0 +1,9 @@
+{
+  "mode": "pre",
+  "tag": "next",
+  "initialVersions": {
+    "rnaa-demo": "1.1.0",
+    "react-native-app-auth": "9.1.0"
+  },
+  "changesets": []
+}
