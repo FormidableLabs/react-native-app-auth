@@ -151,7 +151,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### The plugin refuses an `http` or `https` redirect scheme
 
-- **What changed:** prebuild fails when the first entry of `redirectUrls` has an `http` or `https` scheme, or none. 9.x registered `https` as a custom scheme, so Android offered the app for every https link.
+- **What changed:** prebuild fails when the first entry of `redirectUrls`, `ios.urlScheme` or `android.appAuthRedirectScheme` has an `http` or `https` scheme, or when no scheme is given. 9.x registered `https` as a custom scheme, so Android offered the app for every https link.
 - **Who is affected:** Expo apps whose first redirect URL is a web URL.
 - **What to do:** put a custom-scheme redirect URL first, or set up an https (App Links) redirect by hand as in [Manual setup](./usage/manual-setup#several-schemes-or-an-https-app-links-redirect).
 
@@ -183,7 +183,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Your own `state` must be new for every sign-in
 
-- **What changed:** if you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored, and the flow keeps waiting. A redirect with no `state` rejects the flow. Both platforms read the redirect's `state` as form-urlencoded, so `+` is a space.
+- **What changed:** if you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored, and the flow keeps waiting. A redirect with no `state` rejects the flow. Both platforms read the redirect's `state` as form-urlencoded, so `+` is a space. On Android this is new: 9.x closed the browser and rejected the flow for a redirect with another `state`, and now the redirect is dropped, as is a redirect to another path of the redirect scheme.
 - **Who is affected:** apps that pass their own `state`.
 - **What to do:** generate a new `state` for every sign-in. Never reuse a fixed value.
 
@@ -287,7 +287,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### iOS logout checks its input and response
 
-- **What changed:** a `postLogoutRedirectUrl` that is not a URL, or a value of the wrong type, rejects with `configuration_error` instead of crashing, and a response without the request's `state` rejects with `end_session_failed`. With `iosCustomBrowser`, a response with another `state` is ignored and the logout keeps waiting. As in 9.x, a missing `idToken` or `postLogoutRedirectUrl` is caught in JavaScript first; it rejects with `configuration_error` (see [Configuration errors reject](#configuration-errors-reject)).
+- **What changed:** a `postLogoutRedirectUrl` that is not a URL, or a value of the wrong type, rejects with `configuration_error` instead of crashing, and a response without the request's `state` rejects with `end_session_failed`. With `iosCustomBrowser`, a response with another `state` is ignored and the logout keeps waiting. A response that carries an OAuth `error` rejects with that error as the code, as on Android; 9.x resolved the logout. As in 9.x, a missing `idToken` or `postLogoutRedirectUrl` is caught in JavaScript first; it rejects with `configuration_error` (see [Configuration errors reject](#configuration-errors-reject)).
 - **Who is affected:** nobody negatively.
 - **What to do:** nothing.
 
@@ -307,7 +307,7 @@ The supported floors are unchanged: React Native 0.86+, iOS 15.1+, Android API 2
 
 ### Android logout codes
 
-- **What changed:** a logout with no browser the app allows rejects with `browser_not_found`, and one whose browser the user closes rejects with `user_cancelled`. 9.x used `end_session_failed` for both.
+- **What changed:** a logout with no browser the app allows rejects with `browser_not_found`, and one whose browser the user closes rejects with `user_cancelled`. 9.x used `end_session_failed` for both. A logout whose service configuration has no end-session endpoint rejects with `configuration_error` before a browser opens (9.x: `end_session_failed` on Android, an assertion in iOS Debug builds).
 - **Who is affected:** apps that branch on logout codes.
 - **What to do:** handle the two codes.
 
@@ -458,7 +458,7 @@ The `requireActual` spread also keeps `isAppAuthError` real. `isAppAuthError` is
 
 ### Prefetch resolves a boolean
 
-- **What changed:** `prefetchConfiguration` resolves `true` or `false` on Android and `false` on iOS (9.x: `undefined`, and it could hang). The warm-up binds the browser `androidAllowCustomBrowsers` selects and preloads the authorization endpoint (9.x: always Chrome, the issuer URL).
+- **What changed:** `prefetchConfiguration` resolves `true` or `false` on Android and `false` on iOS (9.x: `undefined`, and it could hang). The warm-up binds the browser `androidAllowCustomBrowsers` selects and preloads the authorization endpoint (9.x: always Chrome, the issuer URL). An `http://` authorization endpoint is not preloaded unless `dangerouslyAllowInsecureHttpRequests` is `true`.
 - **Who is affected:** apps that typed or awaited prefetch.
 - **What to do:** nothing; treat the value as information.
 
