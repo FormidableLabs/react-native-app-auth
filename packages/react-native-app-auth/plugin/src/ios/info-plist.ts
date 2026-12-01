@@ -1,5 +1,8 @@
-import { withInfoPlist, ConfigPlugin, InfoPlist } from '@expo/config-plugins';
+import type { ConfigPlugin, InfoPlist } from '@expo/config-plugins';
+import { configPlugins } from '../config-plugins';
 import { AppAuthProps } from '../types';
+
+const { withInfoPlist } = configPlugins;
 
 export const addUrlScheme = (
   infoPlist: InfoPlist,

@@ -4,8 +4,7 @@ sidebar_position: 6
 
 # Registration
 
-This will perform [dynamic client registration](https://openid.net/specs/openid-connect-registration-1_0.html) on the given provider.
-If the provider supports dynamic client registration, it will generate a `clientId` for you to use in subsequent calls to this library.
+`register` performs [dynamic client registration](https://openid.net/specs/openid-connect-registration-1_0.html). If your provider supports it, it creates a client and returns a `clientId` to use in later calls.
 
 ```js
 import { register } from 'react-native-app-auth';
@@ -20,27 +19,27 @@ const registerResult = await register(registerConfig);
 
 #### registerConfig
 
-- **issuer** - (`string`) same as in authorization config
-- **serviceConfiguration** - (`object`) same as in authorization config
-- **redirectUrls** - (`array<string>`) _REQUIRED_ specifies all of the redirect urls that your client will use for authentication
-- **responseTypes** - (`array<string>`) an array that specifies which [OAuth 2.0 response types](https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html) your client will use. The default value is `['code']`
-- **grantTypes** - (`array<string>`) an array that specifies which [OAuth 2.0 grant types](https://oauth.net/2/grant-types/) your client will use. The default value is `['authorization_code']`
-- **subjectType** - (`string`) requests a specific [subject type](https://openid.net/specs/openid-connect-core-1_0.html#SubjectIDTypes) for your client
-- **tokenEndpointAuthMethod** (`string`) specifies which `clientAuthMethod` your client will use for authentication. The default value is `'client_secret_basic'`
-- **additionalParameters** - (`object`) additional parameters that will be passed in the registration request.
-  Must be string values! E.g. setting `additionalParameters: { hello: 'world', foo: 'bar' }` would add
-  `hello=world&foo=bar` to the authorization request.
-- **dangerouslyAllowInsecureHttpRequests** - (`boolean`) _ANDROID_ same as in authorization config
-- **customHeaders** - (`object`) _ANDROID_ same as in authorization config
-- **connectionTimeoutSeconds** - (`number`) configure the request timeout interval in seconds. This must be a positive number. The default values are 60 seconds on iOS and 15 seconds on Android.
+- **issuer** or **serviceConfiguration** - as in the [configuration](./config#provider-endpoints). An explicit `serviceConfiguration` needs `authorizationEndpoint` and `tokenEndpoint` as well as `registrationEndpoint`, on both platforms
+- **redirectUrls** - (`string[]`) Required. Every redirect URL your client will use.
+- **responseTypes** - (`string[]`) the [OAuth 2.0 response types](https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html) your client will use.
+- **grantTypes** - (`string[]`) the [OAuth 2.0 grant types](https://oauth.net/2/grant-types/) your client will use.
+- **subjectType** - (`string`) the [subject type](https://openid.net/specs/openid-connect-core-1_0.html#SubjectIDTypes) to request.
+- **tokenEndpointAuthMethod** - (`string`) the `token_endpoint_auth_method` to register: how the client will authenticate at the token endpoint. Match it with `clientAuthMethod` in later calls (`client_secret_post` → `'post'`).
+- **additionalParameters** - (`{ [name: string]: string }`) extra parameters for the registration request, such as `client_name`. Values must be strings.
+
+- **customHeaders** - (`object`) as in the [configuration](./config#network-options); `register` holds the registration request's headers.
+- **additionalHeaders**, **connectionTimeoutSeconds** - as in the [configuration](./config#network-options).
+- **dangerouslyAllowInsecureHttpRequests** - (`boolean`) as in the [configuration](./config#network-options).
+
+The library leaves out `responseTypes`, `grantTypes`, `subjectType` and `tokenEndpointAuthMethod` when you do not set them. The provider then applies its defaults; the registration spec's are `['code']`, `['authorization_code']` and `'client_secret_basic'`.
 
 #### registerResult
 
-This is the result from the auth server
-
-- **clientId** - (`string`) the assigned client id
-- **clientIdIssuedAt** - (`string`) _OPTIONAL_ date string of when the client id was issued
-- **clientSecret** - (`string`) _OPTIONAL_ the assigned client secret
-- **clientSecretExpiresAt** - (`string`) date string of when the client secret expires, which will be provided if `clientSecret` is provided. If `new Date(clientSecretExpiresAt).getTime() === 0`, then the secret never expires
-- **registrationClientUri** - (`string`) _OPTIONAL_ uri that can be used to perform subsequent operations on the registration
-- **registrationAccessToken** - (`string`) token that can be used at the endpoint given by `registrationClientUri` to perform subsequent operations on the registration. Will be provided if `registrationClientUri` is provided
+- **clientId** - (`string`) the assigned client ID
+- **clientIdIssuedAt** - (`string`, optional) when the client ID was issued, as an ISO 8601 date
+- **clientSecret** - (`string`, optional) the assigned client secret
+- **clientSecretExpiresAt** - (`string`, optional) when the client secret expires, as an ISO 8601 date. Absent when the secret never expires (the provider sent `0`) or there is no `clientSecret`.
+- **registrationClientUri** - (`string`, optional) the URL for later operations on this registration
+- **registrationAccessToken** - (`string`, optional) the token for `registrationClientUri`. Present when `registrationClientUri` is.
+- **tokenEndpointAuthMethod** - (`string`, optional) the client authentication method the provider assigned
+- **additionalParameters** - (`{ [name: string]: string }`) other parameters from the registration response. Always present; empty when there were none.

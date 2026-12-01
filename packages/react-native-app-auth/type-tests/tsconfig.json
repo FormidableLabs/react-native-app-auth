@@ -1,0 +1,16 @@
+{
+  // An app on bundler resolution with the DOM lib (Expo's base config), checking the package's
+  // declarations in full.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "customConditions": ["react-native"],
+    "lib": ["ES2022", "DOM"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": false
+  },
+  "files": ["consumer.ts"]
+}

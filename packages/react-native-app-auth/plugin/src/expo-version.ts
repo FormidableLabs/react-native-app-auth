@@ -49,11 +49,8 @@ export const getExpoSdkMajorVersion = (
   return parseMajorVersion(config.sdkVersion) ?? parseMajorVersion(readExpoPackageVersion(projectRoot));
 };
 
-export const isSupportedExpoSdk = (config: ExpoConfig, projectRoot?: string): boolean => {
-  const major = getExpoSdkMajorVersion(config, projectRoot);
-  return major != null && major >= MIN_EXPO_SDK_MAJOR_VERSION;
-};
-
+// An SDK it cannot read (no sdkVersion and no numeric `expo` range) is allowed: the plugin cannot
+// load without `expo` anyway.
 export const assertSupportedExpoSdk = (config: ExpoConfig, projectRoot?: string): void => {
   const major = getExpoSdkMajorVersion(config, projectRoot);
 

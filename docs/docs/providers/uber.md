@@ -2,10 +2,16 @@
 
 Uber provides an OAuth 2.0 endpoint for logging in with a Uber user's credentials. You'll need to first [create an Uber OAuth application here](https://developer.uber.com/docs/riders/guides/authentication/introduction).
 
-Please note:
+Notes:
 
-- Uber does not provide a OIDC discovery endpoint, so `serviceConfiguration` is used instead.
-- Uber OAuth requires a [client secret](/docs/client-secrets).
+- Uber does not provide an OIDC discovery endpoint, so `serviceConfiguration` is used instead.
+- Uber OAuth requires a [client secret](../client-secrets).
+
+:::warning[Client secret in the app]
+
+This example puts a `clientSecret` in the app, where anyone can extract it. Read [client secrets](../client-secrets) for safer options.
+
+:::
 
 ```js
 const config = {
@@ -23,13 +29,15 @@ const config = {
 // Log in to get an authentication token
 const authState = await authorize(config);
 
-// Refresh token
-const refreshedState = await refresh(config, {
-  refreshToken: authState.refreshToken,
-});
+// Refresh token, when the provider issued one
+if (authState.refreshToken) {
+  const refreshedState = await refresh(config, {
+    refreshToken: authState.refreshToken,
+  });
 
-// Revoke token
-await revoke(config, {
-  tokenToRevoke: refreshedState.refreshToken,
-});
+  // Revoke token, the new one or the one you sent
+  await revoke(config, {
+    tokenToRevoke: refreshedState.refreshToken ?? authState.refreshToken,
+  });
+}
 ```

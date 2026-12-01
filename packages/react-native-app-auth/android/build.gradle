@@ -19,11 +19,31 @@ buildscript {
 
 apply plugin: 'com.android.library'
 
-android {
-    def agpVersion = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION
-    if (agpVersion.tokenize('.')[0].toInteger() >= 7) {
-      namespace "com.rnappauth"
+// AGP 9 compiles Kotlin itself unless the app sets android.builtInKotlin=false, as the React Native
+// 0.87 template does; applying the Kotlin plugin on top of built-in Kotlin fails the build. Older AGP
+// versions always need the plugin. The app's build script provides the plugin on the classpath.
+def shouldApplyKotlinPlugin() {
+    if (project.plugins.hasPlugin('org.jetbrains.kotlin.android')) {
+        return false
     }
+    def agpMajorVersion = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.tokenize('.')[0].toInteger()
+    if (agpMajorVersion < 9) {
+        return true
+    }
+    def builtInKotlin = providers.gradleProperty('android.builtInKotlin').orNull
+    return builtInKotlin != null && !builtInKotlin.toBoolean()
+}
+
+if (shouldApplyKotlinPlugin()) {
+    apply plugin: 'org.jetbrains.kotlin.android'
+}
+
+// Runs Codegen on the spec in src/NativeRNAppAuth.ts (codegenConfig in package.json): generates
+// NativeRNAppAuthSpec, which RNAppAuthModule extends, and the JNI the app links through autolinking.
+apply plugin: 'com.facebook.react'
+
+android {
+    namespace "com.rnappauth"
 
     compileSdkVersion safeExtGet('compileSdkVersion', 36)
     defaultConfig {
@@ -31,16 +51,42 @@ android {
         targetSdkVersion safeExtGet('targetSdkVersion', 36)
         versionCode 1
         versionName "1.0"
-        manifestPlaceholders = [
-                'appAuthRedirectScheme': 'please.override.me'
-        ]
     }
     lintOptions {
         abortOnError false
     }
+    // Java and Kotlin target the same JVM version, the one React Native 0.86+ apps build with.
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests.all {
+            // The tests read these at run time; as inputs, a change to them re-runs the tests.
+            inputs.dir(file('../test-fixtures')).withPropertyName('rnappauthTestFixtures').withPathSensitivity(PathSensitivity.RELATIVE)
+            inputs.dir(file('src/main/java')).withPropertyName('rnappauthMainSources').withPathSensitivity(PathSensitivity.RELATIVE)
+            // The request parser tests parse every request in the shared fixture.
+            systemProperty 'rnappauth.requestMatrix', file('../test-fixtures/request-matrix.json').absolutePath
+            // The flow coordinator runs every sequence in the shared fixture, plus a seeded random run.
+            systemProperty 'rnappauth.flowSequences', file('../test-fixtures/flow-sequences.json').absolutePath
+            // The result maps follow the 10.0 column of the result-shape fixture.
+            systemProperty 'rnappauth.resultShapes', file('../test-fixtures/result-shapes.json').absolutePath
+            // ArchitectureTest reads the sources to check which packages stay free of platform types.
+            systemProperty 'rnappauth.mainSources', file('src/main/java').absolutePath
+            if (project.hasProperty('rnappauth.flowSeed')) {
+                systemProperty 'rnappauth.flowSeed', project.property('rnappauth.flowSeed')
+            }
+        }
+    }
+}
+
+plugins.withId('org.jetbrains.kotlin.android') {
+    kotlin {
+        // Only the classes apps use are public; a new public declaration needs the keyword.
+        explicitApi()
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        }
     }
 }
 
@@ -62,5 +108,10 @@ dependencies {
     //noinspection GradleDynamicVersion
     implementation 'com.facebook.react:react-native:+'  // From node_modules
     implementation 'net.openid:appauth:0.11.1'
-    implementation 'androidx.browser:browser:1.9.0'
+    implementation 'androidx.browser:browser:1.10.0'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.hamcrest:hamcrest-core:1.3'
+    // Reads the request fixture; the android.jar stubs of org.json do not run in JVM tests.
+    testImplementation 'com.google.code.gson:gson:2.13.2'
 }

@@ -1,0 +1,10 @@
+{
+  // An app on the React Native template config: no DOM lib, so Response comes from
+  // react-native's globals, and library declarations are not checked.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "skipLibCheck": true
+  },
+  "files": ["consumer.ts", "react-native-globals.ts"]
+}

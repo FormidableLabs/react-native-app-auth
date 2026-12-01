@@ -24,7 +24,7 @@ export default function Home(): JSX.Element {
             },
             {
               link: 'https://github.com/FormidableLabs/react-native-app-auth',
-              title: 'Github',
+              title: 'GitHub',
             },
           ]}
         ></LandingHero>
@@ -32,16 +32,16 @@ export default function Home(): JSX.Element {
       <LandingFeatures
         cta={{
           link: '/open-source/react-native-app-auth/docs/category/providers',
-          text: 'Explore tested providers',
+          text: 'Explore provider examples',
         }}
         heading="OAuth"
-        description="Supports most OpenID and OAuth providers that implement the OAuth2 spec."
+        description="Works with OpenID Connect providers and with OAuth 2.0 providers that follow the spec."
         list={[]}
       />
       <LandingBanner
         showDivider
         heading="Get Started"
-        body="React Native App Auth is an SDK for communicating with OAuth2 providers. It wraps the native AppAuth-iOS and AppAuth-Android libraries and can support PKCE."
+        body="React Native App Auth signs users in with any OAuth 2.0 or OpenID Connect provider, with PKCE on by default. It wraps the native AppAuth-iOS and AppAuth-Android libraries."
         cta={{ link: '/open-source/react-native-app-auth/docs', text: 'Documentation' }}
       />
       <LandingFeaturedProjects
