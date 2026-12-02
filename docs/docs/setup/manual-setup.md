@@ -23,14 +23,34 @@ Three steps:
 
 ### Install native dependencies
 
-This library depends on the native [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) project, version `~> 3.0`. CocoaPods installs it with the library:
+This library depends on the native [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) project, version `~> 3.0`. Install the library with CocoaPods or Swift Package Manager. Carthage and hand-linked static libraries are not supported.
+
+#### CocoaPods
+
+CocoaPods installs AppAuth-iOS with the library:
 
 ```sh
 cd ios
 pod install
 ```
 
-If another pod in your app pins AppAuth below 3.0, the install does not resolve. CocoaPods is the only supported way to install the library; Carthage and hand-linked static libraries are not.
+If another pod in your app pins AppAuth below 3.0, the install does not resolve.
+
+#### Swift Package Manager
+
+React Native 0.87 and later can build an app with Swift Package Manager (SwiftPM) instead of CocoaPods. The library ships `ios/Package.swift`, which React Native's SwiftPM autolinking uses as is. SwiftPM fetches AppAuth-iOS from GitHub, from 3.0.0 up to, but not including, 4.0.0.
+
+Set up SwiftPM with React Native's `spm` command, in the app folder:
+
+```sh
+npx react-native spm add --deintegrate
+```
+
+`--deintegrate` moves a CocoaPods app to SwiftPM. After you add or upgrade a native library, run `npx react-native spm update`. React Native's SwiftPM guide for your version has the details.
+
+The rest of the setup is the same for both. A bridging header that imports `RNAppAuthAuthorizationFlowManager.h` (step 3) works without changes.
+
+In an Expo app, the library installs through CocoaPods, as [Expo setup](./expo-setup) describes.
 
 ### Register redirect URL scheme
 

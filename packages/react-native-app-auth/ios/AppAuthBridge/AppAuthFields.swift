@@ -1,4 +1,8 @@
 import AppAuth
+#if SWIFT_PACKAGE
+// AppAuth-iOS ships its core classes as a separate module under SwiftPM.
+import AppAuthCore
+#endif
 import AuthenticationServices
 import Foundation
 

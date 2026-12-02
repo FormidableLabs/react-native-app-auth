@@ -147,5 +147,8 @@
     "android": {
       "javaPackageName": "com.rnappauth"
     }
+  },
+  "swiftpmConfig": {
+    "name": "ReactNativeAppAuth"
   }
 }
