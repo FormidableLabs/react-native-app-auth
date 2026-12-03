@@ -1,5 +1,9 @@
 #import "RNAppAuth.h"
-#if __has_include(<AppAuth/AppAuth.h>)
+#if defined(SWIFT_PACKAGE)
+// Swift Package Manager: AppAuth-iOS vends Clang modules, not <AppAuth/AppAuth.h>.
+@import AppAuthCore;
+@import AppAuth;
+#elif __has_include(<AppAuth/AppAuth.h>)
 #import <AppAuth/AppAuth.h>
 #else
 #import "AppAuth.h"

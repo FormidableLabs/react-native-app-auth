@@ -22,7 +22,7 @@ This library depends on the native [AppAuth-ios](https://github.com/openid/AppAu
 keep the React Native library agnostic of your dependency management method, the native libraries
 are not distributed as part of the bridge.
 
-AppAuth supports three options for dependency management.
+AppAuth supports four options for dependency management.
 
 1.  **CocoaPods**
 
@@ -31,7 +31,17 @@ AppAuth supports three options for dependency management.
     pod install
     ```
 
-2.  **Carthage**
+2.  **Swift Package Manager** (React Native 0.87 and later)
+
+    The library ships `ios/Package.swift`, so React Native's SPM autolinking builds it and
+    fetches AppAuth-iOS from GitHub. Run `npx react-native spm` from your app directory. To move
+    a CocoaPods project to SPM, run `npx react-native spm add --deintegrate`. Run
+    `npx react-native spm update` whenever you add or upgrade a native dependency.
+
+    The AppDelegate setup below is the same for SPM: the bridging header that imports
+    `RNAppAuthAuthorizationFlowManager.h` works without changes.
+
+3.  **Carthage**
 
     With [Carthage](https://github.com/Carthage/Carthage), add the following line to your `Cartfile`:
 
@@ -43,7 +53,7 @@ AppAuth supports three options for dependency management.
 
     Add a copy files build step for `AppAuth.xcframework`: open Build Phases on Xcode, add a new "Copy Files" phase, choose "Frameworks" as destination, add `AppAuth.xcframework` and ensure "Code Sign on Copy" is checked.
 
-3.  **Static Library**
+4.  **Static Library**
 
     You can also use [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) as a static library. This
     requires linking the library and your project and including the headers. Suggested configuration:
