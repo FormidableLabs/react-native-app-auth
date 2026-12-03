@@ -46,11 +46,6 @@ let package = Package(
                 .product(name: "AppAuth", package: "AppAuth-iOS"),
             ],
             path: ".",
-            sources: [
-                "RNAppAuth.m",
-                "RNAppAuthPresentation.m",
-                "RNAppAuthRedirects.m",
-            ],
             // Exposes RNAppAuthAuthorizationFlowManager(.h) & co. to the app so an
             // AppDelegate can `import ReactNativeAppAuth` / `#import <RNAppAuthAuthorizationFlowManager.h>`.
             publicHeadersPath: ".",
