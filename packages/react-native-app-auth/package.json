@@ -1,6 +1,6 @@
 {
   "name": "react-native-app-auth",
-  "version": "9.1.0",
+  "version": "10.0.0-next.0",
   "description": "React Native bridge for AppAuth for supporting any OAuth 2 provider",
   "main": "./lib/commonjs/index.js",
   "module": "./lib/module/index.js",
