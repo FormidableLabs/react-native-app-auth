@@ -1,6 +1,6 @@
 {
   "name": "rnaa-demo",
-  "version": "1.1.0",
+  "version": "1.1.1-next.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
@@ -12,7 +12,7 @@
   "dependencies": {
     "react": "19.3.0",
     "react-native": "0.88.0",
-    "react-native-app-auth": "*",
+    "react-native-app-auth": "10.0.0-next.0",
     "react-native-safe-area-context": "^5.5.2"
   },
   "devDependencies": {
