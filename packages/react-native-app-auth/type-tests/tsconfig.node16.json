@@ -1,0 +1,9 @@
+{
+  // An ES-module app on Node's own resolution: package.json "type": "module" and node16, which
+  // reads the exports map's import condition and requires file extensions in relative imports.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "Node16",
+    "moduleResolution": "node16"
+  }
+}

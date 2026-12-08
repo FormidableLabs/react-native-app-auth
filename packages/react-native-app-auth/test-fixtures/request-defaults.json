@@ -1,0 +1,7 @@
+{
+  "description": "Values each native parser uses when a request leaves them out. They differ by platform on purpose, as docs/docs/usage/config.md says. RequestMatrixFixtureTest (Kotlin) and RequestParserTests (Swift) read this file; src/__tests__/fixture-contracts.spec.ts checks that config.md states the same values.",
+  "connectionTimeoutSeconds": {
+    "android": 15,
+    "ios": 60
+  }
+}

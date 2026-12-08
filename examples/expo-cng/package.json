@@ -10,17 +10,18 @@
     "web": "expo start --web"
   },
   "dependencies": {
-    "expo": "~57.0.24",
-    "expo-build-properties": "~57.0.21",
-    "expo-status-bar": "~57.0.1",
-    "react": "19.2.3",
-    "react-native": "0.86.3",
-    "react-native-app-auth": "file:../../packages/react-native-app-auth"
+    "expo": "~58.0.19",
+    "expo-build-properties": "~58.0.11",
+    "expo-status-bar": "~58.0.4",
+    "react": "19.3.0",
+    "react-native": "0.88.0",
+    "react-native-app-auth": "portal:../../packages/react-native-app-auth",
+    "react-native-safe-area-context": "~5.10.1"
   },
   "devDependencies": {
-    "@babel/core": "^7.25.2",
-    "@types/react": "~19.2.2",
-    "typescript": "~5.8.3"
+    "@babel/core": "^7.29.7",
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
   },
   "private": true
 }

@@ -3,14 +3,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { compileModsAsync, withMod } from '@expo/config-plugins';
 import plist from '@expo/plist';
-import {
-  MIN_EXPO_SDK_MAJOR_VERSION,
-  assertSupportedExpoSdk,
-  isSupportedExpoSdk,
-} from './plugin/src/expo-version';
+import { MIN_EXPO_SDK_MAJOR_VERSION, assertSupportedExpoSdk } from './plugin/src/expo-version';
 import withAppAuth, { getRedirectUrlScheme } from './plugin/src/index';
 import { applyAppAuthRedirectSchemeManifestPlaceholder } from './plugin/src/android/app-build-gradle';
-import { applyAppAuthActivityResultPatch } from './plugin/src/android/main-activity';
 import { addUrlScheme, withUrlSchemes } from './plugin/src/ios/info-plist';
 
 const countOccurrences = (source: string, pattern: string): number =>
@@ -28,108 +23,6 @@ const writePackageJson = (projectRoot: string, expoVersion: string) => {
 };
 
 describe('Expo config plugin fixture coverage', () => {
-  it('forwards Android authorization results before React Native handles them', () => {
-    const source = `package com.example
-import com.facebook.react.ReactActivity
-class MainActivity : ReactActivity() {
-  override fun getMainComponentName(): String = "main"
-}
-`;
-    const patched = applyAppAuthActivityResultPatch(source);
-    expect(patched).toContain('import android.content.Intent');
-    expect(patched).toContain('import com.rnappauth.RNAppAuthModule');
-    expect(patched.indexOf('stashAuthorizationResult(data)')).toBeLessThan(patched.indexOf('super.onActivityResult'));
-    expect(applyAppAuthActivityResultPatch(patched)).toBe(patched);
-  });
-
-  it.each([
-    'fun onActivityResult',
-    'fun  onActivityResult',
-    'fun\tonActivityResult',
-    'fun\nonActivityResult',
-    'fun /* existing handler */ onActivityResult',
-    'fun /* outer /* nested */ comment */ onActivityResult',
-    'fun `onActivityResult`',
-  ])('requires explicit integration for an existing callback: %s', declaration => {
-    expect(() => applyAppAuthActivityResultPatch(`package com.example
-class MainActivity : ReactActivity() {
-  override ${declaration}(requestCode: Int, resultCode: Int, data: Intent?) {}
-}
-`)).toThrow('existing onActivityResult');
-  });
-
-  it.each([
-    '// fun onActivityResult(...) {}',
-    '/* fun onActivityResult(...) {} */',
-    '/* outer /* nested */ fun onActivityResult(...) {} */',
-    'val example = "fun onActivityResult(...) {}"',
-    'val example = """fun onActivityResult(...) {}"""',
-    '// RNAppAuthModule.stashAuthorizationResult(data)',
-    '/* RNAppAuthModule.stashAuthorizationResult(data) */',
-    'val example = "RNAppAuthModule.stashAuthorizationResult(data)"',
-    'val example = """RNAppAuthModule.stashAuthorizationResult(data)"""',
-  ])('ignores Kotlin comments and strings when detecting result handling: %s', snippet => {
-    const source = `package com.example
-import com.facebook.react.ReactActivity
-class MainActivity : ReactActivity() {
-  ${snippet}
-}
-`;
-    const patched = applyAppAuthActivityResultPatch(source);
-    expect(patched).toContain(snippet);
-    expect(patched).toContain('override fun onActivityResult(requestCode: Int');
-    expect(applyAppAuthActivityResultPatch(patched)).toBe(patched);
-  });
-
-  it.each([
-    'RNAppAuthModule . stashAuthorizationResult ( data )',
-    'RNAppAuthModule\n. stashAuthorizationResult(\ndata\n)',
-    'RNAppAuthModule/* preserve */.stashAuthorizationResult(data)',
-  ])('preserves an already integrated callback with formatted forwarding: %s', forwarding => {
-    const source = `package com.example
-class MainActivity : ReactActivity() {
-  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-    if (requestCode == RNAppAuthModule.AUTHORIZATION_REQUEST_CODE) {
-      ${forwarding}
-    }
-    super.onActivityResult(requestCode, resultCode, data)
-  }
-}
-`;
-    expect(applyAppAuthActivityResultPatch(source)).toBe(source);
-  });
-
-  it('does not treat commented-out forwarding as an integrated callback', () => {
-    expect(() => applyAppAuthActivityResultPatch(`package com.example
-class MainActivity : ReactActivity() {
-  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-    // RNAppAuthModule.stashAuthorizationResult(data)
-    super.onActivityResult(requestCode, resultCode, data)
-  }
-}
-`)).toThrow('existing onActivityResult');
-  });
-
-  it.each([
-    'import android.content.Intent',
-    'import com.rnappauth.RNAppAuthModule',
-    'import android.content.Intent\nimport com.rnappauth.RNAppAuthModule',
-    'import android.content.Intent // Used by onNewIntent\nimport com.rnappauth.RNAppAuthModule;',
-  ])('preserves existing Kotlin imports: %s', imports => {
-    const source = `package com.example
-${imports}
-import com.facebook.react.ReactActivity
-class MainActivity : ReactActivity() {
-  override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent) }
-}
-`;
-    const patched = applyAppAuthActivityResultPatch(source);
-    expect(countOccurrences(patched, 'import android.content.Intent')).toBe(1);
-    expect(countOccurrences(patched, 'import com.rnappauth.RNAppAuthModule')).toBe(1);
-    expect(patched).toContain('override fun onNewIntent');
-    expect(patched).toContain('override fun onActivityResult');
-    expect(applyAppAuthActivityResultPatch(patched)).toBe(patched);
-  });
   let tempDir: string;
 
   beforeEach(() => {
@@ -140,24 +33,43 @@ class MainActivity : ReactActivity() {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('branches on Expo SDK 57 and later, including package dependency inference', () => {
+  it('leaves MainActivity alone: the library receives browser results in its own activities', () => {
+    const config = withAppAuth({ name: 'Example', slug: 'example', sdkVersion: '57.0.0', _internal: { projectRoot: tempDir } }, {
+      redirectUrls: ['com.example.auth:/callback'],
+    });
+    expect(config.mods?.android?.dangerous).toBeDefined();
+    expect(config.mods?.android?.mainActivity).toBeUndefined();
+  });
+
+  it('refuses an Expo SDK below 57 and allows one it cannot detect', () => {
     expect(MIN_EXPO_SDK_MAJOR_VERSION).toBe(57);
-    expect(isSupportedExpoSdk({ sdkVersion: '56.0.0' })).toBe(false);
-    expect(isSupportedExpoSdk({ sdkVersion: '57.0.0' })).toBe(true);
-    expect(isSupportedExpoSdk({ sdkVersion: '58.0.0' })).toBe(true);
-    expect(isSupportedExpoSdk({})).toBe(false);
+    expect(() => assertSupportedExpoSdk({ sdkVersion: '56.0.0' })).toThrow(
+      'react-native-app-auth config plugin requires Expo SDK 57 or later. Detected Expo SDK 56.'
+    );
+    expect(() => assertSupportedExpoSdk({ sdkVersion: '57.0.0' })).not.toThrow();
+    expect(() => assertSupportedExpoSdk({ sdkVersion: '58.0.0' })).not.toThrow();
+    expect(() => assertSupportedExpoSdk({}, tempDir)).not.toThrow();
 
     writePackageJson(tempDir, '~57.0.24');
-    expect(isSupportedExpoSdk({}, tempDir)).toBe(true);
-
-    writePackageJson(tempDir, '~58.0.19');
-    expect(isSupportedExpoSdk({}, tempDir)).toBe(true);
-
+    expect(() => assertSupportedExpoSdk({}, tempDir)).not.toThrow();
     writePackageJson(tempDir, '~56.0.0');
-    expect(isSupportedExpoSdk({}, tempDir)).toBe(false);
     expect(() => assertSupportedExpoSdk({}, tempDir)).toThrow(
       'react-native-app-auth config plugin requires Expo SDK 57 or later'
     );
+  });
+
+  it('loads only the public entry point of @expo/config-plugins', () => {
+    const sources: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const entryPath = path.join(dir, entry.name);
+        if (entry.isDirectory() && entry.name !== '__tests__') walk(entryPath);
+        else if (entry.name.endsWith('.ts')) sources.push(entryPath);
+      }
+    };
+    walk(path.join(__dirname, 'plugin/src'));
+    const privateImports = sources.filter(file => /@expo\/config-plugins\/build/.test(fs.readFileSync(file, 'utf8')));
+    expect(privateImports.map(file => path.relative(__dirname, file))).toEqual([]);
   });
 
   it('extracts URL schemes from OAuth redirects with one or two slashes', () => {
@@ -479,4 +391,3 @@ class MainActivity : ReactActivity() {
     expect(applyAppAuthRedirectSchemeManifestPlaceholder(patched, 'new.scheme')).toBe(patched);
   });
 });
-

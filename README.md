@@ -2,126 +2,103 @@
   <img alt="React Native App Auth" src="https://oss.nearform.com/api/banner?text=react+native+app+auth" />
 </a>
 <p align="center">
-  <strong>React native bridge for AppAuth - an SDK for communicating with OAuth2 providers</strong>
+  <strong>Sign in with OAuth 2.0 and OpenID Connect from React Native, using AppAuth</strong>
   <br><br>
 
-  [![npm package version](https://badge.fury.io/js/react-native-app-auth.svg)](https://badge.fury.io/js/react-native-app-auth)
-  [![Maintenance Status][maintenance-image]](#maintenance-status)
-  ![Workflow Status](https://github.com/FormidableLabs/react-native-app-auth/actions/workflows/main.yml/badge.svg?branch=main)
+[![npm package version](https://badge.fury.io/js/react-native-app-auth.svg)](https://badge.fury.io/js/react-native-app-auth)
+[![Maintenance Status][maintenance-image]](#maintenance-status)
+![Workflow Status](https://github.com/FormidableLabs/react-native-app-auth/actions/workflows/main.yml/badge.svg?branch=main)
 
 </p>
 
-This version supports React Native 0.86+, iOS 15.1+, Android API 24+, and Expo SDK 57+ with development builds. Use the 8.x release line for older React Native applications.
+> [!IMPORTANT]
+> Upgrading from 9.x to 10.0? Read the [migration guide](./docs/docs/migrating-to-v10.md). It lists every change an app can notice, and what to do.
 
-For Expo SDK 57 apps using iOS scenes, enable `ios.enableSceneSupport` with `expo-build-properties`. Expo SDK 58 and later include scene support, so they do not need it. See the [Expo setup guide](./docs/docs/usage/expo-setup.md) for the complete configuration.
+react-native-app-auth signs users in to any OAuth 2.0 or OpenID Connect provider from bare React Native and Expo apps. It is a bridge to [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) and [AppAuth-Android](https://github.com/openid/AppAuth-Android), which do the protocol work natively, including PKCE and ID token validation, with the same rules on both platforms.
 
-React Native bridge for [AppAuth-iOS](https://github.com/openid/AppAuth-iOS) and
-[AppAuth-Android](https://github.com/openid/AppAuth-Android) SDKS for communicating with
-[OAuth 2.0](https://tools.ietf.org/html/rfc6749) and
-[OpenID Connect](http://openid.net/specs/openid-connect-core-1_0.html) providers.
+- Sign-in uses the [Authorization Code flow](https://oauth.net/2/grant-types/authorization-code/) with PKCE. Refresh, revoke, logout and dynamic client registration are included.
+- On Android, sign-in opens in Chrome's Auth Tab and falls back to Custom Tabs. A sign-in interrupted by process death can be resumed. `MainActivity` needs no changes.
+- On iOS, sign-in opens in `ASWebAuthenticationSession`. URL forwarding in your app is only needed for external browsers and universal-link redirects.
+- An Expo config plugin sets up both platforms.
 
-This library _should_ support any OAuth provider that implements the
-[OAuth2 spec](https://tools.ietf.org/html/rfc6749#section-2.2).
+**Full documentation: [commerce.nearform.com/open-source/react-native-app-auth](https://commerce.nearform.com/open-source/react-native-app-auth/)**
 
-We only support the [Authorization Code Flow](https://oauth.net/2/grant-types/authorization-code/).
+## Requirements
 
-> Check out the [full documentation here](https://commerce.nearform.com/open-source/react-native-app-auth/)!
+React Native 0.86+, iOS 15.1+, Android API 24+. Expo SDK 57+ with a development build (not Expo Go). React Native 0.85 or earlier, or Expo SDK 56 or earlier: use the 8.x release line. 9.x has the same minimums as 10.0.
 
-## Tested OpenID providers
+## Quick start
 
-These providers are OpenID compliant, which means you can use [autodiscovery](https://openid.net/specs/openid-connect-discovery-1_0.html).
+```sh
+npm install react-native-app-auth
+```
 
-- [Identity Server4](https://demo.identityserver.io/) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/identity-server-4))
-- [Identity Server3](https://github.com/IdentityServer/IdentityServer3.md) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/identity-server-3))
-- [FusionAuth](https://fusionauth.io) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/fusionauth))
-- [Google](https://developers.google.com/identity/protocols/OAuth2)
-  ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/google))
-- [Okta](https://developer.okta.com) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/okta))
-- [Keycloak](http://www.keycloak.org/) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/keycloak))
-- [Azure Active Directory](https://docs.microsoft.com/en-us/azure/active-directory) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/azure-active-directory))
-- [AWS Cognito](https://eu-west-1.console.aws.amazon.com/cognito) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/aws-cognito))
-- [Asgardeo](https://asgardeo.io) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/asgardeo))
-- [Microsoft](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/microsoft))
+Set up the native projects with the [Expo setup](./docs/docs/setup/expo-setup.md) or the [manual setup](./docs/docs/setup/manual-setup.md), then:
 
-## Tested OAuth2 providers
+```ts
+import { authorize } from 'react-native-app-auth';
 
-These providers implement the OAuth2 spec, but are not OpenID providers, which means you must configure the authorization and token endpoints yourself.
+const result = await authorize({
+  issuer: '<YOUR_ISSUER_URL>',
+  clientId: '<YOUR_CLIENT_ID>',
+  redirectUrl: '<YOUR_REDIRECT_URL>',
+  scopes: ['openid', 'profile'],
+});
+```
 
-- [Uber](https://developer.uber.com/docs/deliveries/guides/three-legged-oauth.md) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/uber))
-- [Fitbit](https://dev.fitbit.com/build/reference/web-api/oauth2/) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/fitbit))
-- [Dropbox](https://www.dropbox.com/developers/reference/oauth-guide) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/dropbox))
-- [Reddit](https://github.com/reddit-archive/reddit/wiki/oauth2) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/reddit))
-- [Coinbase](https://developers.coinbase.com/docs/wallet/coinbase-connect/integrating) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/coinbase))
-- [GitHub](https://developer.github.com/apps/building-oauth-apps/authorizing-oauth-apps/) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/github))
-- [Slack](https://api.slack.com/authentication/oauth-v2) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/slack))
-- [Strava](https://developers.strava.com/docs/authentication) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/strava))
-- [Spotify](https://developer.spotify.com/documentation/general/guides/authorization-guide/) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/spotify))
-- [Unsplash](https://unsplash.com/documentation) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/unsplash))
-- [Imgur](https://apidocs.imgur.com) ([Example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/imgur))
+## OpenID Connect providers
 
-## Why you may want to use this library
+These providers support [discovery](https://openid.net/specs/openid-connect-discovery-1_0.html), so an `issuer` is enough. For a provider not listed here, start with [Any OpenID Connect provider](https://github.com/FormidableLabs/react-native-app-auth/blob/main/docs/docs/providers/generic-oidc.md).
 
-AppAuth is a mature OAuth client implementation that follows the best practices set out in
-[RFC 8252 - OAuth 2.0 for Native Apps](https://tools.ietf.org/html/rfc8252) including using
-`ASWebAuthenticationSession` and `SFSafariViewController` on iOS, and
-[Custom Tabs](http://developer.android.com/tools/support-library/features.html#custom-tabs) on
-Android. `WebView`s are explicitly _not_ supported due to the security and usability reasons
-explained in [Section 8.12 of RFC 8252](https://tools.ietf.org/html/rfc8252#section-8.12).
+- [Duende IdentityServer and IdentityServer4](https://duendesoftware.com/products/identityserver) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/identity-server-4))
+- [FusionAuth](https://fusionauth.io) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/fusionauth))
+- [Google](https://developers.google.com/identity/protocols/OAuth2) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/google))
+- [Okta](https://developer.okta.com) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/okta))
+- [Keycloak](https://www.keycloak.org/) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/keycloak))
+- [Microsoft Entra ID](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/microsoft-entra-id))
+- [Azure Active Directory](https://docs.microsoft.com/en-us/azure/active-directory) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/azure-active-directory))
+- [Azure AD B2C](https://docs.microsoft.com/en-us/azure/active-directory-b2c/openid-connect) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/azure-active-directory-b2c))
+- [AWS Cognito](https://aws.amazon.com/cognito/) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/aws-cognito))
+- [Asgardeo](https://asgardeo.io) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/asgardeo))
 
-AppAuth also supports the [PKCE](https://tools.ietf.org/html/rfc7636) ("Pixy") extension to OAuth which was created to secure authorization codes in public clients when custom URI scheme redirects are used.
+## OAuth 2.0 providers
 
-To learn more, read [this short introduction to OAuth and PKCE](https://formidable.com/blog/2018/oauth-and-pkce-with-react-native) on the Formidable blog.
+These providers have no discovery, so you configure the authorization and token endpoints yourself.
+
+- [Uber](https://developer.uber.com/docs/deliveries/guides/three-legged-oauth.md) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/uber))
+- [Fitbit](https://dev.fitbit.com/build/reference/web-api/oauth2/) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/fitbit))
+- [Dropbox](https://www.dropbox.com/developers/reference/oauth-guide) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/dropbox))
+- [Reddit](https://github.com/reddit-archive/reddit/wiki/oauth2) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/reddit))
+- [Coinbase](https://developers.coinbase.com/docs/wallet/coinbase-connect/integrating) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/coinbase))
+- [GitHub](https://developer.github.com/apps/building-oauth-apps/authorizing-oauth-apps/) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/github))
+- [Slack](https://api.slack.com/authentication/oauth-v2) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/slack))
+- [Strava](https://developers.strava.com/docs/authentication) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/strava))
+- [Spotify](https://developer.spotify.com/documentation/general/guides/authorization-guide/) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/spotify))
+- [Unsplash](https://unsplash.com/documentation) ([example configuration](https://commerce.nearform.com/open-source/react-native-app-auth/docs/providers/unsplash))
+
+## Why AppAuth
+
+AppAuth follows [RFC 8252, OAuth 2.0 for Native Apps](https://tools.ietf.org/html/rfc8252): it signs in through the system browser (`ASWebAuthenticationSession` on iOS, the [Auth Tab](https://developer.chrome.com/docs/android/custom-tabs/guide-auth-tab) or [Custom Tabs](https://developer.chrome.com/docs/android/custom-tabs) on Android), never a `WebView`. [Section 8.12 of RFC 8252](https://tools.ietf.org/html/rfc8252#section-8.12) explains why `WebView`s are unsafe for sign-in.
+
+It also uses [PKCE](https://tools.ietf.org/html/rfc7636), which protects the authorization code in apps that cannot keep a secret.
 
 ## Contributing
 
-Please see our [contributing guide](./.github/CONTRIBUTING.md).
+Please see the [contributing guide](./.github/CONTRIBUTING.md). [AGENTS.md](./AGENTS.md) describes the repository layout, the commands and how to verify a change.
 
-The demo is a Yarn workspace. Install dependencies from the repository root with
-Yarn 1.22.22; the root `yarn.lock` also resolves the local library for the demo.
-
-### Running the iOS app
-
-After cloning the repository, run the following:
+To run the demo app, install from the repository root with Yarn 1.22.22 (the demo is a Yarn workspace):
 
 ```sh
-cd react-native-app-auth
 yarn install --frozen-lockfile
 cd examples/demo
 (cd ios && pod install)
-npx react-native run-ios
+npx react-native run-ios     # or: npx react-native run-android
 ```
 
-### Running the Android app
-
-After cloning the repository, run the following:
-
-```sh
-cd react-native-app-auth
-yarn install --frozen-lockfile
-cd examples/demo
-npx react-native run-android
-```
-
-#### Notes
-
-- You have to have the emulator open before running the last command. If you have difficulty getting the emulator to connect, open the project from Android Studio and run it through there.
-- ANDROID: When integrating with a project that utilizes deep linking (e.g. [React Navigation deep linking](https://reactnavigation.org/docs/deep-linking/#set-up-with-bare-react-native-projects)), update the redirectUrl in your config and the `appAuthRedirectScheme` value in build.gradle to use a custom scheme so that it differs from the scheme used in your deep linking intent-filter [as seen here](https://github.com/FormidableLabs/react-native-app-auth/issues/494#issuecomment-797394994).
-
-Example:
-
-```
-// build.gradle
-android {
-  defaultConfig {
-    manifestPlaceholders = [
-      appAuthRedirectScheme: 'io.identityserver.demo.auth'
-    ]
-  }
-}
-```
+For Android, start an emulator first.
 
 ## Maintenance Status
 
-**Active:** Nearform is actively working on this project, and we expect to continue for work for the foreseeable future. Bug reports, feature requests and pull requests are welcome.
+**Active:** Nearform is actively working on this project, and we expect to continue work for the foreseeable future. Bug reports, feature requests and pull requests are welcome.
 
 [maintenance-image]: https://img.shields.io/badge/maintenance-active-green.svg

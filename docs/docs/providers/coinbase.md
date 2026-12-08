@@ -2,7 +2,13 @@
 
 Create a new OAuth application in the [console](https://www.coinbase.com/oauth/applications/new).
 
-After the application is created, note down the clientId and secret (the secret will only be shown once. If you forgot to take note of it, you'll have to recreate your OAuth application).
+Note the client ID and the client secret. The secret is shown only once; if you lose it, you have to create the application again.
+
+:::warning[Client secret in the app]
+
+This example puts a `clientSecret` in the app, where anyone can extract it. Read [client secrets](../client-secrets) for safer options.
+
+:::
 
 ```js
 const config = {
@@ -20,13 +26,15 @@ const config = {
 // Log in to get an authentication token
 const authState = await authorize(config);
 
-// Refresh token
-const refreshedState = await refresh(config, {
-  refreshToken: authState.refreshToken,
-});
+// Refresh token, when the provider issued one
+if (authState.refreshToken) {
+  const refreshedState = await refresh(config, {
+    refreshToken: authState.refreshToken,
+  });
 
-// Revoke token
-await revoke(config, {
-  tokenToRevoke: refreshedState.refreshToken,
-});
+  // Revoke token, the new one or the one you sent
+  await revoke(config, {
+    tokenToRevoke: refreshedState.refreshToken ?? authState.refreshToken,
+  });
+}
 ```

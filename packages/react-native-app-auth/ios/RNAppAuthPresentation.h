@@ -1,3 +1,4 @@
 #import <UIKit/UIKit.h>
 
-UIViewController *RNAppAuthPresentingViewController(UIApplication *application);
+// C linkage, so RNAppAuth.mm (Objective-C++) links against the Objective-C definition.
+FOUNDATION_EXTERN UIViewController *RNAppAuthPresentingViewController(UIApplication *application);

@@ -1,10 +1,10 @@
 ---
-sidebar_position: 10
+sidebar_position: 7
 ---
 
-# Android Prefetch
+# Prefetch (Android)
 
-This will prefetch the authorization service configuration. Invoking this function is optional and will speed up calls to authorize. This is only supported on Android.
+On Android, `prefetchConfiguration` fetches the discovery document ahead of time, so a later `authorize` starts faster. It is optional. On iOS it does nothing.
 
 ```js
 import { prefetchConfiguration } from 'react-native-app-auth';
@@ -17,5 +17,11 @@ const config = {
   scopes: ['<YOUR_SCOPES_ARRAY>'],
 };
 
-prefetchConfiguration(config);
+const prefetched = await prefetchConfiguration(config);
 ```
+
+It resolves a boolean: `true` when Android fetched (or already had) the configuration, and `false` when that failed. Development builds log why it failed. On iOS it checks the configuration, then resolves `false` without a request. An invalid configuration rejects with `configuration_error` on every platform, so you find it before you test on Android. Treat the value as information: `authorize` fetches the configuration itself when it needs to.
+
+With `warmAndPrefetchChrome: true`, Android also warms up the browser that `authorize` would open for the same `androidAllowCustomBrowsers` and preloads the authorization endpoint. A browser chosen as a full app (`chrome`, `firefox`, `samsung`) is not warmed up.
+
+A cached configuration is never used in place of an explicit `serviceConfiguration`, and a configuration fetched with `dangerouslyAllowInsecureHttpRequests` is never served to a call without it.

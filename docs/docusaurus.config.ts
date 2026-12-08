@@ -3,7 +3,7 @@ import { Config } from '@docusaurus/types';
 
 const config: Config = {
   title: 'React Native App Auth',
-  tagline: 'React native bridge for AppAuth - an SDK for communicating with OAuth2 providers.',
+  tagline: 'Sign in with OAuth 2.0 and OpenID Connect from React Native, using AppAuth',
   favicon: 'img/nearform-icon.svg',
   url: 'https://commerce.nearform.com/',
   baseUrl: '/open-source/react-native-app-auth',
@@ -20,6 +20,17 @@ const config: Config = {
       {
         docs: {
           sidebarPath: './sidebars.ts',
+          lastVersion: '9.x',
+          versions: {
+            current: {
+              label: '10.0 (next)',
+              path: 'next',
+              banner: 'unreleased',
+            },
+            '9.x': {
+              label: '9.x',
+            },
+          },
         },
         theme: {
           customCss: './src/css/custom.css',
@@ -60,6 +71,12 @@ const config: Config = {
     metadata: [
       { name: 'viewport', content: 'width=device-width, initial-scale=1, maximum-scale=1' },
     ],
+    announcementBar: {
+      id: 'v10-prerelease',
+      content:
+        '10.0 is in prerelease. <a href="/open-source/react-native-app-auth/docs/next/migrating-to-v10">Read the 9.x to 10.0 migration guide</a>.',
+      isCloseable: true,
+    },
     docs: {
       sidebar: {
         hideable: true,
@@ -77,6 +94,10 @@ const config: Config = {
           sidebarId: 'sidebar',
           position: 'left',
           label: 'Documentation',
+        },
+        {
+          type: 'docsVersionDropdown',
+          position: 'right',
         },
         {
           href: 'https://github.com/FormidableLabs/react-native-app-auth',

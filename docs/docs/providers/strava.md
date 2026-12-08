@@ -1,15 +1,21 @@
 # Strava
 
-Strava is not 100% spec compliant, but it is still possible to get this to work with this library.
+Strava does not follow the OAuth spec in two places, but it works with this library with the workarounds below.
 
 If you don't already have an app, create one [here](https://www.strava.com/settings/apps).
 
-Now add a redirect uri [here](https://www.strava.com/settings/api). Unlike most providers that ask you to define the entire callback uri, here you need to add the "Authorization Callback Domain", e.g. `oauthredirect` (it can be anything really, in this case the redirect uri in used in the config will be `com.myapp://oauthredirect`).
+Then set the redirect in your [API settings](https://www.strava.com/settings/api). Strava asks for an "Authorization Callback Domain" instead of a full redirect URL. Enter the part after `://`, for example `oauthredirect`; the config's redirect URL is then `myapp://oauthredirect`.
 
-Now go to the app page to find the client id and secret and use them in your config like so:
+Find the client ID and secret on the app page and use them in your config:
+
+:::warning[Client secret in the app]
+
+This example puts a `clientSecret` in the app, where anyone can extract it. Read [client secrets](../client-secrets) for safer options.
+
+:::
 
 ```js
-config = {
+const config = {
   clientId: '<client_id>',
   clientSecret: '<client_secret>',
   redirectUrl: 'myapp://oauthredirect',
@@ -24,11 +30,11 @@ config = {
 const authState = await authorize(config);
 ```
 
-Note, they require the client secret and id being passed in the token endpoint. This is not in the spec and thus is not supported. But we can get around it by adding them to the tokenEndpoint as url params.
+Strava wants the client ID and secret as query parameters of the token endpoint. The spec does not do this, so the config adds them to `tokenEndpoint` by hand.
 
 ## Revocation
 
-The built in token revocation also won't work for Strava, because they use the param `access_token` instead of `token`, but you can easily implement it yourself using `fetch`
+The library's `revoke` does not work for Strava, because Strava expects an `access_token` parameter instead of `token`. Call Strava's endpoint with `fetch` instead:
 
 ```js
 const res = await fetch(`https://www.strava.com/oauth/deauthorize?access_token=${accessToken}`, {

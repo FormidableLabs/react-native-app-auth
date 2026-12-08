@@ -22,6 +22,11 @@ DerivedData
 *.xcuserstate
 project.xcworkspace
 
+# SwiftPM (native-tests/swift)
+#
+.build/
+.swiftpm/
+
 # Android/IntelliJ
 #
 build/
@@ -47,6 +52,9 @@ yarn-error.log
 #
 *.tsbuildinfo
 
+# builder-bob output, built by `prepare`
+packages/react-native-app-auth/lib/
+
 # BUCK
 buck-out/
 \.buckd/
@@ -61,3 +69,6 @@ examples/expo-cng/*.tsbuildinfo
 
 # The demo uses the repository root Yarn workspace lockfile.
 /examples/demo/package-lock.json
+
+# Logs of native-tests/run-all.sh
+packages/react-native-app-auth/native-tests/logs/

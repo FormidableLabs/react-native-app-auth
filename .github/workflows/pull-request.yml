@@ -28,6 +28,65 @@ jobs:
 
       - name: Lint
         run: yarn run lint
+
+      - name: Typecheck
+        run: yarn workspace react-native-app-auth typecheck
+
+      - name: Type tests
+        run: yarn workspace react-native-app-auth test:types
+
+      - name: Package contents
+        run: yarn workspace react-native-app-auth check:pack
       
       - name: Test
         run: yarn run test
+
+  kotlin:
+    name: Kotlin JVM tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Use Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: 'yarn'
+
+      - name: Use Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 17
+          cache: 'gradle'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Kotlin JVM tests
+        working-directory: examples/demo/android
+        run: ./gradlew :react-native-app-auth:test
+
+  swift:
+    name: Swift core tests
+    runs-on: macos-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Use Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Swift core tests
+        run: yarn workspace react-native-app-auth test:swift
+
+      - name: Redirect router tests
+        run: yarn workspace react-native-app-auth test:ios-redirects

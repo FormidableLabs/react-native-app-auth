@@ -1,37 +1,29 @@
-import { withPlugins, createRunOncePlugin } from '@expo/config-plugins';
+import { configPlugins } from './config-plugins';
 import { AppAuthConfigPlugin, AppAuthProps } from './types';
 import { assertSupportedExpoSdk } from './expo-version';
+import { resolveOptions } from './options';
 import { withUrlSchemes } from './ios';
-import { withAppAuthAppBuildGradle, withAppAuthMainActivity } from './android';
+import { withAppAuthAppBuildGradle } from './android';
 
+export { getRedirectUrlScheme } from './options';
+
+const { withPlugins, createRunOncePlugin } = configPlugins;
 const packageJson = require('../../package.json');
-
-export const getRedirectUrlScheme = (redirectUrl?: string): string | undefined => {
-  return redirectUrl?.split(':')[0];
-};
 
 const withAppAuth: AppAuthConfigPlugin = (config, props) => {
   assertSupportedExpoSdk(config);
-  const redirectUrlScheme = getRedirectUrlScheme(props?.redirectUrls?.[0]);
-
-  // Transform redirectUrls configuration to platform-specific format
-  const transformedProps: AppAuthProps = props?.redirectUrls ? {
-    ios: {
-      urlScheme: redirectUrlScheme,
-    },
-    android: {
-      appAuthRedirectScheme: redirectUrlScheme,
-    },
-    ...props,
-  } : (props || {});
+  const { iosUrlScheme, androidRedirectScheme } = resolveOptions(props);
+  const platformProps: AppAuthProps = {
+    ios: { urlScheme: iosUrlScheme },
+    android: { appAuthRedirectScheme: androidRedirectScheme },
+  };
 
   return withPlugins(config, [
     // iOS: an Expo AppDelegate subscriber in the ExpoAdapterRNAppAuth pod forwards redirect URLs.
-    [withUrlSchemes, transformedProps],
+    [withUrlSchemes, platformProps],
 
     // Android
-    [withAppAuthAppBuildGradle, transformedProps],
-    withAppAuthMainActivity,
+    [withAppAuthAppBuildGradle, platformProps],
   ]);
 };
 

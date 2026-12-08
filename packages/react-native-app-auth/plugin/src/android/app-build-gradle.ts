@@ -1,9 +1,10 @@
 import * as fs from 'fs';
-import { AndroidConfig, withDangerousMod, ConfigPlugin } from '@expo/config-plugins';
+import type { ConfigPlugin } from '@expo/config-plugins';
+import { configPlugins } from '../config-plugins';
 import { AppAuthProps } from '../types';
 import { assertSupportedExpoSdk } from '../expo-version';
 
-const codeModAndroid = require('@expo/config-plugins/build/android/codeMod');
+const { AndroidConfig, withDangerousMod } = configPlugins;
 
 const APP_AUTH_PLACEHOLDER_KEY = 'appAuthRedirectScheme';
 
@@ -54,7 +55,7 @@ export const applyAppAuthRedirectSchemeManifestPlaceholder = (
   if (!appAuthRedirectScheme) {
     return contents;
   }
-  const defaultConfig = codeModAndroid.findGradlePluginCodeBlock(maskGradleSyntax(contents, true), 'defaultConfig');
+  const defaultConfig = AndroidConfig.CodeMod.findGradlePluginCodeBlock(maskGradleSyntax(contents, true), 'defaultConfig');
   if (!defaultConfig) {
     throw new Error('react-native-app-auth could not find defaultConfig in app/build.gradle.');
   }
