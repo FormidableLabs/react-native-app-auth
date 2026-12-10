@@ -195,7 +195,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### `iss` is checked
 
-- **What changed:** with discovery, the authorization response's `iss` parameter is checked: it must be present when discovery advertises `authorization_response_iss_parameter_supported`, and must equal the discovered issuer when present. Otherwise the call rejects with `authentication_error` and no code exchange happens. There is no switch. Explicit `serviceConfiguration` endpoints are not checked. On Android, endpoints passed to `prefetchConfiguration` together with an `issuer` are also used by later calls that pass only that `issuer`, so those calls are not checked either.
+- **What changed:** with discovery, the authorization response's `iss` parameter is checked: it must be present when discovery advertises `authorization_response_iss_parameter_supported`, and must equal the discovered issuer when present. Otherwise the call rejects with `authentication_error` and no code exchange happens. There is no switch. Explicit `serviceConfiguration` endpoints are not checked.
 - **Who is affected:** apps whose provider sends a wrong `iss`.
 - **What to do:** nothing for compliant providers. A provider whose discovery publishes a template issuer, such as Microsoft Entra ID's `common` and `organizations` endpoints (`https://login.microsoftonline.com/{tenantid}/v2.0`), does not send `iss` today, so the check does not apply. If it starts sending the tenant's issuer, a discovery config would reject; use explicit `serviceConfiguration` endpoints for such providers, as the [Microsoft Entra ID page](./providers/microsoft-entra-id#multi-tenant-common-organizations) already recommends. Azure AD B2C publishes a different issuer from the URL you pass; that is fine, see [its page](./providers/azure-active-directory-b2c#the-iss-check).
 
@@ -273,7 +273,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Android discovery cache
 
-- **What changed:** an explicit `serviceConfiguration` is always used, even when a discovery document for the issuer is cached, and a document fetched by an insecure call is never served to a secure call.
+- **What changed:** an explicit `serviceConfiguration` is always used, even when a discovery document for the issuer is cached, and a document fetched by an insecure call is never served to a secure call. From 10.1, endpoints passed to `prefetchConfiguration` are not remembered for its `issuer`: a later call that passes only that `issuer` runs discovery and checks `iss`, as on iOS.
 - **Who is affected:** apps mixing explicit endpoints, prefetch and discovery.
 - **What to do:** nothing.
 

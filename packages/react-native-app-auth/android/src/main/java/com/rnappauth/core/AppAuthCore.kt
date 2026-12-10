@@ -88,18 +88,8 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
         is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
       }
     }
-    val explicit = request.serviceConfiguration
-    val issuer = request.issuer
-    if (explicit != null) {
-      // As in 9.x, endpoints given to prefetch are remembered for the issuer when it has none yet.
-      val result = explicitConfiguration(explicit, issuer)
-      if (result is ConfigurationResult.Found && issuer != null) {
-        configurations.putIfAbsent(CacheKey(issuer, request.dangerouslyAllowInsecureHttpRequests), result.configuration)
-      }
-      done(result)
-    } else {
-      configuration(issuer, null, connection, done)
-    }
+    // Explicit endpoints are not cached: they skip the `iss` check, so an issuer-only call discovers.
+    configuration(request.issuer, request.serviceConfiguration, connection, done)
   }
 
   fun register(request: RegisterRequest, reply: Reply) {
@@ -165,8 +155,7 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
       platform.revoke(cached, request, connection, reply::settle)
       return
     }
-    // A cached entry without one may hold endpoints prefetch remembered, which name no revocation
-    // endpoint: discover, and keep that entry for the issuer's other calls.
+    // A cached document without one: discover again, and keep the cached entry for the other calls.
     platform.fetchConfiguration(issuer, connection) { result ->
       when (result) {
         is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))

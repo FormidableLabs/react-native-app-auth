@@ -89,7 +89,6 @@ These options and behaviours apply to one platform only.
 
 - **warmAndPrefetchChrome** - (`boolean`, default `false`) lets [`prefetchConfiguration`](./prefetch) also warm up the browser.
 - The authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales` and `response_mode`, which go to the browser only.
-- Endpoints passed to `prefetchConfiguration` together with an `issuer` are remembered for that issuer, unless a discovered configuration is already cached for it. A later call that passes only that `issuer` uses those endpoints, so its `iss` is not checked either.
 - The browser options are in [Android browser options](#android-browser-options) below.
 
 **iOS**

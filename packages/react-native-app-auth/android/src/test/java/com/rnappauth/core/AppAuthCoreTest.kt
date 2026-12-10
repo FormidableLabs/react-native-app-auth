@@ -296,11 +296,12 @@ class AppAuthCoreTest {
   }
 
   @Test
-  fun prefetchRemembersExplicitEndpointsForTheIssuer() {
+  fun prefetchKeepsNoExplicitEndpointsForTheIssuer() {
+    // Explicit endpoints skip the `iss` check, so an issuer-only call must discover, as on iOS.
     core.prefetchConfiguration(prefetch(serviceConfiguration = endpoints()), Probe("prefetch")::settle)
     core.refresh(refresh(), Probe("refresh")::settle)
-    assertTrue(platform.fetches.isEmpty())
-    assertEquals("explicit:https://explicit.example/authorize", platform.refreshes.single().configuration.native)
+    assertEquals(listOf("https://issuer.example"), platform.fetches.map { it.issuer })
+    assertEquals("discovered:https://issuer.example", platform.refreshes.single().configuration.native)
   }
 
   @Test
@@ -811,18 +812,6 @@ class AppAuthCoreTest {
     core.revoke(revoke(), Probe("revoke")::settle)
     assertEquals(1, platform.fetches.size)
     assertEquals("https://issuer.example/revoke", platform.revocations.single().endpoint)
-  }
-
-  @Test
-  fun endpointsPrefetchRememberedNeitherBlockNorLoseToRevokesDiscovery() {
-    core.prefetchConfiguration(prefetch(serviceConfiguration = endpoints()), Probe("prefetch")::settle)
-    core.revoke(revoke(), Probe("revoke")::settle)
-    assertEquals(1, platform.fetches.size)
-    assertEquals("https://issuer.example/revoke", platform.revocations.single().endpoint)
-    // The remembered endpoints still serve the issuer's other calls.
-    core.refresh(refresh(), Probe("refresh")::settle)
-    assertEquals("explicit:https://explicit.example/authorize", platform.refreshes.single().configuration.native)
-    assertEquals(1, platform.fetches.size)
   }
 
   @Test
