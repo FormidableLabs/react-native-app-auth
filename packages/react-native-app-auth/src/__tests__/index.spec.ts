@@ -258,10 +258,9 @@ describe('AppAuth', () => {
       ).rejects.toThrow('Config error: if provided, tokenEndpointAuthMethod must be a string');
     });
 
-    it('rejects when customHeaders has too few keys', async () => {
-      await expect(
-        register({ ...registerConfig, customHeaders: {} })
-      ).rejects.toThrow();
+    it('accepts customHeaders with no groups, as no custom headers', async () => {
+      await register({ ...registerConfig, customHeaders: {} });
+      expect(mockRegister).toHaveBeenCalledWith(expect.objectContaining({ customHeaders: {} }));
     });
 
     it('rejects when customHeaders has too many keys', async () => {
@@ -471,10 +470,16 @@ describe('AppAuth', () => {
       ).rejects.toThrow('Config error: clientId must be a string');
     });
 
-    it('rejects when customHeaders has too few keys', async () => {
-      await expect(
-        authorize({ ...config, customHeaders: {} })
-      ).rejects.toThrow();
+    it('accepts customHeaders with no groups, as no custom headers', async () => {
+      await authorize({ ...config, customHeaders: {} });
+      expect(mockAuthorize).toHaveBeenCalledWith(expect.objectContaining({ customHeaders: {} }));
+    });
+
+    it.each([5, [], true])('rejects customHeaders given as %j, which is not a map of groups', async customHeaders => {
+      await expect(authorize(unchecked({ ...config, customHeaders }))).rejects.toThrow(
+        'Config error: customHeaders type must be'
+      );
+      expect(mockAuthorize).not.toHaveBeenCalled();
     });
 
     it('rejects when customHeaders has too many keys', async () => {

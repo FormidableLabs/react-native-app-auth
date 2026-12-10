@@ -108,15 +108,11 @@ export const validateHeaders = (headers: unknown): void => {
     return;
   }
 
+  check(typeof headers === 'object' && !Array.isArray(headers), customHeaderTypeErrorMessage);
   const authorizedKeys = ['token', 'authorize', 'register'];
   const keys = Object.keys(headers);
   const correctKeys = keys.filter(key => authorizedKeys.includes(key));
-  check(
-    keys.length <= authorizedKeys.length &&
-      correctKeys.length > 0 &&
-      correctKeys.length === keys.length,
-    customHeaderTypeErrorMessage
-  );
+  check(correctKeys.length === keys.length, customHeaderTypeErrorMessage);
 
   Object.values(headers).forEach((value: unknown) => {
     check(value !== null && typeof value === 'object', customHeaderTypeErrorMessage);
