@@ -232,6 +232,17 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun endpointsWithHostsThatJavaUriCannotNameAreAccepted() {
+    for (endpoint in listOf("http://keycloak_dev:8080/auth", "https://例え.jp/auth")) {
+      val outcomes = mutableListOf<String>()
+      core.prefetchConfiguration(prefetch(serviceConfiguration = ServiceConfigurationRequest(endpoint, endpoint, null, null))) {
+        outcomes += (it as? Settlement.Rejected)?.failure?.message ?: "settled"
+      }
+      assertEquals(endpoint, listOf("settled"), outcomes)
+    }
+  }
+
+  @Test
   fun browserEndpointsMustUseHttpsUnlessInsecureHttpIsAllowed() {
     // (endpoint, insecure, launches)
     val cases =

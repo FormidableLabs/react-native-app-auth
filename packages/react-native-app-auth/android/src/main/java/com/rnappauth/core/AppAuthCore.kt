@@ -397,6 +397,7 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
   /**
    * The first endpoint that is not a URL with a scheme and a host. AppAuth's `Uri.parse` accepts
    * any string, so without this check a bad endpoint fails later, at the step that uses it.
+   * `URI.host` is null for hosts it cannot name (`keycloak_dev`, `例え.jp`), so the authority counts.
    */
   private fun malformedEndpoint(explicit: ServiceConfigurationRequest): String? =
     listOf(
@@ -405,7 +406,7 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
       "registrationEndpoint" to explicit.registrationEndpoint,
       "endSessionEndpoint" to explicit.endSessionEndpoint,
     ).firstOrNull { (_, value) ->
-      value != null && runCatching { URI(value) }.getOrNull().let { it?.scheme == null || it.host == null }
+      value != null && runCatching { URI(value) }.getOrNull().let { it?.scheme == null || it.rawAuthority.isNullOrEmpty() }
     }?.first
 
   private fun run(commands: List<FlowCommand<Call>>) {
