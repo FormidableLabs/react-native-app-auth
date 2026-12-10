@@ -27,18 +27,18 @@ This library depends on the native [AppAuth-iOS](https://github.com/openid/AppAu
 
 #### CocoaPods
 
-CocoaPods installs AppAuth-iOS with the library:
+CocoaPods installs AppAuth-iOS 3.0.0 with the library:
 
 ```sh
 cd ios
 pod install
 ```
 
-If another pod in your app pins AppAuth below 3.0, the install does not resolve.
+3.0.0 is the last AppAuth-iOS release on CocoaPods. `pod install` prints `[!] AppAuth has been deprecated`; the pod still installs and builds, and no action is needed. If another pod in your app pins AppAuth below 3.0, the install does not resolve.
 
 #### Swift Package Manager
 
-React Native 0.87 and later can build an app with Swift Package Manager (SwiftPM) instead of CocoaPods. The library ships `ios/Package.swift`, which React Native's SwiftPM autolinking uses as is. SwiftPM fetches AppAuth-iOS from GitHub, from 3.0.0 up to, but not including, 4.0.0.
+React Native 0.87 and later can build an app with Swift Package Manager (SwiftPM) instead of CocoaPods. The library ships `ios/Package.swift`, which React Native's SwiftPM autolinking uses as is. SwiftPM fetches AppAuth-iOS from GitHub, from 3.0.0 up to, but not including, 4.0.0, so it resolves the latest 3.x release.
 
 Set up SwiftPM with React Native's `spm` command, in the app folder:
 
@@ -48,7 +48,9 @@ npx react-native spm add --deintegrate
 
 `--deintegrate` moves a CocoaPods app to SwiftPM. After you add or upgrade a native library, run `npx react-native spm update`. React Native's SwiftPM guide for your version has the details.
 
-The rest of the setup is the same for both. A bridging header that imports `RNAppAuthAuthorizationFlowManager.h` (step 3) works without changes.
+Another Swift package in the app that depends on AppAuth-iOS shares the same copy. A copy that reaches the app another way, for example a framework you add by hand, is a second copy of AppAuth's classes in one app. Keep one source of AppAuth-iOS.
+
+The rest of the setup is the same for both. To use the library's Objective-C protocol from Swift, `import ReactNativeAppAuth` in `AppDelegate.swift`; a bridging header also works ([step 1](#1-adopt-the-protocol-in-the-appdelegate)).
 
 In an Expo app, the library installs through CocoaPods, as [Expo setup](./expo-setup) describes.
 
@@ -92,7 +94,13 @@ Adding it does no harm.
 
 #### 1. Adopt the protocol in the AppDelegate
 
-The protocol is declared in Objective-C, so a Swift app needs a bridging header:
+The protocol is declared in Objective-C. With Swift Package Manager, make it visible in `AppDelegate.swift` with an import, and skip the bridging header (items 1 and 2):
+
+```swift
+import ReactNativeAppAuth
+```
+
+With CocoaPods, a Swift app needs a bridging header (it also works with Swift Package Manager):
 
 1. Create a header file in your project, for example `AppDelegate+RNAppAuth.h`, containing:
 
