@@ -1,5 +1,5 @@
 import { configPlugins } from './config-plugins';
-import { AppAuthProps } from './types';
+import { AppAuthProps, PlatformProps } from './types';
 
 const { WarningAggregator } = configPlugins;
 
@@ -17,10 +17,6 @@ const KNOWN_KEYS: Record<string, string[]> = {
   android: ['appAuthRedirectScheme'],
 };
 
-export interface ResolvedAppAuthOptions {
-  iosUrlScheme: string;
-  androidRedirectScheme: string;
-}
 
 export const getRedirectUrlScheme = (redirectUrl?: string): string | undefined => {
   return redirectUrl?.split(':')[0];
@@ -75,9 +71,26 @@ const assertCustomScheme = (scheme: string | undefined): string => {
   return scheme;
 };
 
-// Checks the options and returns the scheme each platform registers: the platform's own option if
-// it is set, otherwise the scheme of the first redirect URL.
-export const resolveOptions = (props: unknown): ResolvedAppAuthOptions => {
+const isWebScheme = (scheme: string): boolean => ['http', 'https'].includes(scheme.toLowerCase());
+
+// The schemes of the redirect URLs after the first. An http or https URL is left out: App Links
+// need the manual setup.
+const laterSchemes = (redirectUrls: string[]): string[] =>
+  redirectUrls.slice(1).flatMap(url => {
+    const scheme = getRedirectUrlScheme(url);
+    if (!scheme || !SCHEME_PATTERN.test(scheme)) {
+      throw new Error(
+        `${PLUGIN}: redirectUrls entry ${JSON.stringify(url)} has no valid URL scheme. A scheme starts with a letter and holds only letters, digits, "+", "-" and ".".`
+      );
+    }
+    return isWebScheme(scheme) ? [] : [scheme];
+  });
+
+const unique = (schemes: string[]): string[] => [...new Set(schemes)];
+
+// Checks the options and returns the schemes each platform registers: the scheme of every redirect
+// URL, with the platform's own option, if it is set, in place of the first URL's scheme.
+export const resolveOptions = (props: unknown): PlatformProps => {
   if (props === undefined || props === null) {
     throw new Error(MISSING_SCHEME);
   }
@@ -99,13 +112,20 @@ export const resolveOptions = (props: unknown): ResolvedAppAuthOptions => {
   const redirectUrlScheme = redirectUrls ? assertCustomScheme(getRedirectUrlScheme(redirectUrls[0])) : undefined;
   const iosUrlScheme = assertCustomScheme(iosOverride ?? redirectUrlScheme);
   const androidRedirectScheme = assertCustomScheme(androidOverride ?? redirectUrlScheme);
+  const later = laterSchemes(redirectUrls ?? []);
+  const extraRedirectSchemes = unique(later).filter(scheme => scheme !== androidRedirectScheme);
 
-  if (androidRedirectScheme !== androidRedirectScheme.toLowerCase()) {
-    WarningAggregator.addWarningAndroid(
-      'react-native-app-auth',
-      `The redirect scheme "${androidRedirectScheme}" has upper-case letters. Android matches schemes case-sensitively, so a browser that lower-cases the redirect does not reach the app. Use a lower-case scheme.`
-    );
+  for (const scheme of [androidRedirectScheme, ...extraRedirectSchemes]) {
+    if (scheme !== scheme.toLowerCase()) {
+      WarningAggregator.addWarningAndroid(
+        'react-native-app-auth',
+        `The redirect scheme "${scheme}" has upper-case letters. Android matches schemes case-sensitively, so a browser that lower-cases the redirect does not reach the app. Use a lower-case scheme.`
+      );
+    }
   }
 
-  return { iosUrlScheme, androidRedirectScheme };
+  return {
+    ios: { urlSchemes: unique([iosUrlScheme, ...later]) },
+    android: { appAuthRedirectScheme: androidRedirectScheme, extraRedirectSchemes },
+  };
 };
