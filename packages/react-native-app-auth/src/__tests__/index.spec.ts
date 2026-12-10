@@ -550,6 +550,22 @@ describe('AppAuth', () => {
         }
       );
 
+      it.each(['not json', '[]', '"text"', 'null', '7'])(
+        'rejects additionalParameters.claims %j, which is no JSON object',
+        async claims => {
+          await expect(authorize({ ...config, additionalParameters: { claims } })).rejects.toThrow(
+            'Config error: additionalParameters.claims must be a JSON object'
+          );
+          expect(mockAuthorize).not.toHaveBeenCalled();
+        }
+      );
+
+      it('sends a JSON object claims and claims_locales as they are', () => {
+        const additionalParameters = { claims: '{"id_token":{"acr":{"essential":true}}}', claims_locales: 'en fr' };
+        authorize({ ...config, additionalParameters });
+        expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ additionalParameters }));
+      });
+
       it('keeps the documented state and nonce overrides and other parameters', () => {
         const additionalParameters = { state: 'app-state', nonce: 'app-nonce', prompt: 'login' as const, claims: '{}', Client_ID: 'x' };
         authorize({ ...config, additionalParameters });

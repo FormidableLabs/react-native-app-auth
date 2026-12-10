@@ -147,6 +147,24 @@ class ParametersTest {
     assertEquals(mapOf("audience" to "api"), split.additional)
   }
 
+  /**
+   * AppAuth throws for an additional parameter it takes through its builder. Every one of them that
+   * the config does not already set must go through the builder, or an app that passes it fails.
+   */
+  @Test
+  fun everyParameterAppAuthTakesThroughItsBuilderIsRouted() {
+    val field = net.openid.appauth.AuthorizationRequest::class.java.getDeclaredField("BUILT_IN_PARAMS")
+    field.isAccessible = true
+    @Suppress("UNCHECKED_CAST")
+    val appAuth = field.get(null) as Set<String>
+    val fromConfig = setOf("client_id", "redirect_uri", "response_type", "scope", "code_challenge", "code_challenge_method")
+    // `nonce` also goes through the builder, so that `useNonce: false` can clear it.
+    assertEquals(appAuth - fromConfig, Parameters.AUTHORIZATION_BUILT_IN.toSet() - "nonce")
+    val split = Parameters.splitAuthorization(mapOf("claims" to "{}", "claims_locales" to "en", "audience" to "api"))
+    assertEquals(setOf("claims", "claims_locales"), split.builtIn.keys)
+    assertEquals(mapOf("audience" to "api"), Parameters.forCodeExchange(mapOf("claims" to "{}", "claims_locales" to "en", "audience" to "api")))
+  }
+
   @Test
   fun theCodeExchangeDropsBrowserOnlyParameters() {
     assertEquals(

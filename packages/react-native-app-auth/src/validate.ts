@@ -160,6 +160,22 @@ export const validateAuthorizationParameters = (parameters: unknown): void => {
       `Config error: additionalParameters cannot set "${key}"; the library sends it`
     );
   });
+
+  // OpenID Connect `claims` is a JSON object. Android hands it to AppAuth as one, so both platforms
+  // reject anything else here.
+  const claims = (parameters as Record<string, unknown>).claims;
+  if (typeof claims === 'string') {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(claims);
+    } catch {
+      parsed = undefined;
+    }
+    check(
+      parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed),
+      'Config error: additionalParameters.claims must be a JSON object, such as \'{"id_token":{"acr":null}}\''
+    );
+  }
 };
 
 // null means unset, like an absent value. Both native parsers treat any other string as Basic.

@@ -53,6 +53,7 @@ With `serviceConfiguration`, the authorization response's `iss` parameter is not
   If you pass your own `state` in `additionalParameters`, the library uses it to tell sign-ins apart, so it
   must be different, unguessable and URL-safe every time. A redirect carrying an older `state` is ignored.
   `authorize` rejects `client_id`, `redirect_uri`, `response_type`, `scope`, `code_challenge` and `code_challenge_method` here: the library sends them from the config.
+  `claims` must be a JSON object as a string, such as `JSON.stringify({ id_token: { acr: null } })`. `authorize` rejects any other `claims` value with `configuration_error`, on both platforms.
 - **useNonce** - (`boolean`, default `true`) sends a `nonce`. Set `false` for providers that reject it. To choose the nonce yourself, pass it as `additionalParameters.nonce`.
 - **usePKCE** - (`boolean`, default `true`) sends a PKCE code challenge. Set `false` for providers that reject it.
 - **skipCodeExchange** - (`boolean`, default `false`) returns the authorization code instead of exchanging it for tokens, for apps that exchange the code on their own server.
@@ -88,7 +89,7 @@ These options and behaviours apply to one platform only.
 **Android**
 
 - **warmAndPrefetchChrome** - (`boolean`, default `false`) lets [`prefetchConfiguration`](./prefetch) also warm up the browser.
-- The authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales` and `response_mode`, which go to the browser only.
+- The authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales`, `response_mode`, `claims` and `claims_locales`, which go to the browser only.
 - The browser options are in [Android browser options](#android-browser-options) below.
 
 **iOS**

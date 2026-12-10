@@ -18,6 +18,7 @@
     { "id": "client-auth-method-boolean", "case": "authorize/minimal", "config": { "clientAuthMethod": false }, "request": { "clientAuthMethod": false }, "js": "throws", "android": "rejects", "ios": "rejects" },
     { "id": "client-auth-method-unknown", "case": "authorize/minimal", "config": { "clientAuthMethod": "none" }, "request": { "clientAuthMethod": "none" }, "js": "throws", "android": "accepts", "ios": "accepts" },
     { "id": "scopes-string", "case": "authorize/minimal", "config": { "scopes": "openid profile" }, "request": { "scopes": "openid profile" }, "js": "sends", "android": "rejects", "ios": "rejects" },
+    { "id": "claims-not-a-json-object", "case": "authorize/minimal", "config": { "additionalParameters": { "claims": "not json" } }, "request": { "additionalParameters": { "claims": "not json" } }, "js": "throws", "android": "accepts", "ios": "accepts" },
     { "id": "scopes-absent", "case": "authorize/minimal", "remove": ["scopes"], "js": "sends", "android": "accepts", "ios": "accepts" },
     { "id": "additional-parameter-number", "case": "authorize/minimal", "config": { "additionalParameters": { "prompt": 1 } }, "request": { "additionalParameters": { "prompt": 1 } }, "js": "sends", "android": "rejects", "ios": "rejects" },
     { "id": "refresh-token-number", "case": "refresh/minimal", "arg": 1, "config": { "refreshToken": 5 }, "request": { "refreshToken": 5 }, "js": "sends", "android": "rejects", "ios": "rejects" },

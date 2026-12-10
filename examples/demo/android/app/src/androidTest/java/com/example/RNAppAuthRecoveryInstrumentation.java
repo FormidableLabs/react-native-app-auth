@@ -143,6 +143,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             check(receivers().equals(Collections.singletonList(RECEIVER)), "g the migrated manifest sends the redirect to RNAppAuthRedirectActivity only");
             liveFlows();
             cancelThenAuthorize();
+            claimsReachTheBrowser();
         }
         appAuthManagementActivity();
         if (!legacy) trustedWebActivity();
@@ -288,6 +289,11 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     }
 
     private Result authorize(RNAppAuthModule module, String state, boolean skip, String redirectUrl, boolean authTab, boolean trustedWebActivity) {
+        return authorize(module, state, skip, redirectUrl, authTab, trustedWebActivity, JavaOnlyMap.of("state", state));
+    }
+
+    private Result authorize(RNAppAuthModule module, String state, boolean skip, String redirectUrl, boolean authTab, boolean trustedWebActivity,
+                             JavaOnlyMap additionalParameters) {
         JavaOnlyMap request = JavaOnlyMap.of(
                 "androidTrustedWebActivity", trustedWebActivity,
                 "serviceConfiguration", JavaOnlyMap.of(
@@ -297,7 +303,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 "redirectUrl", redirectUrl,
                 "androidUseAuthTab", authTab,
                 "scopes", com.facebook.react.bridge.JavaOnlyArray.of("profile"),
-                "additionalParameters", JavaOnlyMap.of("state", state),
+                "additionalParameters", additionalParameters,
                 "dangerouslyAllowInsecureHttpRequests", true,
                 "usePKCE", true,
                 "useNonce", true,
@@ -988,6 +994,46 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 }
             }
             return false;
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
+    // ---- (s): claims and claims_locales go to the authorization request ----
+
+    private void claimsReachTheBrowser() throws Exception {
+        clearStash();
+        RNAppAuthModule module = module();
+        String state = "claims-state";
+        String claims = "{\"id_token\":{\"acr\":{\"essential\":true}}}";
+        Result signIn = authorize(module, state, true, REDIRECT, false, false,
+                JavaOnlyMap.of("state", state, "claims", claims, "claims_locales", "en fr"));
+        if (!waitFor(() -> opened(state))) {
+            signIn.waitForSettlement();
+            throw new AssertionError("The browser did not open: " + signIn.error + ": " + signIn.message);
+        }
+        Uri sent = launchFor(state).browserUri();
+        redirect(state, "claims-code");
+        check("claims-code".equals(((ReadableMap) signIn.await()).getString("authorizationCode")) &&
+                        new org.json.JSONObject(claims).toString().equals(new org.json.JSONObject(sent.getQueryParameter("claims")).toString()) &&
+                        "en fr".equals(sent.getQueryParameter("claims_locales")),
+                "s claims and claims_locales in additionalParameters reach the authorization request");
+        waitFor(this::noBrowserStep);
+        activities.skipCreated();
+        module.invalidate();
+    }
+
+    private BrowserLaunch launchFor(String state) {
+        try {
+            java.lang.reflect.Field launch = RNAppAuthActivity.class.getDeclaredField("launch");
+            launch.setAccessible(true);
+            synchronized (activities.created) {
+                for (RNAppAuthActivity activity : activities.created) {
+                    BrowserLaunch current = (BrowserLaunch) launch.get(activity);
+                    if (current != null && state.equals(current.getState())) return current;
+                }
+            }
+            throw new AssertionError("No launch for " + state);
         } catch (ReflectiveOperationException error) {
             throw new AssertionError(error);
         }
