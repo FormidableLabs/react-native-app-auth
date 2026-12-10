@@ -41,6 +41,7 @@ extension TokenFields {
       accessToken: response.accessToken, accessTokenExpirationDate: response.accessTokenExpirationDate,
       idToken: response.idToken, refreshToken: response.refreshToken, tokenType: response.tokenType,
       additionalParameters: response.additionalParameters)
+    self = readingReply()
   }
 }
 

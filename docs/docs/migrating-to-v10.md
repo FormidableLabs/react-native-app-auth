@@ -408,7 +408,7 @@ The `requireActual` spread also keeps `isAppAuthError` real. `isAppAuthError` is
 
 ### A result without a required field rejects
 
-- **What changed:** a token response without `access_token` or `token_type` rejects `authorize` (and a recovered `resumePendingAuthorize`) with `token_exchange_failed`, and `refresh` with `token_refresh_failed`. A `skipCodeExchange` result without `code` rejects with `authentication_failed`. 9.x resolved with `""` on iOS and `null` on Android, except that Android already rejected a missing `token_type`. The front-channel tokens of a `skipCodeExchange` result stay optional.
+- **What changed:** a token response without `access_token` or `token_type` rejects `authorize` (and a recovered `resumePendingAuthorize`) with `token_exchange_failed`, and `refresh` with `token_refresh_failed`. A `skipCodeExchange` result without `code` rejects with `authentication_failed`. 9.x resolved with `""` on iOS and `null` on Android, except that Android already rejected a missing `token_type`. The front-channel tokens of a `skipCodeExchange` result stay optional. From 10.1, a missing or empty `token_type` reads as `Bearer` instead of rejecting, on both platforms.
 - **Who is affected:** apps whose provider omits one of these fields, which RFC 6749 requires.
 - **What to do:** nothing for a provider that follows RFC 6749. Otherwise, handle the rejection, or fix the provider's response.
 

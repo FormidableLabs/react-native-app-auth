@@ -27,11 +27,11 @@ const nextRefreshToken = result.refreshToken ?? '<REFRESH_TOKEN>';
 #### `result`
 
 - **accessToken** - (`string`) the new access token. A response without `access_token` rejects with `token_refresh_failed`.
-- **accessTokenExpirationDate** - (`string`, optional) absent when the response has no `expires_in`. A string `expires_in` gives no date on iOS (the value goes to `additionalParameters`); Android reads it.
+- **accessTokenExpirationDate** - (`string`, optional) absent when the response has no `expires_in`. A numeric string, such as `"3600"`, counts as a number on both platforms. Any other value gives no date.
 - **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response. Always present; empty when there were none.
 - **idToken** - (`string`, optional) absent when the provider returned no new ID token
 - **refreshToken** - (`string`, optional) absent when the provider did not issue a new refresh token. Keep the one you sent.
-- **tokenType** - (`string`) the token type. A response without `token_type` rejects with `token_refresh_failed`. If the provider rotates refresh tokens, the new one is lost with it.
+- **tokenType** - (`string`) the token type. `Bearer` when the response has no `token_type`, or an empty one (RFC 6750).
 
 The refresh request also sends the config's `scopes` and `additionalParameters`, on both platforms.
 

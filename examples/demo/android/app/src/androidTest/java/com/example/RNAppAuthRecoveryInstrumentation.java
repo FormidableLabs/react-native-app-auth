@@ -1125,6 +1125,22 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                     "19 an ID token with another nonce rejects token_exchange_failed");
         }
 
+        // AppAuth fails a reply without token_type and throws on an empty one; the library reads both as Bearer.
+        try (TokenEndpoint endpoint = new TokenEndpoint("{\"access_token\":\"fixture-access-token\",\"expires_in\":\"3600\"}")) {
+            seed(redirect(fixtureConfiguration(endpoint.port()), true, null));
+            ReadableMap tokens = (ReadableMap) resume(module(), false, null, "basic", null, null).await();
+            check("Bearer".equals(tokens.getString("tokenType")) && tokens.getString("accessTokenExpirationDate") != null &&
+                    !tokens.getMap("tokenAdditionalParameters").hasKey("expires_in"),
+                    "20 a reply without token_type and with a string expires_in reads as Bearer with a date");
+        }
+
+        try (TokenEndpoint endpoint = new TokenEndpoint("{\"access_token\":\"fixture-access-token\",\"token_type\":\"\",\"expires_in\":\"soon\"}")) {
+            seed(redirect(fixtureConfiguration(endpoint.port()), true, null));
+            ReadableMap tokens = (ReadableMap) resume(module(), false, null, "basic", null, null).await();
+            check("Bearer".equals(tokens.getString("tokenType")) && !tokens.hasKey("accessTokenExpirationDate"),
+                    "21 a reply with an empty token_type and a non-numeric expires_in reads as Bearer without a date");
+        }
+
         seed(redirect(issRequiredConfiguration(), true, ""));
         Result missingIss = resume(module(), true, null, "basic", null, null);
         missingIss.waitForSettlement();
@@ -1428,6 +1444,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             this(fail, null);
         }
         TokenEndpoint(boolean fail, String idToken) throws Exception {
+            this(fail, idToken, null);
+        }
+        TokenEndpoint(String reply) throws Exception {
+            this(false, null, reply);
+        }
+        TokenEndpoint(boolean fail, String idToken, String reply) throws Exception {
             Thread worker = new Thread(() -> {
                 try (Socket socket = server.accept()) {
                     socket.setSoTimeout(10000);
@@ -1449,7 +1471,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                     }
                     captured = request.append(body).toString();
                     requests.incrementAndGet();
-                    String response = fail ? "{\"error\":\"invalid_grant\"}" :
+                    String response = reply != null ? reply : fail ? "{\"error\":\"invalid_grant\"}" :
                             "{\"access_token\":\"fixture-access-token\",\"token_type\":\"Bearer\",\"expires_in\":3600" +
                                     (idToken == null ? "" : ",\"id_token\":\"" + idToken + "\"") + "}";
                     byte[] bytes = response.getBytes(StandardCharsets.UTF_8);

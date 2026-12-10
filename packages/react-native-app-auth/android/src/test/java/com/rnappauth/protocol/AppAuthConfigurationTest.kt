@@ -9,7 +9,7 @@ class AppAuthConfigurationTest {
   // A matched browser makes AuthorizationService bind the Custom Tabs service, which a token call never uses.
   @Test
   fun tokenCallsMatchNoBrowser() {
-    val matcher = AppAuthRequests.appAuthConfiguration(ConnectionOptions(emptyMap(), 15_000, false)).browserMatcher
+    val matcher = AppAuthRequests.appAuthConfiguration(ConnectionOptions(emptyMap(), 15_000, false), tokenReplies = true).browserMatcher
     val chrome = BrowserDescriptor(Browsers.Chrome.PACKAGE_NAME, Browsers.Chrome.SIGNATURE_SET, "156.0", true)
     assertFalse(matcher.matches(chrome))
     assertFalse(matcher.matches(chrome.changeUseCustomTab(false)))

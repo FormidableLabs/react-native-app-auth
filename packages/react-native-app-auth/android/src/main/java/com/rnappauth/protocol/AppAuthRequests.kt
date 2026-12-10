@@ -143,14 +143,15 @@ internal object AppAuthRequests {
     }
 
   /**
-   * The AppAuth configuration for one token or registration call: its connection and its insecure
-   * mode. The library opens browsers itself, so the call needs none; matching no browser keeps
-   * `AuthorizationService` from binding the Custom Tabs service on every call.
+   * The AppAuth configuration for one token or registration call: its connection, whether it reads
+   * token replies ([TokenReplies]), and its insecure mode. The library opens browsers itself, so the
+   * call needs none; matching no browser keeps `AuthorizationService` from binding the Custom Tabs
+   * service on every call.
    */
-  fun appAuthConfiguration(connection: ConnectionOptions): AppAuthConfiguration =
+  fun appAuthConfiguration(connection: ConnectionOptions, tokenReplies: Boolean): AppAuthConfiguration =
     AppAuthConfiguration.Builder()
       .setBrowserMatcher(NO_BROWSER)
-      .setConnectionBuilder(HttpConnectionBuilder(connection))
+      .setConnectionBuilder(HttpConnectionBuilder(connection, tokenReplies))
       .setSkipIssuerHttpsCheck(connection.allowInsecureHttp)
       .build()
 }
