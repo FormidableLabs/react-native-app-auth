@@ -24,6 +24,7 @@ import com.rnappauth.requests.RegisterRequest
 import com.rnappauth.requests.ResumePendingAuthorizeRequest
 import com.rnappauth.requests.RevokeRequest
 import com.rnappauth.requests.ServiceConfigurationRequest
+import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 
 /** Where a call's result goes: the module adapts it to a React Native promise. */
@@ -382,12 +383,30 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
     }
   }
 
-  private fun explicitConfiguration(explicit: ServiceConfigurationRequest, issuer: String?): ConfigurationResult =
-    try {
+  private fun explicitConfiguration(explicit: ServiceConfigurationRequest, issuer: String?): ConfigurationResult {
+    malformedEndpoint(explicit)?.let { key ->
+      return ConfigurationResult.Failed(Failure(CONFIGURATION_ERROR, "serviceConfiguration.$key is not a URL"))
+    }
+    return try {
       ConfigurationResult.Found(platform.configurationFrom(explicit, issuer))
     } catch (error: IllegalArgumentException) {
       ConfigurationResult.Failed(Failure(CONFIGURATION_ERROR, error.message, error))
     }
+  }
+
+  /**
+   * The first endpoint that is not a URL with a scheme and a host. AppAuth's `Uri.parse` accepts
+   * any string, so without this check a bad endpoint fails later, at the step that uses it.
+   */
+  private fun malformedEndpoint(explicit: ServiceConfigurationRequest): String? =
+    listOf(
+      "authorizationEndpoint" to explicit.authorizationEndpoint,
+      "tokenEndpoint" to explicit.tokenEndpoint,
+      "registrationEndpoint" to explicit.registrationEndpoint,
+      "endSessionEndpoint" to explicit.endSessionEndpoint,
+    ).firstOrNull { (_, value) ->
+      value != null && runCatching { URI(value) }.getOrNull().let { it?.scheme == null || it.host == null }
+    }?.first
 
   private fun run(commands: List<FlowCommand<Call>>) {
     for (command in commands) {

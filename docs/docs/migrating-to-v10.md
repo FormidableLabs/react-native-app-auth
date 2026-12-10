@@ -349,7 +349,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Configuration errors up front
 
-- **What changed:** values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. On iOS a malformed endpoint URL does too. Android does not check endpoint URLs up front: a malformed one fails at the step that uses it, with that step's code. `null` entries in parameter and header maps are dropped.
+- **What changed:** values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. A malformed `serviceConfiguration` endpoint URL does too (on Android from 10.1). `null` entries in parameter and header maps are dropped.
 - **Who is affected:** apps passing loosely typed configs.
 - **What to do:** fix the value the error names.
 

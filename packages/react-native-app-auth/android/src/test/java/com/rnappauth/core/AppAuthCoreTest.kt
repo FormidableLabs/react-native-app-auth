@@ -205,6 +205,33 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun malformedEndpointsRejectWithConfigurationErrorBeforeAnyStep() {
+    val good = "https://explicit.example/page"
+    val cases =
+      listOf(
+        ServiceConfigurationRequest("not a url", good, null, null) to "authorizationEndpoint",
+        ServiceConfigurationRequest(good, "https://explicit.example/a b", null, null) to "tokenEndpoint",
+        ServiceConfigurationRequest(good, good, "explicit.example/register", null) to "registrationEndpoint",
+        ServiceConfigurationRequest(good, good, null, "https://") to "endSessionEndpoint",
+        ServiceConfigurationRequest(good, "http://[::1", null, null) to "tokenEndpoint",
+      )
+    for ((endpoints, key) in cases) {
+      val outcomes = mutableListOf<String>()
+      val collect = { settlement: Settlement ->
+        outcomes += (settlement as? Settlement.Rejected)?.failure?.let { "${it.code}: ${it.message}" } ?: "settled: $settlement"
+      }
+      core.refresh(refresh(serviceConfiguration = endpoints), collect)
+      core.register(register(serviceConfiguration = endpoints), collect)
+      core.authorize(authorize(serviceConfiguration = endpoints), collect)
+      core.logout(logout(serviceConfiguration = endpoints), collect)
+      core.prefetchConfiguration(prefetch(serviceConfiguration = endpoints), collect)
+      assertEquals(List(5) { "${AppAuthCore.CONFIGURATION_ERROR}: serviceConfiguration.$key is not a URL" }, outcomes)
+    }
+    assertTrue(platform.explicitConfigurations.isEmpty())
+    assertTrue(platform.launches.isEmpty())
+  }
+
+  @Test
   fun browserEndpointsMustUseHttpsUnlessInsecureHttpIsAllowed() {
     // (endpoint, insecure, launches)
     val cases =
@@ -242,7 +269,9 @@ class AppAuthCoreTest {
         assertEquals(label, if (launches) 1 else 0, platform.launches.size)
         if (!launches) {
           assertEquals(label, AppAuthCore.CONFIGURATION_ERROR, failure?.code)
-          assertTrue(label, failure?.message?.contains("must use https") == true)
+          // A configured endpoint without a scheme fails the URL check first.
+          val expected = if (!discovered && "://" !in endpoint) "is not a URL" else "must use https"
+          assertTrue(label, failure?.message?.contains(expected) == true)
         }
       }
     }
