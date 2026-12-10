@@ -34,6 +34,7 @@
     "android/src/main/java/com/rnappauth/protocol/Failures.kt",
     "android/src/main/java/com/rnappauth/protocol/Parameters.kt",
     "android/src/main/java/com/rnappauth/protocol/Revocation.kt",
+    "android/src/main/java/com/rnappauth/protocol/TokenReplies.kt",
     "android/src/main/java/com/rnappauth/recovery/RecoveryStash.kt",
     "android/src/main/java/com/rnappauth/requests/RequestParser.kt",
     "android/src/main/java/com/rnappauth/requests/Requests.kt",
