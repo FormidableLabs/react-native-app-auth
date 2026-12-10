@@ -714,6 +714,11 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             Intent fallback = interceptedLaunch(trustedLaunch("twa-fake-state", FAKE_BROWSER), intercepted, recorder);
             check(fallback.getExtras() == null || fallback.getExtras().getBinder(CustomTabsIntent.EXTRA_SESSION) == null,
                     "o a browser without a Custom Tabs service still opens, as a plain Custom Tab");
+            if (chromeService) {
+                warmedCustomTab(intercepted, recorder);
+            } else {
+                skip("t a Custom Tab opens on the warm-up's session (no Chrome Custom Tabs service)");
+            }
             recreatedWhileBinding(intercepted, recorder);
         } finally {
             removeMonitor(monitor);
@@ -938,6 +943,49 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         AuthorizationRequest request = request(fixtureConfiguration(9), state, "stay", null);
         return new BrowserLaunch(FlowKind.Authorize, request.jsonSerializeString(), request.state, BrowserPath.CustomTabs,
                 browser, true, false, true, null);
+    }
+
+    // ---- (t): a plain Custom Tab opens on the warm-up's session, once ----
+
+    private void warmedCustomTab(List<Intent> intercepted, Recorder recorder) throws Exception {
+        RNAppAuthModule warmed = module();
+        Result prefetch = new Result();
+        warmed.prefetchConfiguration(JavaOnlyMap.of(
+                "serviceConfiguration", JavaOnlyMap.of(
+                        "authorizationEndpoint", "http://127.0.0.1:9/authorize",
+                        "tokenEndpoint", "http://127.0.0.1:9/token"),
+                "clientId", "fixture-client",
+                "redirectUrl", REDIRECT,
+                "warmAndPrefetchChrome", true,
+                "androidAllowCustomBrowsers", com.facebook.react.bridge.JavaOnlyArray.of("chromeCustomTab"),
+                "dangerouslyAllowInsecureHttpRequests", true), prefetch.promise);
+        check(Boolean.TRUE.equals(prefetch.await()) && waitFor(this::warmSessionHeld), "t prefetchConfiguration warms up Chrome and holds its session");
+        // The module took the sink; the launches below belong to no flow of it.
+        sink.listen(recorder);
+        Intent sent = interceptedLaunch(plainLaunch("warm-chrome-state", CHROME), intercepted, recorder);
+        Intent next = interceptedLaunch(plainLaunch("unwarmed-chrome-state", CHROME), intercepted, recorder);
+        check(sent.getExtras() != null && sent.getExtras().getBinder(CustomTabsIntent.EXTRA_SESSION) != null &&
+                        !sent.getBooleanExtra(TrustedWebUtils.EXTRA_LAUNCH_AS_TRUSTED_WEB_ACTIVITY, false) &&
+                        (next.getExtras() == null || next.getExtras().getBinder(CustomTabsIntent.EXTRA_SESSION) == null),
+                "t the next Custom Tab in Chrome opens on the warm-up's session, as no TWA, and only that one");
+        warmed.invalidate();
+    }
+
+    private boolean warmSessionHeld() {
+        try {
+            Class<?> holder = Class.forName("com.rnappauth.browser.WarmSession");
+            java.lang.reflect.Field session = holder.getDeclaredField("session");
+            session.setAccessible(true);
+            return session.get(holder.getField("INSTANCE").get(null)) != null;
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
+    private BrowserLaunch plainLaunch(String state, String browser) {
+        AuthorizationRequest request = request(fixtureConfiguration(9), state, "stay", null);
+        return new BrowserLaunch(FlowKind.Authorize, request.jsonSerializeString(), request.state, BrowserPath.CustomTabs,
+                browser, true, false, false, null);
     }
 
     /** Starts [launch], returns the browser intent RNAppAuthActivity sent, and ends the launch. */
