@@ -41,7 +41,9 @@ extension TokenFields {
       extra.removeValue(forKey: "token_type")
     }
     if let raw = extra.removeValue(forKey: "expires_in"), fields.accessTokenExpirationDate == nil,
-      let text = raw as? String, let seconds = Double(text.trimmingCharacters(in: .whitespaces)), seconds.isFinite
+      let text = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+      text.range(of: #"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$"#, options: .regularExpression) != nil,
+      let seconds = Double(text), seconds.isFinite
     {
       fields.accessTokenExpirationDate = now.addingTimeInterval(seconds.rounded(.towardZero))
     }

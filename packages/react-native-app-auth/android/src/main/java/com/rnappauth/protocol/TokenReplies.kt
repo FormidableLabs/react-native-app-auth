@@ -43,11 +43,14 @@ internal object TokenReplies {
     return if (changed) json.toString() else body
   }
 
+  // Kotlin's toDouble also takes "3600d" and Swift's Double takes "0x10"; both platforms take only this.
+  private val DECIMAL = Regex("[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?")
+
   private fun readsAsSeconds(value: Any?): Boolean =
     when (value) {
       is Boolean -> false
       is Number -> true
-      is String -> value.trim().toDoubleOrNull()?.isFinite() == true
+      is String -> DECIMAL.matches(value.trim()) && value.trim().toDouble().isFinite()
       else -> false
     }
 }

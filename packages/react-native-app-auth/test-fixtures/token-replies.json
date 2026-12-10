@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "How both platforms read `token_type` and `expires_in` in a token endpoint reply, for authorize's code exchange and refresh. A `token_type` that is not a non-empty string reads as \"Bearer\" (RFC 6750), and the token additional parameters do not keep it. An `expires_in` that is a number or a numeric string gives the expiration date, that many whole seconds from the reply; any other value gives no date and is not kept either. A reply with `error` is left as it is. Readers: TokenRepliesTest (Kotlin: the reply body Android rewrites before AppAuth parses it) and TokenRepliesTests (Swift: the fields iOS reads after AppAuth parsed it).",
+  "description": "How both platforms read `token_type` and `expires_in` in a token endpoint reply, for authorize's code exchange and refresh. A `token_type` that is not a non-empty string reads as \"Bearer\" (RFC 6750), and the token additional parameters do not keep it. An `expires_in` that is a number, or a string that holds only a decimal number (whitespace around it allowed), gives the expiration date, that many whole seconds from the reply; any other value gives no date and is not kept either. A reply with `error` is left as it is. Readers: TokenRepliesTest (Kotlin: the reply body Android rewrites before AppAuth parses it) and TokenRepliesTests (Swift: the fields iOS reads after AppAuth parsed it).",
   "rows": [
     { "id": "token-type-present", "reply": { "access_token": "a", "token_type": "DPoP", "expires_in": 3600 }, "tokenType": "DPoP", "expiresInSeconds": 3600 },
     { "id": "token-type-absent", "reply": { "access_token": "a", "expires_in": 3600 }, "tokenType": "Bearer", "expiresInSeconds": 3600 },
@@ -10,6 +10,9 @@
     { "id": "expires-in-absent", "reply": { "access_token": "a", "token_type": "Bearer" }, "tokenType": "Bearer", "expiresInSeconds": null },
     { "id": "expires-in-string", "reply": { "access_token": "a", "token_type": "Bearer", "expires_in": "3600" }, "tokenType": "Bearer", "expiresInSeconds": 3600 },
     { "id": "expires-in-decimal", "reply": { "access_token": "a", "token_type": "Bearer", "expires_in": "3600.9" }, "tokenType": "Bearer", "expiresInSeconds": 3600 },
+    { "id": "expires-in-padded", "reply": { "access_token": "a", "token_type": "Bearer", "expires_in": " 3600\n" }, "tokenType": "Bearer", "expiresInSeconds": 3600 },
+    { "id": "expires-in-hex", "reply": { "access_token": "a", "token_type": "Bearer", "expires_in": "0x10" }, "tokenType": "Bearer", "expiresInSeconds": null },
+    { "id": "expires-in-suffixed", "reply": { "access_token": "a", "token_type": "Bearer", "expires_in": "3600d" }, "tokenType": "Bearer", "expiresInSeconds": null },
     { "id": "expires-in-not-a-number", "reply": { "access_token": "a", "token_type": "Bearer", "expires_in": "soon" }, "tokenType": "Bearer", "expiresInSeconds": null },
     { "id": "expires-in-null", "reply": { "access_token": "a", "token_type": "Bearer", "expires_in": null }, "tokenType": "Bearer", "expiresInSeconds": null }
   ]

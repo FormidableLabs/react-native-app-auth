@@ -27,7 +27,7 @@ const nextRefreshToken = result.refreshToken ?? '<REFRESH_TOKEN>';
 #### `result`
 
 - **accessToken** - (`string`) the new access token. A response without `access_token` rejects with `token_refresh_failed`.
-- **accessTokenExpirationDate** - (`string`, optional) absent when the response has no `expires_in`. A numeric string, such as `"3600"`, counts as a number on both platforms. Any other value gives no date.
+- **accessTokenExpirationDate** - (`string`, optional) absent when the response has no `expires_in`. A string that holds only a decimal number, such as `"3600"`, counts as a number on both platforms. Any other value gives no date, except a JSON boolean on iOS, which AppAuth-iOS reads as 0 or 1 second.
 - **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response. Always present; empty when there were none.
 - **idToken** - (`string`, optional) absent when the provider returned no new ID token
 - **refreshToken** - (`string`, optional) absent when the provider did not issue a new refresh token. Keep the one you sent.
