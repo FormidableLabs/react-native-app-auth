@@ -533,8 +533,8 @@ AppAuth-iOS 3.0 and 3.1 can crash on a redirect whose query has a parameter with
 - **CocoaPods and Expo apps:** nothing to do. CocoaPods keeps AppAuth-iOS 3.0.0.
 - **Swift Package Manager:** new in 10.1, on React Native 0.87 and later. See [Manual setup](./usage/manual-setup#swift-package-manager). SwiftPM resolves AppAuth-iOS 3.0.0 up to, but not including, 4.0.0.
 - **Behaviour changes, all small:**
-  - A token response without `token_type`, or with an empty one, gives `tokenType: "Bearer"` instead of rejecting. A numeric-string `expires_in` gives a date on iOS too.
+  - A token response without `token_type`, or with an empty one, gives `tokenType: "Bearer"` instead of rejecting. An `expires_in` string that holds only a decimal number gives a date on iOS too.
   - `authorize` rejects an `additionalParameters.claims` that is not a JSON object with `configuration_error`. On Android, `claims` and `claims_locales` now reach the sign-in.
   - `customHeaders: {}` is accepted as no custom headers.
-  - Android: an explicit `serviceConfiguration` passed to `prefetchConfiguration` is no longer cached under the issuer, and a malformed endpoint rejects with `configuration_error`.
+  - Android: an explicit `serviceConfiguration` passed to `prefetchConfiguration` is no longer cached under the issuer, and a malformed endpoint (one with no scheme or host) rejects with `configuration_error`.
   - Expo: the plugin registers every redirect URL scheme, on iOS and Android.

@@ -24,7 +24,7 @@ const result = await authorize(config);
 By default `authorize` exchanges the authorization code for tokens and resolves an `AuthorizeTokenResult`:
 
 - **accessToken** - (`string`) the access token
-- **accessTokenExpirationDate** - (`string`, optional) the token expiration date. Absent when the token response has no `expires_in`. A numeric string, such as `"3600"`, counts as a number on both platforms. Any other `expires_in` value gives no date.
+- **accessTokenExpirationDate** - (`string`, optional) the token expiration date. Absent when the token response has no `expires_in`. A string that holds only a decimal number, such as `"3600"`, counts as a number on both platforms. Any other `expires_in` value gives no date, except a JSON boolean on iOS, which AppAuth-iOS reads as 0 or 1 second.
 - **authorizeAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response. Always present; empty when there were none.
 - **tokenAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response. Always present; empty when there were none.
 - **idToken** - (`string`, optional) the ID token. Absent when the provider returned none, for example without the `openid` scope.
@@ -110,7 +110,7 @@ In both cases the call rejects with `authentication_error` and the code is never
 
 ## Platform differences
 
-- On Android, the authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales` and `response_mode`. On iOS they are not.
+- On Android, the authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales`, `response_mode`, `claims` and `claims_locales`. On iOS they are not.
 - On iOS with `iosCustomBrowser`, see [Cancelling a flow](#cancelling-a-flow) for what `cancel()` can do.
 
 `dangerouslyAllowInsecureHttpRequests` works the same on both platforms: it covers discovery and the code exchange, not the `authorizationEndpoint` page the browser opens ([network options](./config#network-options)).
