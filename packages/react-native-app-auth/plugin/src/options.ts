@@ -77,7 +77,7 @@ const isWebScheme = (scheme: string): boolean => ['http', 'https'].includes(sche
 // need the manual setup.
 const laterSchemes = (redirectUrls: string[]): string[] =>
   redirectUrls.slice(1).flatMap(url => {
-    const scheme = getRedirectUrlScheme(url);
+    const scheme = url.includes(':') ? getRedirectUrlScheme(url) : undefined;
     if (!scheme || !SCHEME_PATTERN.test(scheme)) {
       throw new Error(
         `${PLUGIN}: redirectUrls entry ${JSON.stringify(url)} has no valid URL scheme. A scheme starts with a letter and holds only letters, digits, "+", "-" and ".".`

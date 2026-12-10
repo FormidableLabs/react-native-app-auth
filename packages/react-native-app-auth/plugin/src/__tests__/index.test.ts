@@ -64,7 +64,7 @@ describe('the redirect scheme', () => {
     ).not.toThrow();
   });
 
-  it.each(['com example:/cb', ':/cb', ''])('refuses the later redirect URL %j, which has no valid scheme', redirectUrl => {
+  it.each(['com example:/cb', ':/cb', '', 'oauthredirect'])('refuses the later redirect URL %j, which has no valid scheme', redirectUrl => {
     expect(() => withAppAuth(config(), { redirectUrls: ['com.example.app:/oauth', redirectUrl] })).toThrow(
       'react-native-app-auth config plugin: redirectUrls entry'
     );

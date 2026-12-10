@@ -221,4 +221,4 @@ The message names the `ExpoAdapterRNAppAuth` pod: the app has no redirect forwar
 
 - Expo SDK 57 or later. For Expo SDK 56 or earlier, use the 8.x release line. 9.x has the same minimums as 10.0.
 - Development builds only. Expo Go is not supported, because sign-in needs native configuration.
-- The plugin registers custom redirect schemes only. It refuses a first redirect URL with an `http` or `https` scheme, or with none, and skips later `http` and `https` URLs. For an https redirect on Android, see [Manual setup](./manual-setup#several-schemes-or-an-https-app-links-redirect); in an Expo app that means writing your own config plugin.
+- The plugin registers custom redirect schemes only. It refuses a first redirect URL with an `http` or `https` scheme, or with none, skips later `http` and `https` URLs, and refuses a later URL without a valid scheme. For an https redirect on Android, see [Manual setup](./manual-setup#several-schemes-or-an-https-app-links-redirect); in an Expo app that means writing your own config plugin.
