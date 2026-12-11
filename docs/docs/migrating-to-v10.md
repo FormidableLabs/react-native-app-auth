@@ -59,6 +59,12 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 - **What to do:** update that pod, or run `pod update AppAuth`. Carthage and hand-linked AppAuth are no longer documented.
 - **Note:** `pod install` prints `[!] AppAuth has been deprecated`. AppAuth-iOS has deprecated its CocoaPods distribution, and 3.0.0 is its last CocoaPods release. The pod still installs and builds; no action is needed.
 
+### Swift Package Manager
+
+- **What changed:** apps in React Native's Swift Package Manager mode (React Native 0.87 and later) can install the library. SwiftPM resolves AppAuth-iOS 3.0.0 up to, but not including, 4.0.0, so it gets AppAuth-iOS releases after 3.0.0. CocoaPods keeps AppAuth-iOS 3.0.0.
+- **Who is affected:** apps that use Swift Package Manager. 9.x needed `spm scaffold` and hand edits there.
+- **What to do:** follow [Manual setup](./usage/manual-setup#swift-package-manager). CocoaPods and Expo apps: nothing.
+
 ### Android build
 
 - **What changed:** the Android module is Kotlin, compiled for Java 17, and uses `androidx.browser` 1.10.0 for the Auth Tab. AppAuth-Android stays at 0.11.1.
@@ -185,6 +191,12 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 - **Who is affected:** Expo apps whose first redirect URL is a web URL.
 - **What to do:** put a custom-scheme redirect URL first, or set up an https (App Links) redirect by hand as in [Manual setup](./usage/manual-setup#several-schemes-or-an-https-app-links-redirect).
 
+### Every redirect URL scheme is registered
+
+- **What changed:** the plugin registers the scheme of every URL in `redirectUrls`, not only the first. On iOS each scheme goes into `Info.plist`. On Android the later schemes go into an intent filter of the library's redirect activity, unless the app's manifest declares that activity itself. 9.x registered only the first scheme. Later `http` or `https` URLs are skipped, and a later entry with no valid scheme, such as `oauthredirect`, stops the prebuild.
+- **Who is affected:** Expo apps with more than one URL in `redirectUrls`.
+- **What to do:** nothing usually. Fix a later entry the prebuild error names.
+
 ## Authorize and the browser
 
 ### Auth Tab by default on Android
@@ -223,6 +235,12 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 - **Who is affected:** apps that pass one of these keys in `additionalParameters`.
 - **What to do:** set them through `clientId`, `redirectUrl` and `scopes`, and leave PKCE to `usePKCE`.
 
+### `claims` must be a JSON object
+
+- **What changed:** `authorize` rejects an `additionalParameters.claims` that is not the JSON text of an object with `configuration_error`, on both platforms. On Android, `claims` and `claims_locales` now reach the sign-in; 9.x Android failed when either was set.
+- **Who is affected:** apps that pass `claims` or `claims_locales`.
+- **What to do:** pass `JSON.stringify` of an object, such as `JSON.stringify({ id_token: { acr: null } })`.
+
 ### Options belong to each call
 
 - **What changed:** headers, timeouts, the insecure flag, the client secret and `clientAuthMethod` apply only to the call they are passed to. A `refresh` during an `authorize` no longer changes that authorize's code exchange.
@@ -237,7 +255,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Header names and values are checked
 
-- **What changed:** `authorize`, `refresh`, `register`, `prefetchConfiguration` and `resumePendingAuthorize` check `customHeaders` and `additionalHeaders` before any request. A header name that is not an HTTP token, or a value with a control character other than tab, rejects the call with `configuration_error`. On Android, such a header crashed the app. A header the Android connection still refuses, such as one with a non-ASCII value, now fails the call instead.
+- **What changed:** `authorize`, `refresh`, `register`, `prefetchConfiguration` and `resumePendingAuthorize` check `customHeaders` and `additionalHeaders` before any request. A header name that is not an HTTP token, or a value with a control character other than tab, rejects the call with `configuration_error`. On Android, such a header crashed the app. A header the Android connection still refuses, such as one with a non-ASCII value, now fails the call instead. An empty `customHeaders: {}` means no custom headers.
 - **Who is affected:** apps that build header names or values from user input or other loose data.
 - **What to do:** send valid header names and values.
 
@@ -273,7 +291,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Android discovery cache
 
-- **What changed:** an explicit `serviceConfiguration` is always used, even when a discovery document for the issuer is cached, and a document fetched by an insecure call is never served to a secure call. From 10.1, endpoints passed to `prefetchConfiguration` are not remembered for its `issuer`: a later call that passes only that `issuer` runs discovery and checks `iss`, as on iOS.
+- **What changed:** an explicit `serviceConfiguration` is always used, even when a discovery document for the issuer is cached, and a document fetched by an insecure call is never served to a secure call. Endpoints passed to `prefetchConfiguration` are not remembered for its `issuer`: a later call that passes only that `issuer` runs discovery and checks `iss`, as on iOS.
 - **Who is affected:** apps mixing explicit endpoints, prefetch and discovery.
 - **What to do:** nothing.
 
@@ -349,7 +367,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Configuration errors up front
 
-- **What changed:** values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. A malformed `serviceConfiguration` endpoint URL does too (on Android from 10.1). `null` entries in parameter and header maps are dropped.
+- **What changed:** values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. A malformed `serviceConfiguration` endpoint URL does too. `null` entries in parameter and header maps are dropped.
 - **Who is affected:** apps passing loosely typed configs.
 - **What to do:** fix the value the error names.
 
@@ -408,8 +426,8 @@ The `requireActual` spread also keeps `isAppAuthError` real. `isAppAuthError` is
 
 ### A result without a required field rejects
 
-- **What changed:** a token response without `access_token` or `token_type` rejects `authorize` (and a recovered `resumePendingAuthorize`) with `token_exchange_failed`, and `refresh` with `token_refresh_failed`. A `skipCodeExchange` result without `code` rejects with `authentication_failed`. 9.x resolved with `""` on iOS and `null` on Android, except that Android already rejected a missing `token_type`. The front-channel tokens of a `skipCodeExchange` result stay optional. From 10.1, a missing or empty `token_type` reads as `Bearer` instead of rejecting, on both platforms.
-- **Who is affected:** apps whose provider omits one of these fields, which RFC 6749 requires.
+- **What changed:** a token response without `access_token` rejects `authorize` (and a recovered `resumePendingAuthorize`) with `token_exchange_failed`, and `refresh` with `token_refresh_failed`. A `skipCodeExchange` result without `code` rejects with `authentication_failed`. 9.x resolved with `""` on iOS and `null` on Android. A missing or empty `token_type` gives `tokenType: "Bearer"` on both platforms (9.x: `""` on iOS, and Android rejected the response). An `expires_in` string that holds only a decimal number gives an expiry date on both platforms. The front-channel tokens of a `skipCodeExchange` result stay optional.
+- **Who is affected:** apps whose provider omits `access_token`, which RFC 6749 requires.
 - **What to do:** nothing for a provider that follows RFC 6749. Otherwise, handle the rejection, or fix the provider's response.
 
 ### Result maps are always present
@@ -527,14 +545,3 @@ The `requireActual` spread also keeps `isAppAuthError` real. `isAppAuthError` is
 AppAuth-iOS 3.0 and 3.1 can crash on a redirect whose query has a parameter without a value (`?flag`). This is upstream behaviour, unchanged by 10.0, and compliant providers do not send such redirects.
 
 :::
-
-## From 10.0 to 10.1
-
-- **CocoaPods and Expo apps:** nothing to do. CocoaPods keeps AppAuth-iOS 3.0.0.
-- **Swift Package Manager:** new in 10.1, on React Native 0.87 and later. See [Manual setup](./usage/manual-setup#swift-package-manager). SwiftPM resolves AppAuth-iOS 3.0.0 up to, but not including, 4.0.0.
-- **Behaviour changes, all small:**
-  - A token response without `token_type`, or with an empty one, gives `tokenType: "Bearer"` instead of rejecting. An `expires_in` string that holds only a decimal number gives a date on iOS too.
-  - `authorize` rejects an `additionalParameters.claims` that is not a JSON object with `configuration_error`. On Android, `claims` and `claims_locales` now reach the sign-in.
-  - `customHeaders: {}` is accepted as no custom headers.
-  - Android: an explicit `serviceConfiguration` passed to `prefetchConfiguration` is no longer cached under the issuer, and a malformed endpoint (one with no scheme or host) rejects with `configuration_error`.
-  - Expo: the plugin registers every redirect URL scheme, on iOS and Android.
