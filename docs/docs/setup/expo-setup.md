@@ -49,7 +49,7 @@ Add the plugin to `app.json` (or `app.config.js`):
 - Example: for `"com.myapp://oauth"`, the scheme is `com.myapp`.
 - `ios.urlScheme` and `android.appAuthRedirectScheme` (optional): a different scheme for one platform. Each one replaces the scheme of the first URL in `redirectUrls`, on its platform only.
 
-On Android, the first scheme goes into the `appAuthRedirectScheme` manifest placeholder, and the later schemes into an intent filter of `com.rnappauth.RNAppAuthRedirectActivity` in the app's `AndroidManifest.xml`. If your manifest already declares that activity, the plugin leaves it alone and warns about the schemes it did not add.
+On Android, the first scheme goes into the `appAuthRedirectScheme` manifest placeholder, and the later schemes into an intent filter of `com.rnappauth.RNAppAuthRedirectActivity` in the app's `AndroidManifest.xml`. The plugin marks its own entry with a `com.rnappauth.expo-plugin` meta-data item. If your manifest, or another plugin, declares that activity without the marker, the plugin leaves that declaration alone and warns about the schemes it did not add.
 
 The plugin checks its options when prebuild starts, and stops with an error when:
 

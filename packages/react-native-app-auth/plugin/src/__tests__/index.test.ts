@@ -138,6 +138,7 @@ describe('the plugin options', () => {
     const [activity] = redirectActivities(manifest);
     expect(redirectActivities(manifest)).toHaveLength(1);
     expect(activity.$['android:exported']).toBe('true');
+    expect(activity['meta-data']).toEqual([{ $: { 'android:name': 'com.rnappauth.expo-plugin', 'android:value': 'true' } }]);
     expect(schemesOf(activity)).toEqual(['com.example.second', 'com.example.third']);
     expect(activity['intent-filter'][0].action[0].$['android:name']).toBe('android.intent.action.VIEW');
     expect(activity['intent-filter'][0].category.map((c: any) => c.$['android:name'])).toEqual([
@@ -172,6 +173,33 @@ describe('the plugin options', () => {
       const result = await androidManifest({ redirectUrls: ['com.example:/cb', 'com.example.second:/cb'] }, manifest);
       expect(redirectActivities(result)).toEqual([own]);
       expect(warn).toHaveBeenCalledWith('react-native-app-auth', expect.stringContaining('com.example.second'));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('leaves an app declaration in the shape the plugin writes, with one scheme or several', async () => {
+    const warn = jest.spyOn(WarningAggregator, 'addWarningAndroid').mockImplementation(() => {});
+    try {
+      const own = {
+        $: { 'android:name': REDIRECT_ACTIVITY, 'android:exported': 'true' },
+        'intent-filter': [
+          {
+            action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+            category: [
+              { $: { 'android:name': 'android.intent.category.DEFAULT' } },
+              { $: { 'android:name': 'android.intent.category.BROWSABLE' } },
+            ],
+            data: [{ $: { 'android:scheme': 'com.example.app-owned' } }],
+          },
+        ],
+      };
+      for (const redirectUrls of [['com.example:/cb'], ['com.example:/cb', 'com.example.second:/cb']]) {
+        const manifest = templateManifest() as any;
+        manifest.manifest.application[0].activity.push(JSON.parse(JSON.stringify(own)));
+        const result = await androidManifest({ redirectUrls }, manifest);
+        expect(redirectActivities(result)).toEqual([own]);
+      }
     } finally {
       warn.mockRestore();
     }

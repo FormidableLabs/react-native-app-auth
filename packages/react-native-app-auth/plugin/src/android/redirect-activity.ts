@@ -5,14 +5,21 @@ import { PlatformProps } from '../types';
 const { AndroidConfig, WarningAggregator, withAndroidManifest } = configPlugins;
 
 type AndroidManifest = AndroidConfigTypes.Manifest.AndroidManifest;
-type ManifestActivity = AndroidConfigTypes.Manifest.ManifestActivity;
+// Expo's activity type has no meta-data children, which the manifest allows.
+type ManifestActivity = AndroidConfigTypes.Manifest.ManifestActivity & {
+  'meta-data'?: AndroidConfigTypes.Manifest.ManifestMetaData[];
+};
 
 const REDIRECT_ACTIVITY = 'com.rnappauth.RNAppAuthRedirectActivity';
 const VIEW = 'android.intent.action.VIEW';
 const CATEGORIES = ['android.intent.category.DEFAULT', 'android.intent.category.BROWSABLE'];
+// Marks the entry this plugin writes, so a declaration the app or another plugin owns is never
+// taken for it, even in the same shape.
+const OWNER_MARKER = 'com.rnappauth.expo-plugin';
 
 const redirectActivity = (schemes: string[]): ManifestActivity => ({
   $: { 'android:name': REDIRECT_ACTIVITY, 'android:exported': 'true' },
+  'meta-data': [{ $: { 'android:name': OWNER_MARKER, 'android:value': 'true' } }],
   'intent-filter': [
     {
       action: [{ $: { 'android:name': VIEW } }],
@@ -22,11 +29,8 @@ const redirectActivity = (schemes: string[]): ManifestActivity => ({
   ],
 });
 
-// The entry this plugin writes: the activity's name and exported flag, and one filter of schemes.
-const isPluginEntry = (activity: ManifestActivity): boolean => {
-  const schemes = (activity['intent-filter']?.[0]?.data ?? []).map(data => data.$['android:scheme'] ?? '');
-  return JSON.stringify(activity) === JSON.stringify(redirectActivity(schemes));
-};
+const isPluginEntry = (activity: ManifestActivity): boolean =>
+  (activity['meta-data'] ?? []).some(entry => entry.$['android:name'] === OWNER_MARKER);
 
 // The library's manifest receives the placeholder's scheme. The later schemes go into the app's
 // manifest as a second intent filter of the same activity, which the manifest merger combines with
