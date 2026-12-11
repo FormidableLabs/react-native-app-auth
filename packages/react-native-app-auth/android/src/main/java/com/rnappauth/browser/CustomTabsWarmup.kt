@@ -33,7 +33,7 @@ internal class CustomTabsWarmup(private val context: Context) {
           client.warmup(0)
           val session = client.newSession(CustomTabsCallback()) ?: return
           if (url != null) session.mayLaunchUrl(Uri.parse(url), null, emptyList<Bundle>())
-          WarmSession.offer(this, browser.packageName, session)
+          publish(this, browser.packageName, session)
         }
 
         override fun onServiceDisconnected(name: ComponentName) = WarmSession.withdraw(this)
@@ -41,6 +41,15 @@ internal class CustomTabsWarmup(private val context: Context) {
     if (CustomTabsClient.bindCustomTabsService(context, browser.packageName, binding)) {
       connection = binding
     }
+  }
+
+  /**
+   * The service callback runs on the main thread, outside [warmUp] and [release], so it offers the
+   * session only while its binding is still the current one.
+   */
+  @Synchronized
+  private fun publish(binding: CustomTabsServiceConnection, browserPackage: String, session: CustomTabsSession) {
+    if (connection === binding) WarmSession.offer(binding, browserPackage, session)
   }
 
   @Synchronized

@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.app.Instrumentation;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -16,6 +17,7 @@ import androidx.browser.auth.AuthTabIntent;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.browser.customtabs.CustomTabsService;
+import androidx.browser.customtabs.CustomTabsServiceConnection;
 import androidx.browser.customtabs.TrustedWebUtils;
 
 import com.facebook.react.bridge.BridgeReactContext;
@@ -716,8 +718,10 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                     "o a browser without a Custom Tabs service still opens, as a plain Custom Tab");
             if (chromeService) {
                 warmedCustomTab(intercepted, recorder);
+                staleWarmupCallbacks();
             } else {
                 skip("t a Custom Tab opens on the warm-up's session (no Chrome Custom Tabs service)");
+                skip("u a warm-up callback for a released or replaced binding offers no session (no Chrome Custom Tabs service)");
             }
             recreatedWhileBinding(intercepted, recorder);
         } finally {
@@ -969,6 +973,85 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                         (next.getExtras() == null || next.getExtras().getBinder(CustomTabsIntent.EXTRA_SESSION) == null),
                 "t the next Custom Tab in Chrome opens on the warm-up's session, as no TWA, and only that one");
         warmed.invalidate();
+    }
+
+    // ---- (u): a warm-up callback that finishes after its binding was released or replaced ----
+
+    private void staleWarmupCallbacks() throws Exception {
+        Class<?> warmupClass = Class.forName("com.rnappauth.browser.CustomTabsWarmup");
+        Object warmup = warmupClass.getDeclaredConstructor(Context.class).newInstance(getTargetContext());
+        java.lang.reflect.Method warmUp = warmupClass.getMethod("warmUp", String.class, List.class);
+        java.lang.reflect.Method release = warmupClass.getMethod("release");
+        java.lang.reflect.Field connection = warmupClass.getDeclaredField("connection");
+        connection.setAccessible(true);
+        List<String> chromeTab = Collections.singletonList("chromeCustomTab");
+        String url = "http://127.0.0.1:9/authorize";
+
+        // A client of Chrome's Custom Tabs service, to run a binding's callback by hand.
+        CountDownLatch connected = new CountDownLatch(1);
+        CustomTabsClient[] client = new CustomTabsClient[1];
+        ComponentName[] component = new ComponentName[1];
+        CustomTabsServiceConnection own = new CustomTabsServiceConnection() {
+            @Override
+            public void onCustomTabsServiceConnected(ComponentName name, CustomTabsClient tabsClient) {
+                component[0] = name;
+                client[0] = tabsClient;
+                connected.countDown();
+            }
+
+            @Override
+            public void onServiceDisconnected(ComponentName name) {}
+        };
+        check(CustomTabsClient.bindCustomTabsService(getTargetContext(), CHROME, own) && connected.await(10, TimeUnit.SECONDS),
+                "u a client of Chrome's Custom Tabs service connects");
+        try {
+            clearWarmSession();
+            runOnMainSync(() -> invoke(warmUp, warmup, url, chromeTab));
+            CustomTabsServiceConnection released = (CustomTabsServiceConnection) connection.get(warmup);
+            runOnMainSync(() -> invoke(release, warmup));
+            clearWarmSession();
+            runOnMainSync(() -> released.onCustomTabsServiceConnected(component[0], client[0]));
+            check(released != null && !warmSessionHeld(), "u a callback that finishes after release() offers no session");
+
+            runOnMainSync(() -> invoke(warmUp, warmup, url, chromeTab));
+            CustomTabsServiceConnection replaced = (CustomTabsServiceConnection) connection.get(warmup);
+            runOnMainSync(() -> invoke(warmUp, warmup, url, chromeTab));
+            Object current = connection.get(warmup);
+            boolean currentOffered = waitFor(() -> {
+                try {
+                    return current != null && warmSessionOwner() == current;
+                } catch (ReflectiveOperationException error) {
+                    throw new AssertionError(error);
+                }
+            });
+            runOnMainSync(() -> replaced.onCustomTabsServiceConnected(component[0], client[0]));
+            check(replaced != null && currentOffered && warmSessionOwner() == current,
+                    "u a callback that finishes after its binding was replaced offers no session");
+        } finally {
+            runOnMainSync(() -> invoke(release, warmup));
+            getTargetContext().unbindService(own);
+            clearWarmSession();
+        }
+    }
+
+    private static void invoke(java.lang.reflect.Method method, Object target, Object... args) {
+        try {
+            method.invoke(target, args);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
+    private void clearWarmSession() throws ReflectiveOperationException {
+        Class<?> holder = Class.forName("com.rnappauth.browser.WarmSession");
+        holder.getMethod("take", String.class).invoke(holder.getField("INSTANCE").get(null), CHROME);
+    }
+
+    private Object warmSessionOwner() throws ReflectiveOperationException {
+        Class<?> holder = Class.forName("com.rnappauth.browser.WarmSession");
+        java.lang.reflect.Field owner = holder.getDeclaredField("owner");
+        owner.setAccessible(true);
+        return owner.get(holder.getField("INSTANCE").get(null));
     }
 
     private boolean warmSessionHeld() {
