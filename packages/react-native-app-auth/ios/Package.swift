@@ -5,7 +5,8 @@
 // React Native links this folder as <app>/build/generated/autolinking/libs/ReactNativeAppAuth and
 // resolves the relative paths below from there: ../../../../xcframeworks is <app>/build/xcframeworks
 // and ../../../ios is <app>/build/generated/ios (the app's Codegen output, RNAppAuthSpec included).
-// The package and product name must equal `swiftpmConfig.name` in package.json.
+// React Native's remote package mode (RN_SPM_REMOTE_URL) has no local xcframeworks package, so it is
+// not supported. The package and product name must equal `swiftpmConfig.name` in package.json.
 import PackageDescription
 
 let reactHeaders: [Target.Dependency] = [

@@ -63,7 +63,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 - **What changed:** apps in React Native's Swift Package Manager mode (React Native 0.87 and later) can install the library. SwiftPM resolves AppAuth-iOS 3.0.0 up to, but not including, 4.0.0, so it gets AppAuth-iOS releases after 3.0.0. CocoaPods keeps AppAuth-iOS 3.0.0.
 - **Who is affected:** apps that use Swift Package Manager. 9.x needed `spm scaffold` and hand edits there.
-- **What to do:** follow [Manual setup](./usage/manual-setup#swift-package-manager). CocoaPods and Expo apps: nothing.
+- **What to do:** follow [Manual setup](./usage/manual-setup#swift-package-manager). The package needs React Native's local binaries, the default of `react-native spm add`; React Native's remote package mode (`RN_SPM_REMOTE_URL`) is not supported. CocoaPods and Expo apps: nothing.
 
 ### Android build
 

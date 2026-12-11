@@ -48,6 +48,8 @@ npx react-native spm add --deintegrate
 
 `--deintegrate` moves a CocoaPods app to SwiftPM. After you add or upgrade a native library, run `npx react-native spm update`. React Native's SwiftPM guide for your version has the details.
 
+The library's package needs React Native's local binaries, which `react-native spm add` uses by default. React Native's remote package mode (`RN_SPM_REMOTE_URL` and `RN_SPM_REMOTE_VERSION`) is not supported.
+
 Another Swift package in the app that depends on AppAuth-iOS shares the same copy. A copy that reaches the app another way, for example a framework you add by hand, is a second copy of AppAuth's classes in one app. Keep one source of AppAuth-iOS.
 
 The rest of the setup is the same for both. To use the library's Objective-C protocol from Swift, `import ReactNativeAppAuth` in `AppDelegate.swift`; a bridging header also works ([step 1](#1-adopt-the-protocol-in-the-appdelegate)).
