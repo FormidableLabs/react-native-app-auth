@@ -108,15 +108,11 @@ export const validateHeaders = (headers: unknown): void => {
     return;
   }
 
+  check(typeof headers === 'object' && !Array.isArray(headers), customHeaderTypeErrorMessage);
   const authorizedKeys = ['token', 'authorize', 'register'];
   const keys = Object.keys(headers);
   const correctKeys = keys.filter(key => authorizedKeys.includes(key));
-  check(
-    keys.length <= authorizedKeys.length &&
-      correctKeys.length > 0 &&
-      correctKeys.length === keys.length,
-    customHeaderTypeErrorMessage
-  );
+  check(correctKeys.length === keys.length, customHeaderTypeErrorMessage);
 
   Object.values(headers).forEach((value: unknown) => {
     check(value !== null && typeof value === 'object', customHeaderTypeErrorMessage);
@@ -164,6 +160,22 @@ export const validateAuthorizationParameters = (parameters: unknown): void => {
       `Config error: additionalParameters cannot set "${key}"; the library sends it`
     );
   });
+
+  // OpenID Connect `claims` is a JSON object. Android hands it to AppAuth as one, so both platforms
+  // reject anything else here.
+  const claims = (parameters as Record<string, unknown>).claims;
+  if (typeof claims === 'string') {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(claims);
+    } catch {
+      parsed = undefined;
+    }
+    check(
+      parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed),
+      'Config error: additionalParameters.claims must be a JSON object, such as \'{"id_token":{"acr":null}}\''
+    );
+  }
 };
 
 // null means unset, like an absent value. Both native parsers treat any other string as Basic.

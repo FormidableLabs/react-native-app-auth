@@ -1,5 +1,6 @@
 package com.rnappauth.core
 
+import com.google.gson.JsonParser
 import com.rnappauth.flow.Delivery
 import com.rnappauth.flow.Failure
 import com.rnappauth.flow.FlowKind
@@ -25,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -205,6 +207,68 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun malformedEndpointsRejectWithConfigurationErrorBeforeAnyStep() {
+    val good = "https://explicit.example/page"
+    val cases =
+      listOf(
+        ServiceConfigurationRequest("not a url", good, null, null) to "authorizationEndpoint",
+        ServiceConfigurationRequest(good, "https://explicit.example/a b", null, null) to "tokenEndpoint",
+        ServiceConfigurationRequest(good, good, "explicit.example/register", null) to "registrationEndpoint",
+        ServiceConfigurationRequest(good, good, null, "https://") to "endSessionEndpoint",
+        ServiceConfigurationRequest(good, "http://[::1", null, null) to "tokenEndpoint",
+      )
+    for ((endpoints, key) in cases) {
+      val outcomes = mutableListOf<String>()
+      val collect = { settlement: Settlement ->
+        outcomes += (settlement as? Settlement.Rejected)?.failure?.let { "${it.code}: ${it.message}" } ?: "settled: $settlement"
+      }
+      core.refresh(refresh(serviceConfiguration = endpoints), collect)
+      core.register(register(serviceConfiguration = endpoints), collect)
+      core.authorize(authorize(serviceConfiguration = endpoints), collect)
+      core.logout(logout(serviceConfiguration = endpoints), collect)
+      core.prefetchConfiguration(prefetch(serviceConfiguration = endpoints), collect)
+      assertEquals(List(5) { "${AppAuthCore.CONFIGURATION_ERROR}: serviceConfiguration.$key is not a URL" }, outcomes)
+    }
+    assertTrue(platform.explicitConfigurations.isEmpty())
+    assertTrue(platform.launches.isEmpty())
+  }
+
+  /** Every row of test-fixtures/endpoint-urls.json, as the token endpoint of refresh and as authorize's endpoint. */
+  @Test
+  fun endpointUrlsFollowTheSharedFixture() {
+    val fixture = JsonParser.parseString(
+      File(System.getProperty("rnappauth.endpointUrls") ?: error("rnappauth.endpointUrls is not set")).readText(),
+    ).asJsonObject
+    val good = "https://explicit.example/page"
+    for (element in fixture.getAsJsonArray("rows")) {
+      val row = element.asJsonObject
+      val (id, url, accepted) = Triple(row.get("id").asString, row.get("url").asString, row.get("accepted").asBoolean)
+      val outcomes = mutableListOf<String>()
+      val collect = { settlement: Settlement ->
+        outcomes += (settlement as? Settlement.Rejected)?.failure?.let { "${it.code}: ${it.message}" } ?: "settled"
+      }
+      val (refreshes, launches) = platform.refreshes.size to platform.launches.size
+      core.refresh(refresh(serviceConfiguration = ServiceConfigurationRequest(good, url, null, null)), collect)
+      core.authorize(authorize(serviceConfiguration = ServiceConfigurationRequest(url, good, null, null), insecure = true), collect)
+      if (accepted) {
+        assertEquals(id, emptyList<String>(), outcomes)
+        assertEquals(id, refreshes + 1, platform.refreshes.size)
+        assertEquals(id, launches + 1, platform.launches.size)
+        platform.refreshes.last().done(Settlement.Success("refreshed"))
+        core.cancel(Probe("cancel")::settle)
+      } else {
+        assertEquals(
+          id,
+          listOf("tokenEndpoint", "authorizationEndpoint").map { "${AppAuthCore.CONFIGURATION_ERROR}: serviceConfiguration.$it is not a URL" },
+          outcomes,
+        )
+        assertEquals(id, refreshes, platform.refreshes.size)
+        assertEquals(id, launches, platform.launches.size)
+      }
+    }
+  }
+
+  @Test
   fun browserEndpointsMustUseHttpsUnlessInsecureHttpIsAllowed() {
     // (endpoint, insecure, launches)
     val cases =
@@ -242,7 +306,9 @@ class AppAuthCoreTest {
         assertEquals(label, if (launches) 1 else 0, platform.launches.size)
         if (!launches) {
           assertEquals(label, AppAuthCore.CONFIGURATION_ERROR, failure?.code)
-          assertTrue(label, failure?.message?.contains("must use https") == true)
+          // A configured endpoint without a scheme fails the URL check first.
+          val expected = if (!discovered && "://" !in endpoint) "is not a URL" else "must use https"
+          assertTrue(label, failure?.message?.contains(expected) == true)
         }
       }
     }
@@ -296,11 +362,12 @@ class AppAuthCoreTest {
   }
 
   @Test
-  fun prefetchRemembersExplicitEndpointsForTheIssuer() {
+  fun prefetchKeepsNoExplicitEndpointsForTheIssuer() {
+    // Explicit endpoints skip the `iss` check, so an issuer-only call must discover, as on iOS.
     core.prefetchConfiguration(prefetch(serviceConfiguration = endpoints()), Probe("prefetch")::settle)
     core.refresh(refresh(), Probe("refresh")::settle)
-    assertTrue(platform.fetches.isEmpty())
-    assertEquals("explicit:https://explicit.example/authorize", platform.refreshes.single().configuration.native)
+    assertEquals(listOf("https://issuer.example"), platform.fetches.map { it.issuer })
+    assertEquals("discovered:https://issuer.example", platform.refreshes.single().configuration.native)
   }
 
   @Test
@@ -811,18 +878,6 @@ class AppAuthCoreTest {
     core.revoke(revoke(), Probe("revoke")::settle)
     assertEquals(1, platform.fetches.size)
     assertEquals("https://issuer.example/revoke", platform.revocations.single().endpoint)
-  }
-
-  @Test
-  fun endpointsPrefetchRememberedNeitherBlockNorLoseToRevokesDiscovery() {
-    core.prefetchConfiguration(prefetch(serviceConfiguration = endpoints()), Probe("prefetch")::settle)
-    core.revoke(revoke(), Probe("revoke")::settle)
-    assertEquals(1, platform.fetches.size)
-    assertEquals("https://issuer.example/revoke", platform.revocations.single().endpoint)
-    // The remembered endpoints still serve the issuer's other calls.
-    core.refresh(refresh(), Probe("refresh")::settle)
-    assertEquals("explicit:https://explicit.example/authorize", platform.refreshes.single().configuration.native)
-    assertEquals(1, platform.fetches.size)
   }
 
   @Test

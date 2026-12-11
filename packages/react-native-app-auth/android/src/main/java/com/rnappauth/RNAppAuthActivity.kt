@@ -19,6 +19,7 @@ import com.rnappauth.browser.BrowserLaunch
 import com.rnappauth.browser.BrowserPath
 import com.rnappauth.browser.BrowserResultSink
 import com.rnappauth.browser.CustomTabsSessionBinding
+import com.rnappauth.browser.WarmSession
 import com.rnappauth.flow.Delivery
 import com.rnappauth.flow.FlowKind
 import com.rnappauth.flow.LaunchFailure
@@ -208,11 +209,15 @@ public class RNAppAuthActivity : ComponentActivity() {
     sink.presented(launch.state, launch.path)
   }
 
-  /** [session] is the Trusted Web Activity's; without one the tab opens as a plain Custom Tab. */
+  /**
+   * [session] is the Trusted Web Activity's; without one the tab opens as a plain Custom Tab, on the
+   * warm-up's session when `prefetchConfiguration` warmed up this browser.
+   */
   private fun openCustomTab(launch: BrowserLaunch, session: CustomTabsSession?) {
     val intent =
       if (launch.customTab) {
-        val builder = if (session != null) CustomTabsIntent.Builder(session) else CustomTabsIntent.Builder()
+        val tabSession = session ?: WarmSession.take(launch.browserPackage)
+        val builder = if (tabSession != null) CustomTabsIntent.Builder(tabSession) else CustomTabsIntent.Builder()
         val customTabs = builder.setEphemeralBrowsingEnabled(launch.ephemeral).build()
         if (session != null) {
           customTabs.intent.putExtra(TrustedWebUtils.EXTRA_LAUNCH_AS_TRUSTED_WEB_ACTIVITY, true)

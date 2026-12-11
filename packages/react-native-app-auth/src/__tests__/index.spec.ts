@@ -258,10 +258,9 @@ describe('AppAuth', () => {
       ).rejects.toThrow('Config error: if provided, tokenEndpointAuthMethod must be a string');
     });
 
-    it('rejects when customHeaders has too few keys', async () => {
-      await expect(
-        register({ ...registerConfig, customHeaders: {} })
-      ).rejects.toThrow();
+    it('accepts customHeaders with no groups, as no custom headers', async () => {
+      await register({ ...registerConfig, customHeaders: {} });
+      expect(mockRegister).toHaveBeenCalledWith(expect.objectContaining({ customHeaders: {} }));
     });
 
     it('rejects when customHeaders has too many keys', async () => {
@@ -471,10 +470,16 @@ describe('AppAuth', () => {
       ).rejects.toThrow('Config error: clientId must be a string');
     });
 
-    it('rejects when customHeaders has too few keys', async () => {
-      await expect(
-        authorize({ ...config, customHeaders: {} })
-      ).rejects.toThrow();
+    it('accepts customHeaders with no groups, as no custom headers', async () => {
+      await authorize({ ...config, customHeaders: {} });
+      expect(mockAuthorize).toHaveBeenCalledWith(expect.objectContaining({ customHeaders: {} }));
+    });
+
+    it.each([5, [], true])('rejects customHeaders given as %j, which is not a map of groups', async customHeaders => {
+      await expect(authorize(unchecked({ ...config, customHeaders }))).rejects.toThrow(
+        'Config error: customHeaders type must be'
+      );
+      expect(mockAuthorize).not.toHaveBeenCalled();
     });
 
     it('rejects when customHeaders has too many keys', async () => {
@@ -544,6 +549,22 @@ describe('AppAuth', () => {
           expect(mockAuthorize).not.toHaveBeenCalled();
         }
       );
+
+      it.each(['not json', '[]', '"text"', 'null', '7'])(
+        'rejects additionalParameters.claims %j, which is no JSON object',
+        async claims => {
+          await expect(authorize({ ...config, additionalParameters: { claims } })).rejects.toThrow(
+            'Config error: additionalParameters.claims must be a JSON object'
+          );
+          expect(mockAuthorize).not.toHaveBeenCalled();
+        }
+      );
+
+      it('sends a JSON object claims and claims_locales as they are', () => {
+        const additionalParameters = { claims: '{"id_token":{"acr":{"essential":true}}}', claims_locales: 'en fr' };
+        authorize({ ...config, additionalParameters });
+        expect(mockAuthorize).toHaveBeenCalledWith(authorizeRequest({ additionalParameters }));
+      });
 
       it('keeps the documented state and nonce overrides and other parameters', () => {
         const additionalParameters = { state: 'app-state', nonce: 'app-nonce', prompt: 'login' as const, claims: '{}', Client_ID: 'x' };

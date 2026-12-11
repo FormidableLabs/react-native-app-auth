@@ -59,7 +59,11 @@ internal data class ConnectionOptions(
  * with `dangerouslyAllowInsecureHttpRequests`. TLS is always verified, also in insecure mode.
  * Redirects are not followed, as in AppAuth's own builder.
  */
-internal class HttpConnectionBuilder(val options: ConnectionOptions) : ConnectionBuilder {
+internal class HttpConnectionBuilder(
+  val options: ConnectionOptions,
+  /** Whether the connections answer a token request, whose reply [TokenReplies] reads first. */
+  private val tokenReplies: Boolean = false,
+) : ConnectionBuilder {
   override fun openConnection(uri: Uri): HttpURLConnection = open(uri.toString())
 
   @Throws(IOException::class)
@@ -87,7 +91,7 @@ internal class HttpConnectionBuilder(val options: ConnectionOptions) : Connectio
         throw IOException("The connection refused the header \"$name\" or its value", error)
       }
     }
-    return connection
+    return if (tokenReplies) TokenReplyConnection(connection) else connection
   }
 
   private companion object {

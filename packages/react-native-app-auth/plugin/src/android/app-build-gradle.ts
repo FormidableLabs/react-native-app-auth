@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import type { ConfigPlugin } from '@expo/config-plugins';
 import { configPlugins } from '../config-plugins';
-import { AppAuthProps } from '../types';
+import { PlatformProps } from '../types';
 import { assertSupportedExpoSdk } from '../expo-version';
 
 const { AndroidConfig, withDangerousMod } = configPlugins;
@@ -63,7 +63,7 @@ export const applyAppAuthRedirectSchemeManifestPlaceholder = (
   return `${contents.slice(0, defaultConfig.start)}${patched}${contents.slice(defaultConfig.end + 1)}`;
 };
 
-export const withAppAuthAppBuildGradle: ConfigPlugin<AppAuthProps | undefined> = (rootConfig, props) =>
+export const withAppAuthAppBuildGradle: ConfigPlugin<PlatformProps> = (rootConfig, props) =>
   withDangerousMod(rootConfig, [
     'android',
     config => {
@@ -79,7 +79,7 @@ export const withAppAuthAppBuildGradle: ConfigPlugin<AppAuthProps | undefined> =
 
       contents = applyAppAuthRedirectSchemeManifestPlaceholder(
         contents,
-        props?.android?.appAuthRedirectScheme
+        props.android.appAuthRedirectScheme
       );
 
       // and finally we write the file back to the disk

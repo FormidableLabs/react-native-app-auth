@@ -619,6 +619,39 @@ final class AppAuthCoreTests: XCTestCase {
     XCTAssertEqual(platform.discoveries.count, 0)
   }
 
+  /// Every row of test-fixtures/endpoint-urls.json, as the token endpoint of refresh and as
+  /// authorize's endpoint: a rejected one fails before the platform sees the endpoints.
+  func testEndpointUrlsFollowTheSharedFixture() throws {
+    let fixture = try XCTUnwrap(loadFixtureJSON("endpoint-urls.json") as? [String: Any])
+    for row in try XCTUnwrap(fixture["rows"] as? [[String: Any]]) {
+      let id = try XCTUnwrap(row["id"] as? String)
+      let url = try XCTUnwrap(row["url"] as? String)
+      let accepted = try XCTUnwrap(row["accepted"] as? Bool)
+      platform = FakePlatform()
+      core = AppAuthCore(platform: platform)
+      let refreshed = Probe("refresh \(id)")
+      var refresh = refreshRequest()
+      refresh.serviceConfiguration = ServiceConfigurationRequest(authorizationEndpoint: "https://a.example/page", tokenEndpoint: url)
+      core.refresh(refresh, reply: refreshed.settle)
+      let authorized = Probe("authorize \(id)")
+      var authorize = authorizeRequest(connection: Connection(dangerouslyAllowInsecureHttpRequests: true))
+      authorize.serviceConfiguration = ServiceConfigurationRequest(authorizationEndpoint: url, tokenEndpoint: "https://t.example/token")
+      core.authorize(authorize, reply: authorized.settle)
+      if accepted {
+        XCTAssertEqual(refreshed.outcome, "pending", id)
+        XCTAssertEqual(authorized.outcome, "pending", id)
+        XCTAssertEqual(platform.refreshes.count, 1, id)
+        XCTAssertEqual(platform.launches.count, 1, id)
+      } else {
+        XCTAssertEqual(refreshed.failure?.message, "serviceConfiguration.tokenEndpoint is not a URL", id)
+        XCTAssertEqual(authorized.failure?.message, "serviceConfiguration.authorizationEndpoint is not a URL", id)
+        XCTAssertEqual([refreshed.code, authorized.code], [ErrorCode.configurationError, ErrorCode.configurationError], id)
+        XCTAssertEqual(platform.explicitConfigurations.count, 0, id)
+        XCTAssertEqual(platform.refreshes.count + platform.launches.count, 0, id)
+      }
+    }
+  }
+
   func testBrowserEndpointsMustUseHttpsUnlessInsecureHttpIsAllowed() {
     // (endpoint, allowInsecureHttp, launches)
     let cases: [(String, Bool, Bool)] = [
@@ -654,7 +687,8 @@ final class AppAuthCoreTests: XCTestCase {
         XCTAssertEqual(platform.launches.count, launches ? 1 : 0, label)
         if !launches {
           XCTAssertEqual(probe.code, ErrorCode.configurationError, label)
-          XCTAssertTrue(probe.failure?.message?.contains("must use https") == true, label)
+          let expected = !discovered && !endpoint.contains("://") ? "is not a URL" : "must use https"
+          XCTAssertTrue(probe.failure?.message?.contains(expected) == true, label)
         }
       }
     }

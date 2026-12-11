@@ -6,7 +6,8 @@ internal object Parameters {
    * Parameters AppAuth's AuthorizationRequest takes through its builder; passing them as additional
    * parameters makes AppAuth throw. They belong to the browser request only.
    */
-  val AUTHORIZATION_BUILT_IN = listOf("display", "login_hint", "prompt", "state", "nonce", "ui_locales", "response_mode")
+  val AUTHORIZATION_BUILT_IN =
+    listOf("display", "login_hint", "prompt", "state", "nonce", "ui_locales", "response_mode", "claims", "claims_locales")
 
   class Split(val builtIn: Map<String, String>, val additional: Map<String, String>)
 

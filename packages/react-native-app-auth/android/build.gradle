@@ -71,6 +71,8 @@ android {
             systemProperty 'rnappauth.flowSequences', file('../test-fixtures/flow-sequences.json').absolutePath
             // The result maps follow the 10.0 column of the result-shape fixture.
             systemProperty 'rnappauth.resultShapes', file('../test-fixtures/result-shapes.json').absolutePath
+            systemProperty 'rnappauth.tokenReplies', file('../test-fixtures/token-replies.json').absolutePath
+            systemProperty 'rnappauth.endpointUrls', file('../test-fixtures/endpoint-urls.json').absolutePath
             // ArchitectureTest reads the sources to check which packages stay free of platform types.
             systemProperty 'rnappauth.mainSources', file('src/main/java').absolutePath
             if (project.hasProperty('rnappauth.flowSeed')) {
@@ -114,4 +116,6 @@ dependencies {
     testImplementation 'org.hamcrest:hamcrest-core:1.3'
     // Reads the request fixture; the android.jar stubs of org.json do not run in JVM tests.
     testImplementation 'com.google.code.gson:gson:2.13.2'
+    // TokenReplies reads replies with org.json, which android.jar only stubs.
+    testImplementation 'org.json:json:20250517'
 }

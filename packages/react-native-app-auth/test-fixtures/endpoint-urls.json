@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Which explicit serviceConfiguration endpoint strings both platforms accept. An endpoint must be an absolute URL with a scheme and a non-empty host; a rejected one fails the call with configuration_error (`serviceConfiguration.<key> is not a URL`) before any network or browser step. On iOS 16 and earlier, Foundation does not parse a non-ASCII host, so pass it in punycode there (the macOS test host parses it as iOS 17 does). Readers: AppAuthCoreTest (Kotlin) and AppAuthCoreTests (Swift), through refresh and authorize.",
+  "rows": [
+    { "id": "empty-host-with-port", "url": "https://:8443/token", "accepted": false },
+    { "id": "relative-path", "url": "oauth/token", "accepted": false },
+    { "id": "scheme-only", "url": "https://", "accepted": false },
+    { "id": "not-a-url", "url": "not a url", "accepted": false },
+    { "id": "underscore-host", "url": "http://keycloak_dev:8080/auth", "accepted": true },
+    { "id": "idn-host", "url": "https://例え.jp/auth", "accepted": true },
+    { "id": "ipv6-literal", "url": "https://[::1]:8443/x", "accepted": true }
+  ]
+}

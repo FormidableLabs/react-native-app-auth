@@ -20,6 +20,7 @@ import net.openid.appauth.RegistrationRequest
 import net.openid.appauth.ResponseTypeValues
 import net.openid.appauth.TokenRequest
 import net.openid.appauth.browser.BrowserMatcher
+import org.json.JSONObject
 
 /** Builds AppAuth's request and configuration objects from parsed requests, as 9.x built them. */
 internal object AppAuthRequests {
@@ -78,6 +79,9 @@ internal object AppAuthRequests {
     parameters.builtIn["nonce"]?.let(builder::setNonce)
     parameters.builtIn["ui_locales"]?.let(builder::setUiLocales)
     parameters.builtIn["response_mode"]?.let(builder::setResponseMode)
+    // JS checks that `claims` is a JSON object.
+    parameters.builtIn["claims"]?.let { builder.setClaims(JSONObject(it)) }
+    parameters.builtIn["claims_locales"]?.let(builder::setClaimsLocales)
     builder.setAdditionalParameters(parameters.additional)
     builder.setCodeVerifier(if (request.usePKCE) CodeVerifierUtil.generateRandomCodeVerifier() else null)
     if (!request.useNonce) {
@@ -143,14 +147,15 @@ internal object AppAuthRequests {
     }
 
   /**
-   * The AppAuth configuration for one token or registration call: its connection and its insecure
-   * mode. The library opens browsers itself, so the call needs none; matching no browser keeps
-   * `AuthorizationService` from binding the Custom Tabs service on every call.
+   * The AppAuth configuration for one token or registration call: its connection, whether it reads
+   * token replies ([TokenReplies]), and its insecure mode. The library opens browsers itself, so the
+   * call needs none; matching no browser keeps `AuthorizationService` from binding the Custom Tabs
+   * service on every call.
    */
-  fun appAuthConfiguration(connection: ConnectionOptions): AppAuthConfiguration =
+  fun appAuthConfiguration(connection: ConnectionOptions, tokenReplies: Boolean): AppAuthConfiguration =
     AppAuthConfiguration.Builder()
       .setBrowserMatcher(NO_BROWSER)
-      .setConnectionBuilder(HttpConnectionBuilder(connection))
+      .setConnectionBuilder(HttpConnectionBuilder(connection, tokenReplies))
       .setSkipIssuerHttpsCheck(connection.allowInsecureHttp)
       .build()
 }

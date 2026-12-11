@@ -1,4 +1,8 @@
 import AppAuth
+#if SWIFT_PACKAGE
+// AppAuth-iOS ships its core classes as a separate module under SwiftPM.
+import AppAuthCore
+#endif
 import AuthenticationServices
 import Foundation
 
@@ -37,6 +41,7 @@ extension TokenFields {
       accessToken: response.accessToken, accessTokenExpirationDate: response.accessTokenExpirationDate,
       idToken: response.idToken, refreshToken: response.refreshToken, tokenType: response.tokenType,
       additionalParameters: response.additionalParameters)
+    self = readingReply()
   }
 }
 
