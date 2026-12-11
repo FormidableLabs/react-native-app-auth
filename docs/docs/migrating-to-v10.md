@@ -367,7 +367,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Configuration errors up front
 
-- **What changed:** values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. A malformed `serviceConfiguration` endpoint URL does too. `null` entries in parameter and header maps are dropped.
+- **What changed:** values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. A `serviceConfiguration` endpoint that is not an absolute URL with a scheme and a host does too, for example `oauth/token` or `https://:8443/token`. On iOS 16 and earlier, pass a non-ASCII host in punycode (`xn--…`). `null` entries in parameter and header maps are dropped.
 - **Who is affected:** apps passing loosely typed configs.
 - **What to do:** fix the value the error names.
 

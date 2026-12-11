@@ -1,5 +1,6 @@
 package com.rnappauth.core
 
+import com.google.gson.JsonParser
 import com.rnappauth.flow.Delivery
 import com.rnappauth.flow.Failure
 import com.rnappauth.flow.FlowKind
@@ -25,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -231,14 +233,38 @@ class AppAuthCoreTest {
     assertTrue(platform.launches.isEmpty())
   }
 
+  /** Every row of test-fixtures/endpoint-urls.json, as the token endpoint of refresh and as authorize's endpoint. */
   @Test
-  fun endpointsWithHostsThatJavaUriCannotNameAreAccepted() {
-    for (endpoint in listOf("http://keycloak_dev:8080/auth", "https://例え.jp/auth")) {
+  fun endpointUrlsFollowTheSharedFixture() {
+    val fixture = JsonParser.parseString(
+      File(System.getProperty("rnappauth.endpointUrls") ?: error("rnappauth.endpointUrls is not set")).readText(),
+    ).asJsonObject
+    val good = "https://explicit.example/page"
+    for (element in fixture.getAsJsonArray("rows")) {
+      val row = element.asJsonObject
+      val (id, url, accepted) = Triple(row.get("id").asString, row.get("url").asString, row.get("accepted").asBoolean)
       val outcomes = mutableListOf<String>()
-      core.prefetchConfiguration(prefetch(serviceConfiguration = ServiceConfigurationRequest(endpoint, endpoint, null, null))) {
-        outcomes += (it as? Settlement.Rejected)?.failure?.message ?: "settled"
+      val collect = { settlement: Settlement ->
+        outcomes += (settlement as? Settlement.Rejected)?.failure?.let { "${it.code}: ${it.message}" } ?: "settled"
       }
-      assertEquals(endpoint, listOf("settled"), outcomes)
+      val (refreshes, launches) = platform.refreshes.size to platform.launches.size
+      core.refresh(refresh(serviceConfiguration = ServiceConfigurationRequest(good, url, null, null)), collect)
+      core.authorize(authorize(serviceConfiguration = ServiceConfigurationRequest(url, good, null, null), insecure = true), collect)
+      if (accepted) {
+        assertEquals(id, emptyList<String>(), outcomes)
+        assertEquals(id, refreshes + 1, platform.refreshes.size)
+        assertEquals(id, launches + 1, platform.launches.size)
+        platform.refreshes.last().done(Settlement.Success("refreshed"))
+        core.cancel(Probe("cancel")::settle)
+      } else {
+        assertEquals(
+          id,
+          listOf("tokenEndpoint", "authorizationEndpoint").map { "${AppAuthCore.CONFIGURATION_ERROR}: serviceConfiguration.$it is not a URL" },
+          outcomes,
+        )
+        assertEquals(id, refreshes, platform.refreshes.size)
+        assertEquals(id, launches, platform.launches.size)
+      }
     }
   }
 

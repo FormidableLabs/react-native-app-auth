@@ -395,9 +395,9 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
   }
 
   /**
-   * The first endpoint that is not a URL with a scheme and a host. AppAuth's `Uri.parse` accepts
-   * any string, so without this check a bad endpoint fails later, at the step that uses it.
-   * `URI.host` is null for hosts it cannot name (`keycloak_dev`, `例え.jp`), so the authority counts.
+   * The first endpoint that is not an absolute URL with a scheme and a host
+   * (test-fixtures/endpoint-urls.json). AppAuth's `Uri.parse` accepts any string, so without this
+   * check a bad endpoint fails later, at the step that uses it.
    */
   private fun malformedEndpoint(explicit: ServiceConfigurationRequest): String? =
     listOf(
@@ -405,9 +405,19 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
       "tokenEndpoint" to explicit.tokenEndpoint,
       "registrationEndpoint" to explicit.registrationEndpoint,
       "endSessionEndpoint" to explicit.endSessionEndpoint,
-    ).firstOrNull { (_, value) ->
-      value != null && runCatching { URI(value) }.getOrNull().let { it?.scheme == null || it.rawAuthority.isNullOrEmpty() }
-    }?.first
+    ).firstOrNull { (_, value) -> value != null && hostOf(value).isNullOrEmpty() }?.first
+
+  /**
+   * The host of an absolute URL. `URI.host` is null for a host it cannot name (`keycloak_dev`,
+   * `例え.jp`), so the host is then read from the authority, without user info and port.
+   */
+  private fun hostOf(value: String): String? {
+    val uri = runCatching { URI(value) }.getOrNull() ?: return null
+    if (uri.scheme == null) return null
+    uri.host?.let { return it }
+    val authority = uri.rawAuthority?.substringAfterLast('@') ?: return null
+    return if (authority.startsWith("[")) authority else authority.substringBeforeLast(':', authority)
+  }
 
   private fun run(commands: List<FlowCommand<Call>>) {
     for (command in commands) {

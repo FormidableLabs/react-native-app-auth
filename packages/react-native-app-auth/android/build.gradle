@@ -72,6 +72,7 @@ android {
             // The result maps follow the 10.0 column of the result-shape fixture.
             systemProperty 'rnappauth.resultShapes', file('../test-fixtures/result-shapes.json').absolutePath
             systemProperty 'rnappauth.tokenReplies', file('../test-fixtures/token-replies.json').absolutePath
+            systemProperty 'rnappauth.endpointUrls', file('../test-fixtures/endpoint-urls.json').absolutePath
             // ArchitectureTest reads the sources to check which packages stay free of platform types.
             systemProperty 'rnappauth.mainSources', file('src/main/java').absolutePath
             if (project.hasProperty('rnappauth.flowSeed')) {
