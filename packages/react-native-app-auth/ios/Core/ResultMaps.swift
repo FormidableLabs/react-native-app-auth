@@ -28,14 +28,38 @@ struct TokenFields {
   }
 }
 
+extension ResultMaps {
+  /// The rejection for a token reply whose `access_token` is no non-empty string, whose
+  /// `refresh_token` is no string, or whose `id_token` is present and no non-empty string
+  /// (test-fixtures/token-replies.json). AppAuth-iOS keeps such a non-string value in the additional
+  /// parameters and leaves the field empty. The message holds nothing of the reply.
+  static func tokenReplyFailure(_ fields: TokenFields, code: String) -> Failure? {
+    let extra = fields.additionalParameters ?? [:]
+    let field: String
+    if fields.accessToken?.isEmpty ?? true {
+      field = "access_token"
+    } else if extra["refresh_token"] != nil {
+      field = "refresh_token"
+    } else if fields.idToken?.isEmpty == true || extra["id_token"] != nil {
+      field = "id_token"
+    } else {
+      return nil
+    }
+    return Failure(code: code, message: "The token response has no valid \(field)")
+  }
+}
+
 extension TokenFields {
   /// The token reply rule both platforms follow (test-fixtures/token-replies.json). AppAuth-iOS keeps
   /// a `token_type` that is no string, and an `expires_in` that is no number, in the additional
   /// parameters. A missing or empty token type reads as "Bearer" (RFC 6750); a numeric-string
-  /// `expires_in` gives the date from `now`; neither key stays in the additional parameters.
+  /// `expires_in` gives the date from `now`; neither key stays in the additional parameters. A null
+  /// or empty `refresh_token` counts as absent.
   func readingReply(at now: Date = Date()) -> TokenFields {
     var fields = self
     var extra = additionalParameters ?? [:]
+    if fields.refreshToken?.isEmpty == true { fields.refreshToken = nil }
+    if extra["refresh_token"] is NSNull { extra.removeValue(forKey: "refresh_token") }
     if fields.tokenType?.isEmpty ?? true {
       fields.tokenType = "Bearer"
       extra.removeValue(forKey: "token_type")

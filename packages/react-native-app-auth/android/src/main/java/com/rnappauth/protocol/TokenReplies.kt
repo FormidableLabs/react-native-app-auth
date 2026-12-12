@@ -3,6 +3,7 @@ package com.rnappauth.protocol
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -13,13 +14,19 @@ import java.security.Permission
  * fails a reply without `token_type` and crashes on an empty one, and fails an `expires_in` it cannot
  * read as a number. So the token endpoint's reply is rewritten before AppAuth parses it: a
  * `token_type` that is no non-empty string becomes "Bearer" (RFC 6750), and an `expires_in` that is
- * no number or numeric string is removed. A reply with `error`, or one that is no JSON object, stays
+ * no number or numeric string is removed. AppAuth throws on an empty token field, outside the call's
+ * callback, and reads JSON null as the string "null", so a bad `access_token`, `refresh_token` or
+ * `id_token` throws [MalformedTokenReply] here instead, which AppAuth hands to the callback. A null or
+ * empty `refresh_token` counts as absent. A reply with `error`, or one that is no JSON object, stays
  * as it is.
  */
 internal object TokenReplies {
   const val DEFAULT_TOKEN_TYPE = "Bearer"
   private const val TOKEN_TYPE = "token_type"
   private const val EXPIRES_IN = "expires_in"
+  private const val ACCESS_TOKEN = "access_token"
+  private const val REFRESH_TOKEN = "refresh_token"
+  private const val ID_TOKEN = "id_token"
   private const val ERROR = "error"
 
   fun read(body: String): String {
@@ -30,7 +37,17 @@ internal object TokenReplies {
         return body
       }
     if (json.has(ERROR)) return body
+    if (!json.isNonEmptyString(ACCESS_TOKEN)) throw MalformedTokenReply(ACCESS_TOKEN)
     var changed = false
+    when (val refresh = json.opt(REFRESH_TOKEN)) {
+      null -> Unit
+      JSONObject.NULL, "" -> {
+        json.remove(REFRESH_TOKEN)
+        changed = true
+      }
+      !is String -> throw MalformedTokenReply(REFRESH_TOKEN)
+    }
+    if (json.has(ID_TOKEN) && !json.isNonEmptyString(ID_TOKEN)) throw MalformedTokenReply(ID_TOKEN)
     val tokenType = json.opt(TOKEN_TYPE)
     if (tokenType !is String || tokenType.isEmpty()) {
       json.put(TOKEN_TYPE, DEFAULT_TOKEN_TYPE)
@@ -43,6 +60,8 @@ internal object TokenReplies {
     return if (changed) json.toString() else body
   }
 
+  private fun JSONObject.isNonEmptyString(key: String): Boolean = (opt(key) as? String)?.isNotEmpty() == true
+
   // Kotlin's toDouble also takes "3600d" and Swift's Double takes "0x10"; both platforms take only this.
   private val DECIMAL = Regex("[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?")
 
@@ -54,6 +73,9 @@ internal object TokenReplies {
       else -> false
     }
 }
+
+/** A token reply whose [field] breaks the rule; the message holds nothing of the reply. */
+internal class MalformedTokenReply(val field: String) : IOException("The token response has no valid $field")
 
 /**
  * The token endpoint's connection, as AppAuth's token request uses it: every call goes to [inner],

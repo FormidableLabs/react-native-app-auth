@@ -3,11 +3,14 @@ package com.rnappauth.protocol
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import net.openid.appauth.AuthorizationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.net.ServerSocket
 import kotlin.concurrent.thread
 
@@ -84,6 +87,20 @@ class TokenRepliesTest {
     assertTrue(rows.isNotEmpty())
     for (row in rows) {
       val id = row.get("id").asString
+      if (row.has("rejects")) {
+        val field = row.get("rejects").asString
+        val thrown = runCatching { replyAsAppAuthReadsIt(200, row.get("reply").toString()) }.exceptionOrNull()
+        assertTrue("$id: $thrown", thrown is IOException)
+        // AppAuth's token request turns an IOException from the connection into this callback error.
+        val error = AuthorizationException.fromTemplate(AuthorizationException.GeneralErrors.NETWORK_ERROR, thrown)
+        for (code in listOf(Failures.TOKEN_EXCHANGE_FAILED, Failures.TOKEN_REFRESH_FAILED)) {
+          val failure = Failures.from(error, code)
+          assertEquals(id, code, failure.code)
+          assertEquals(id, "The token response has no valid $field", failure.message)
+          assertNull(id, failure.nativeError)
+        }
+        continue
+      }
       val read = JsonParser.parseString(replyAsAppAuthReadsIt(200, row.get("reply").toString())).asJsonObject
       val tokenType = read.get("token_type")
       assertTrue(id, tokenType != null && tokenType.isJsonPrimitive && tokenType.asJsonPrimitive.isString)
@@ -95,6 +112,11 @@ class TokenRepliesTest {
         assertEquals(id, expected, seconds(read.get("expires_in")))
       }
       assertEquals(id, "a", read.get("access_token").asString)
+      if (row.has("refreshToken")) {
+        val refresh = row.get("refreshToken").takeUnless { it.isJsonNull }?.asString
+        assertEquals(id, refresh, read.get("refresh_token")?.takeUnless { it.isJsonNull }?.asString)
+        if (refresh == null) assertFalse(id, read.has("refresh_token"))
+      }
     }
   }
 
