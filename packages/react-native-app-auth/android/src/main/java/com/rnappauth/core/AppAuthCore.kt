@@ -427,14 +427,24 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
 
   /**
    * The host of an absolute URL. `URI.host` is null for a host it cannot name (`keycloak_dev`,
-   * `例え.jp`), so the host is then read from the authority, without user info and port.
+   * `例え.jp`), so the host is then read from the authority, without user info and a port of digits;
+   * any other port makes the endpoint malformed.
    */
   private fun hostOf(value: String): String? {
     val uri = runCatching { URI(value) }.getOrNull() ?: return null
     if (uri.scheme == null) return null
     uri.host?.let { return it }
     val authority = uri.rawAuthority?.substringAfterLast('@') ?: return null
-    return if (authority.startsWith("[")) authority else authority.substringBeforeLast(':', authority)
+    val hostEnd =
+      if (authority.startsWith("[")) {
+        authority.indexOf(']') + 1
+      } else {
+        authority.lastIndexOf(':').takeIf { it >= 0 } ?: authority.length
+      }
+    if (hostEnd <= 0) return null
+    val port = authority.substring(hostEnd)
+    if (port.isNotEmpty() && !(port.startsWith(":") && port.drop(1).all { it in '0'..'9' })) return null
+    return authority.substring(0, hostEnd)
   }
 
   private fun run(commands: List<FlowCommand<Call>>) {
