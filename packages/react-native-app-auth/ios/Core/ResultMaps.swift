@@ -30,7 +30,8 @@ struct TokenFields {
 
 extension ResultMaps {
   /// The rejection for a token reply whose `access_token` is no non-empty string, whose
-  /// `refresh_token` is no string, or whose `id_token` is present and no non-empty string
+  /// `refresh_token` is no string, whose `id_token` is present and no non-empty string, or whose
+  /// `token_type` is neither a string nor null
   /// (test-fixtures/token-replies.json). AppAuth-iOS keeps such a non-string value in the additional
   /// parameters and leaves the field empty. The message holds nothing of the reply.
   static func tokenReplyFailure(_ fields: TokenFields, code: String) -> Failure? {
@@ -42,6 +43,8 @@ extension ResultMaps {
       field = "refresh_token"
     } else if fields.idToken?.isEmpty == true || extra["id_token"] != nil {
       field = "id_token"
+    } else if extra["token_type"] != nil {
+      field = "token_type"
     } else {
       return nil
     }
@@ -52,7 +55,8 @@ extension ResultMaps {
 extension TokenFields {
   /// The token reply rule both platforms follow (test-fixtures/token-replies.json). AppAuth-iOS keeps
   /// a `token_type` that is no string, and an `expires_in` that is no number, in the additional
-  /// parameters. A missing or empty token type reads as "Bearer" (RFC 6750); a numeric-string
+  /// parameters. A missing, null or empty token type reads as "Bearer" (RFC 6750), and another
+  /// non-string one stays for `ResultMaps.tokenReplyFailure`; a numeric-string
   /// `expires_in` gives the date from `now`; neither key stays in the additional parameters. A null
   /// or empty `refresh_token` counts as absent.
   func readingReply(at now: Date = Date()) -> TokenFields {
@@ -62,7 +66,7 @@ extension TokenFields {
     if extra["refresh_token"] is NSNull { extra.removeValue(forKey: "refresh_token") }
     if fields.tokenType?.isEmpty ?? true {
       fields.tokenType = "Bearer"
-      extra.removeValue(forKey: "token_type")
+      if extra["token_type"] is NSNull { extra.removeValue(forKey: "token_type") }
     }
     if let raw = extra.removeValue(forKey: "expires_in"), fields.accessTokenExpirationDate == nil,
       let text = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),

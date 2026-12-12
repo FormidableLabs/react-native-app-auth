@@ -13,10 +13,10 @@ import java.security.Permission
  * The token reply rule both platforms follow (test-fixtures/token-replies.json). AppAuth-Android
  * fails a reply without `token_type` and crashes on an empty one, and fails an `expires_in` it cannot
  * read as a number. So the token endpoint's reply is rewritten before AppAuth parses it: a
- * `token_type` that is no non-empty string becomes "Bearer" (RFC 6750), and an `expires_in` that is
+ * `token_type` that is absent, null or empty becomes "Bearer" (RFC 6750), and an `expires_in` that is
  * no number or numeric string is removed. AppAuth throws on an empty token field, outside the call's
- * callback, and reads JSON null as the string "null", so a bad `access_token`, `refresh_token` or
- * `id_token` throws [MalformedTokenReply] here instead, which AppAuth hands to the callback. A null or
+ * callback, and reads JSON null as the string "null", so a bad `access_token`, `refresh_token`,
+ * `id_token` or non-string `token_type` throws [MalformedTokenReply] here instead, which AppAuth hands to the callback. A null or
  * empty `refresh_token` counts as absent. A reply with `error`, or one that is no JSON object, stays
  * as it is.
  */
@@ -49,9 +49,11 @@ internal object TokenReplies {
     }
     if (json.has(ID_TOKEN) && !json.isNonEmptyString(ID_TOKEN)) throw MalformedTokenReply(ID_TOKEN)
     val tokenType = json.opt(TOKEN_TYPE)
-    if (tokenType !is String || tokenType.isEmpty()) {
+    if (tokenType == null || tokenType == JSONObject.NULL || tokenType == "") {
       json.put(TOKEN_TYPE, DEFAULT_TOKEN_TYPE)
       changed = true
+    } else if (tokenType !is String) {
+      throw MalformedTokenReply(TOKEN_TYPE)
     }
     if (json.has(EXPIRES_IN) && !readsAsSeconds(json.opt(EXPIRES_IN))) {
       json.remove(EXPIRES_IN)

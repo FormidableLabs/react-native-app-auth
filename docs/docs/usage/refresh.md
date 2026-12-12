@@ -31,7 +31,7 @@ const nextRefreshToken = result.refreshToken ?? '<REFRESH_TOKEN>';
 - **additionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response. Always present; empty when there were none.
 - **idToken** - (`string`, optional) absent when the provider returned no new ID token
 - **refreshToken** - (`string`, optional) absent when the provider did not issue a new refresh token. Keep the one you sent.
-- **tokenType** - (`string`) the token type. `Bearer` when the response has no `token_type`, or an empty one (RFC 6750).
+- **tokenType** - (`string`) the token type. `Bearer` when the response has no `token_type`, or a null or empty one (RFC 6750). A `token_type` that is neither a string nor null rejects with `token_refresh_failed`.
 
 The refresh request also sends the config's `scopes` and `additionalParameters`, on both platforms.
 
