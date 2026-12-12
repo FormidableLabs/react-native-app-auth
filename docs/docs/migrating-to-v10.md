@@ -249,7 +249,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Both header options on both platforms
 
-- **What changed:** `additionalHeaders` now applies on Android and `customHeaders` on iOS. When both set a header, `customHeaders` wins.
+- **What changed:** `additionalHeaders` now applies on Android and `customHeaders` on iOS. When both set a header, `customHeaders` wins. Discovery for `refresh` and `register` gets only `additionalHeaders`: `customHeaders.token` and `customHeaders.register` go only to their endpoint (9.x on Android also sent them to discovery).
 - **Who is affected:** apps that set a header option for one platform only.
 - **What to do:** check those headers are fine on the other platform.
 

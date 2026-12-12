@@ -109,6 +109,43 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun refreshAndRegisterDiscoverWithoutTheirEndpointHeaders() {
+    val custom =
+      CustomHeaders(
+        mapOf("X-Endpoint" to "authorize"),
+        mapOf("X-Endpoint" to "token", "X-Token" to "t"),
+        mapOf("X-Endpoint" to "register", "X-Register" to "r"),
+      )
+    val additional = mapOf("X-Every" to "e", "X-Endpoint" to "additional")
+    core.refresh(
+      refresh(issuer = "https://refresh.example", customHeaders = custom, timeoutSeconds = 7.0, insecure = true)
+        .copy(additionalHeaders = additional),
+      Probe("refresh")::settle,
+    )
+    core.register(
+      register(customHeaders = custom).copy(
+        issuer = "https://register.example",
+        additionalHeaders = additional,
+        connectionTimeoutMillis = 7000.0,
+        dangerouslyAllowInsecureHttpRequests = true,
+      ),
+      Probe("register")::settle,
+    )
+
+    assertEquals(listOf("https://refresh.example", "https://register.example"), platform.fetches.map { it.issuer })
+    val discovery = ConnectionOptions(additional, 7000, true)
+    assertEquals(listOf(discovery, discovery), platform.fetches.map { it.connection })
+    assertEquals(
+      ConnectionOptions(mapOf("X-Every" to "e", "X-Endpoint" to "token", "X-Token" to "t"), 7000, true),
+      platform.refreshes.single().connection,
+    )
+    assertEquals(
+      ConnectionOptions(mapOf("X-Every" to "e", "X-Endpoint" to "register", "X-Register" to "r"), 7000, true),
+      platform.registrations.single().connection,
+    )
+  }
+
+  @Test
   fun theExchangeUsesTheAuthorizeTimeout() {
     // 9.x ignored connectionTimeoutSeconds on the live exchange and used 15 s connect, 10 s read.
     core.authorize(authorize(timeoutSeconds = 3.0), Probe("authorize")::settle)

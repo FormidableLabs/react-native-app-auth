@@ -44,8 +44,10 @@ final class AppAuthCoreTests: XCTestCase {
     core.register(RegisterRequest(issuer: "https://issuer.example", connection: connection, redirectUrls: ["x:/cb"]), reply: { _ in })
     core.logout(logoutRequest(), reply: { _ in })
 
+    // Discovery for refresh and register carries additionalHeaders only: their endpoint's group is for
+    // the POST.
     XCTAssertEqual(platform.discoveries.map(\.connection.headers), [
-      ["h": "authorize", "shared": "yes"], ["h": "token", "shared": "yes"], ["h": "register", "shared": "yes"], [:],
+      ["h": "authorize", "shared": "yes"], ["h": "all", "shared": "yes"], ["h": "all", "shared": "yes"], [:],
     ])
     XCTAssertEqual(platform.discoveries.map(\.connection.timeout), [12, 12, 12, 60])
     XCTAssertEqual(platform.exchanges[0].connection.headers, ["h": "token", "shared": "yes"])

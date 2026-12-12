@@ -93,6 +93,8 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
     configuration(request.issuer, request.serviceConfiguration, connection, done)
   }
 
+  // Refresh and register discover with the call's additional headers, timeout and http rule; their
+  // endpoint's customHeaders group goes only on the POST.
   fun register(request: RegisterRequest, reply: Reply) {
     val connection =
       ConnectionOptions.of(
@@ -102,7 +104,15 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
         request.connectionTimeoutMillis,
         request.dangerouslyAllowInsecureHttpRequests,
       )
-    configuration(request.issuer, request.serviceConfiguration, connection) { result ->
+    val discovery =
+      ConnectionOptions.of(
+        null,
+        null,
+        request.additionalHeaders,
+        request.connectionTimeoutMillis,
+        request.dangerouslyAllowInsecureHttpRequests,
+      )
+    configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
       when (result) {
         is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
         is ConfigurationResult.Found -> platform.register(result.configuration, request, connection, reply::settle)
@@ -119,7 +129,15 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
         request.connectionTimeoutMillis,
         request.dangerouslyAllowInsecureHttpRequests,
       )
-    configuration(request.issuer, request.serviceConfiguration, connection) { result ->
+    val discovery =
+      ConnectionOptions.of(
+        null,
+        null,
+        request.additionalHeaders,
+        request.connectionTimeoutMillis,
+        request.dangerouslyAllowInsecureHttpRequests,
+      )
+    configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
       when (result) {
         is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
         is ConfigurationResult.Found -> platform.refresh(result.configuration, request, connection, reply::settle)

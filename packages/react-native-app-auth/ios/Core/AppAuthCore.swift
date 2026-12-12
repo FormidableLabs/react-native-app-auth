@@ -55,10 +55,13 @@ final class AppAuthCore {
   /// Whether background work is open, for tests.
   var openBackgroundWork: Int { backgroundWork.count }
 
+  // Refresh and register discover with the call's additional headers, timeout and http rule; their
+  // endpoint's customHeaders group goes only on the POST.
   func register(_ request: RegisterRequest, reply: @escaping Reply) {
     let connection = ConnectionOptions.of(.register, request.connection)
+    let discovery = ConnectionOptions.of(nil, request.connection)
     network("register", reply) { [weak self] done in
-      self?.configuration(request.issuer, request.serviceConfiguration, connection) { result in
+      self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
         switch result {
         case .failed(let failure):
           done(.rejected(failure))
@@ -71,8 +74,9 @@ final class AppAuthCore {
 
   func refresh(_ request: RefreshRequest, reply: @escaping Reply) {
     let connection = ConnectionOptions.of(.token, request.connection)
+    let discovery = ConnectionOptions.of(nil, request.connection)
     network("refresh", reply) { [weak self] done in
-      self?.configuration(request.issuer, request.serviceConfiguration, connection) { result in
+      self?.configuration(request.issuer, request.serviceConfiguration, discovery) { result in
         switch result {
         case .failed(let failure):
           done(.rejected(failure))
