@@ -304,7 +304,7 @@ export type ErrorCode =
 export interface AppAuthError extends Error {
   /** One of the codes in `ErrorCode`, or any other `error` string the provider returned. */
   code: ErrorCode | (string & {});
-  /** The underlying platform error, when there is one. On iOS an HTTP error gives `HTTP status <code>`, not the response body. */
+  /** The underlying platform error, when there is one. Never the provider's response body: on iOS an HTTP error gives `HTTP status <code>`, on Android a reply that is not JSON gives `The response is not valid JSON`. */
   nativeError?: string;
 }
 
