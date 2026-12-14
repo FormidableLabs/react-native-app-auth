@@ -186,7 +186,9 @@ final class ErrorMappingTests: XCTestCase {
 
   /// AppAuth-iOS puts the whole HTTP response body in the underlying error of the remote-http
   /// domain (`OIDErrorUtilities HTTPErrorWithHTTPResponse:data:`), for discovery, the token
-  /// request and registration, with or without an OAuth error.
+  /// request and registration, with or without an OAuth error. For a 4xx reply whose `error` is
+  /// not a string, AppAuth also copies that body into the outer description
+  /// (`OIDErrorUtilities OAuthErrorWithDomain:OAuthResponse:underlyingError:`).
   func testAnHttpErrorBodyNeverReachesTheRejection() {
     let marker = "BODY-ONLY-MARKER"
     let body = "<html>\(marker) session=abc</html>"
@@ -199,11 +201,17 @@ final class ErrorMappingTests: XCTestCase {
       underlyingDomain: ErrorMapping.httpDomain, underlyingCode: 400)
     // The HTTP error itself, with the body as its description.
     let bare = ErrorFields(domain: ErrorMapping.httpDomain, code: 500, description: body)
+    let nonStringError = "{\"error\":42,\"detail\":\"\(marker)\"}"
+    let notOAuth = ErrorFields(
+      domain: ErrorMapping.generalDomain, code: -5, description: nonStringError,
+      underlying: nonStringError, underlyingDomain: ErrorMapping.httpDomain, underlyingCode: 400)
     let failures = [
       ErrorMapping.failure(server, fallback: ErrorMapping.tokenExchangeFailed),
       ErrorMapping.failure(oauth, fallback: ErrorMapping.tokenRefreshFailed),
       ErrorMapping.discovery(server),
       ErrorMapping.failure(bare, fallback: ErrorMapping.registrationFailed),
+      ErrorMapping.failure(notOAuth, fallback: ErrorMapping.tokenRefreshFailed),
+      ErrorMapping.failure(notOAuth, fallback: ErrorMapping.registrationFailed),
     ]
     for failure in failures {
       XCTAssertFalse("\(failure)".contains(marker), "\(failure)")
@@ -212,6 +220,8 @@ final class ErrorMappingTests: XCTestCase {
     XCTAssertEqual(failures[1], Failure(code: "invalid_grant", message: "The code expired", nativeError: "HTTP status 400"))
     XCTAssertEqual(failures[2].nativeError, "HTTP status 502")
     XCTAssertEqual(failures[3], Failure(code: "registration_failed", message: "HTTP status 500"))
+    XCTAssertEqual(failures[4], Failure(code: "token_refresh_failed", message: "HTTP status 400", nativeError: "HTTP status 400"))
+    XCTAssertEqual(failures[5], Failure(code: "registration_failed", message: "HTTP status 400", nativeError: "HTTP status 400"))
   }
 
   func testDiscoveryIsAlwaysAFetchError() {

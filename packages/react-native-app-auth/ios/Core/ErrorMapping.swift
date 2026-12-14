@@ -153,10 +153,14 @@ enum ErrorMapping {
 
   /// The provider's `error_description` when it sent one, else AppAuth's description (9.x). An
   /// error of AppAuth's HTTP domain has the response body as its description, so it gets
-  /// `httpSummary` instead.
+  /// `httpSummary` instead, as does an error that repeats that description: AppAuth's error for a
+  /// 4xx reply whose `error` is not a string.
   static func message(_ error: ErrorFields) -> String? {
     if let description = error.oauthErrorDescription { return description }
     if error.domain == httpDomain { return httpSummary(error.code) }
+    if error.underlyingDomain == httpDomain, let status = error.underlyingCode, error.description == error.underlying {
+      return httpSummary(status)
+    }
     return error.description ?? error.oauthError
   }
 
