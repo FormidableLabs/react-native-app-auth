@@ -22,11 +22,11 @@ internal object Failures {
   /**
    * The OAuth error is the code when the provider sent one; otherwise [fallbackCode]. The message is
    * AppAuth's, and the cause's message becomes `error.nativeError` in JS ([UNPARSABLE_REPLY] for a
-   * reply AppAuth could not parse). A [MalformedReply] gives [fallbackCode] and its own message.
+   * reply AppAuth could not parse). A [RejectedReply] gives [fallbackCode] and its own message.
    */
   fun from(error: AuthorizationException, fallbackCode: String): Failure {
-    val malformed = error.cause as? MalformedReply
-    if (malformed != null) return Failure(fallbackCode, malformed.message, error)
+    val rejected = error.cause as? RejectedReply
+    if (rejected != null) return Failure(fallbackCode, rejected.message, error, rejected.nativeError)
     return Failure(
       code = error.error ?: fallbackCode,
       message = error.localizedMessage ?: error.error,

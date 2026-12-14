@@ -84,10 +84,41 @@ class TokenRepliesTest {
   }
 
   @Test
+  fun otherErrorStatusRepliesRejectWithTheirStatus() {
+    // AppAuth reads the body of any error status, and one without `error` as a token response.
+    val emptyToken = """{"token_type":"Bearer","access_token":""}"""
+    val replies =
+      listOf(
+        400 to emptyToken,
+        500 to emptyToken,
+        500 to """{"access_token":"a","token_type":"Bearer"}""",
+        400 to """{"error":42}""",
+        400 to """{"error":null}""",
+        400 to """{"error":""}""",
+        500 to """{"error":"invalid_grant"}""",
+        502 to "<html>Bad gateway</html>",
+        503 to "",
+      )
+    for ((status, reply) in replies) {
+      val thrown = runCatching { replyAsAppAuthReadsIt(status, reply) }.exceptionOrNull()
+      assertTrue("$status $reply: $thrown", thrown is IOException)
+      val error = AuthorizationException.fromTemplate(AuthorizationException.GeneralErrors.NETWORK_ERROR, thrown)
+      for (code in listOf(Failures.TOKEN_EXCHANGE_FAILED, Failures.TOKEN_REFRESH_FAILED)) {
+        val failure = Failures.from(error, code)
+        assertEquals("$status $reply", code, failure.code)
+        assertEquals("$status $reply", "HTTP status $status", failure.message)
+        assertEquals("$status $reply", "HTTP status $status", failure.nativeError)
+      }
+    }
+  }
+
+  @Test
   fun errorRepliesAndOtherCallsStayAsSent() {
     val error = """{"error":"invalid_grant"}"""
     assertEquals(error, replyAsAppAuthReadsIt(200, error))
     assertEquals(error, replyAsAppAuthReadsIt(400, error))
+    val clientError = """{"error":"invalid_client","error_description":"Unknown client"}"""
+    assertEquals(clientError, replyAsAppAuthReadsIt(401, clientError))
     assertEquals("not json", replyAsAppAuthReadsIt(200, "not json"))
     val registration = """{"client_id":"c"}"""
     assertEquals(registration, replyAsAppAuthReadsIt(200, registration, tokenReplies = false))

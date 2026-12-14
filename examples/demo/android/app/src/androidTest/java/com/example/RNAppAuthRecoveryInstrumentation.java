@@ -330,6 +330,15 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                             live.settlements.get() == 1 && bad.requests.get() == 1,
                     "22 a code exchange with an empty access_token rejects token_exchange_failed, naming the field");
         }
+        try (TokenEndpoint bad = new TokenEndpoint(400, "{\"access_token\":\"\",\"token_type\":\"Bearer\"}")) {
+            Result live = exchange(module, "bad-status-state", bad.port());
+            awaitBrowser();
+            redirect("bad-status-state", "bad-status-code");
+            live.waitForSettlement();
+            check("token_exchange_failed".equals(live.error) && "HTTP status 400".equals(live.message) &&
+                            live.settlements.get() == 1 && bad.requests.get() == 1,
+                    "22 a code exchange answered 400 without an OAuth error rejects token_exchange_failed with the status");
+        }
         try (TokenEndpoint good = new TokenEndpoint(false)) {
             Result retry = exchange(module, "good-reply-state", good.port());
             awaitBrowser();
@@ -347,6 +356,13 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             check("token_exchange_failed".equals(failed.error) && "The token response has no valid access_token".equals(failed.message) &&
                             failed.settlements.get() == 1, "23 a resumed exchange with a null access_token rejects token_exchange_failed");
         }
+        try (TokenEndpoint bad = new TokenEndpoint(500, "{\"access_token\":\"\",\"token_type\":\"Bearer\"}")) {
+            seed(redirect(fixtureConfiguration(bad.port()), true, null));
+            Result failed = resume(module(), false, null, "basic", null, null);
+            failed.waitForSettlement();
+            check("token_exchange_failed".equals(failed.error) && "HTTP status 500".equals(failed.message) &&
+                            failed.settlements.get() == 1, "23 a resumed exchange answered 500 rejects token_exchange_failed with the status");
+        }
         try (TokenEndpoint good = new TokenEndpoint("{\"access_token\":\"fixture-access-token\",\"token_type\":\"Bearer\",\"refresh_token\":null}")) {
             seed(redirect(fixtureConfiguration(good.port()), true, null));
             ReadableMap tokens = (ReadableMap) resume(module(), false, null, "basic", null, null).await();
@@ -359,6 +375,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             failed.waitForSettlement();
             check("token_refresh_failed".equals(failed.error) && "The token response has no valid id_token".equals(failed.message) &&
                             failed.settlements.get() == 1, "24 a refresh with an empty id_token rejects token_refresh_failed");
+        }
+        try (TokenEndpoint bad = new TokenEndpoint(400, "{\"access_token\":\"\",\"token_type\":\"Bearer\"}")) {
+            Result failed = refresh(refresher, bad.port());
+            failed.waitForSettlement();
+            check("token_refresh_failed".equals(failed.error) && "HTTP status 400".equals(failed.message) &&
+                            failed.settlements.get() == 1, "24 a refresh answered 400 without an OAuth error rejects token_refresh_failed with the status");
         }
         try (TokenEndpoint good = new TokenEndpoint(false)) {
             ReadableMap tokens = (ReadableMap) refresh(refresher, good.port()).await();
@@ -1747,7 +1769,13 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         TokenEndpoint(String reply) throws Exception {
             this(false, null, reply);
         }
+        TokenEndpoint(int status, String reply) throws Exception {
+            this(status, false, null, reply);
+        }
         TokenEndpoint(boolean fail, String idToken, String reply) throws Exception {
+            this(fail ? 400 : 200, fail, idToken, reply);
+        }
+        private TokenEndpoint(int status, boolean fail, String idToken, String reply) throws Exception {
             Thread worker = new Thread(() -> {
                 try (Socket socket = server.accept()) {
                     socket.setSoTimeout(10000);
@@ -1773,7 +1801,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                             "{\"access_token\":\"fixture-access-token\",\"token_type\":\"Bearer\",\"expires_in\":3600" +
                                     (idToken == null ? "" : ",\"id_token\":\"" + idToken + "\"") + "}";
                     byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
-                    socket.getOutputStream().write(("HTTP/1.1 " + (fail ? "400 Bad Request" : "200 OK") +
+                    socket.getOutputStream().write(("HTTP/1.1 " + status + (status < 300 ? " OK" : " Error") +
                             "\r\nContent-Type: application/json\r\nContent-Length: " + bytes.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
                     socket.getOutputStream().write(bytes);
                     socket.getOutputStream().flush();

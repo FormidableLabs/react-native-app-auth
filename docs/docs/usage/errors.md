@@ -8,7 +8,7 @@ A rejected call rejects with an `Error` that has:
 
 - **code** - (`string`) one of the codes below, or an error code from your provider
 - **message** - (`string`) a description of what went wrong
-- **nativeError** - (`string`, optional) the underlying platform error, when there is one. It never holds the provider's response body: on iOS an HTTP error gives `HTTP status <code>`, and on Android a reply that is not JSON gives `The response is not valid JSON`
+- **nativeError** - (`string`, optional) the underlying platform error, when there is one. It never holds the provider's response body: on iOS an HTTP error gives `HTTP status <code>`; on Android a token request answered with an HTTP error that is not an OAuth error response gives `HTTP status <code>`, and a reply that is not JSON gives `The response is not valid JSON`
 
 Use `isAppAuthError` to narrow a caught value in TypeScript:
 

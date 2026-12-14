@@ -77,7 +77,7 @@ internal object TokenReplies : ReplyReader {
     }
 }
 
-/** Reads a reply body before AppAuth parses it: returns the body AppAuth reads, or throws [MalformedReply]. */
+/** Reads a reply body before AppAuth parses it: returns the body AppAuth reads, or throws [RejectedReply]. */
 internal fun interface ReplyReader {
   fun read(body: String): String
 }
@@ -115,10 +115,27 @@ internal object RegistrationReplies : ReplyReader {
 }
 
 /**
- * A reply whose [field] breaks the rule. AppAuth's request tasks hand an IOException from the
- * connection to the call's callback; the message holds nothing of the reply.
+ * A reply the library rejects before AppAuth parses it. AppAuth's request tasks hand an IOException
+ * from the connection to the call's callback; the message holds nothing of the reply.
  */
-internal class MalformedReply(response: String, val field: String) : IOException("The $response response has no valid $field")
+internal sealed class RejectedReply(message: String, val nativeError: String? = null) : IOException(message)
+
+/** A reply whose [field] breaks the rule. */
+internal class MalformedReply(response: String, val field: String) : RejectedReply("The $response response has no valid $field")
+
+/** An error status whose reply is not an OAuth error response (RFC 6749 §5.2), as iOS reads it: a 4xx JSON object with a string `error`. */
+internal class ErrorStatusReply(val status: Int) : RejectedReply("HTTP status $status", "HTTP status $status")
+
+private fun isOAuthErrorReply(status: Int, body: String?): Boolean {
+  if (status !in 400..499 || body == null) return false
+  val error =
+    try {
+      JSONObject(body).opt("error")
+    } catch (_: JSONException) {
+      return false
+    }
+  return error is String && error.isNotEmpty()
+}
 
 /**
  * The connection of a token or registration request, as AppAuth's request uses it: every call goes
@@ -138,7 +155,14 @@ internal class ReplyConnection(private val inner: HttpURLConnection, private val
 
   override fun getOutputStream(): OutputStream = inner.outputStream
 
-  override fun getErrorStream(): InputStream? = inner.errorStream
+  // AppAuth's token request reads the body of every error status and parses one without `error`
+  // as a token response, where an empty token field throws outside the callback.
+  override fun getErrorStream(): InputStream? {
+    val status = inner.responseCode
+    val body = inner.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) }
+    if (!isOAuthErrorReply(status, body)) throw ErrorStatusReply(status)
+    return ByteArrayInputStream(body!!.toByteArray(Charsets.UTF_8))
+  }
 
   override fun getResponseCode(): Int = inner.responseCode
 
