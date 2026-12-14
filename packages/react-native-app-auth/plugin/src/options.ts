@@ -73,11 +73,12 @@ const assertCustomScheme = (scheme: string | undefined): string => {
 
 const isWebScheme = (scheme: string): boolean => ['http', 'https'].includes(scheme.toLowerCase());
 
-// The schemes of the redirect URLs after the first. An http or https URL is left out: App Links
-// need the manual setup.
+// The schemes of the redirect URLs after the first, read as the first is: the text before the
+// first ":", or the whole entry when it has none (a bare scheme, such as "oauthredirect"). An http
+// or https URL is left out: App Links need the manual setup.
 const laterSchemes = (redirectUrls: string[]): string[] =>
   redirectUrls.slice(1).flatMap(url => {
-    const scheme = url.includes(':') ? getRedirectUrlScheme(url) : undefined;
+    const scheme = getRedirectUrlScheme(url);
     if (!scheme || !SCHEME_PATTERN.test(scheme)) {
       throw new Error(
         `${PLUGIN}: redirectUrls entry ${JSON.stringify(url)} has no valid URL scheme. A scheme starts with a letter and holds only letters, digits, "+", "-" and ".".`

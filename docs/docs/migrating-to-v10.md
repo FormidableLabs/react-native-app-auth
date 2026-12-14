@@ -193,7 +193,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Every redirect URL scheme is registered
 
-- **What changed:** the plugin registers the scheme of every URL in `redirectUrls`, not only the first. On iOS each scheme goes into `Info.plist`. On Android the later schemes go into an intent filter of the library's redirect activity, unless the app's manifest declares that activity itself. 9.x registered only the first scheme. Later `http` or `https` URLs are skipped, and a later entry with no valid scheme, such as `oauthredirect`, stops the prebuild.
+- **What changed:** the plugin registers the scheme of every URL in `redirectUrls`, not only the first. On iOS each scheme goes into `Info.plist`. On Android the later schemes go into an intent filter of the library's redirect activity, unless the app's manifest declares that activity itself. 9.x registered only the first scheme. Later `http` or `https` URLs are skipped. Every entry is read the same way: the scheme is the text before the first `:`, or the whole entry when it has none, so a bare `oauthredirect` registers the `oauthredirect` scheme in any position. A later entry with no valid scheme, such as `:/cb`, stops the prebuild.
 - **Who is affected:** Expo apps with more than one URL in `redirectUrls`.
 - **What to do:** nothing usually. Fix a later entry the prebuild error names.
 

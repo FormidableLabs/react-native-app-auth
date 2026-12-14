@@ -64,7 +64,7 @@ describe('the redirect scheme', () => {
     ).not.toThrow();
   });
 
-  it.each(['com example:/cb', ':/cb', '', 'oauthredirect'])('refuses the later redirect URL %j, which has no valid scheme', redirectUrl => {
+  it.each(['com example:/cb', ':/cb', ''])('refuses the later redirect URL %j, which has no valid scheme', redirectUrl => {
     expect(() => withAppAuth(config(), { redirectUrls: ['com.example.app:/oauth', redirectUrl] })).toThrow(
       'react-native-app-auth config plugin: redirectUrls entry'
     );
@@ -129,6 +129,11 @@ describe('the plugin options', () => {
   it('registers the scheme of every redirect URL on iOS', async () => {
     const props = { redirectUrls: ['com.example:/cb', 'com.example.second:/cb', 'com.example:/other'] };
     expect(await iosScheme(props)).toEqual(['com.example', 'com.example.second']);
+  });
+
+  it('reads a bare scheme the same way in every position of redirectUrls', async () => {
+    expect(await iosScheme({ redirectUrls: ['oauthredirect'] })).toEqual(['oauthredirect']);
+    expect(await iosScheme({ redirectUrls: ['com.example:/cb', 'oauthredirect'] })).toEqual(['com.example', 'oauthredirect']);
   });
 
   it('registers the later schemes on Android as an intent filter of the redirect activity', async () => {
