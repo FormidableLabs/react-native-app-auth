@@ -77,14 +77,17 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
         request.dangerouslyAllowInsecureHttpRequests,
       )
     val done = { result: ConfigurationResult ->
-      // A discovery that answers after invalidate() must not bind a browser again.
-      if (request.warmAndPrefetchChrome && !invalidated) {
+      if (request.warmAndPrefetchChrome) {
         // The browser preloads only a page authorize would open; it still warms up without one.
         val endpoint =
           (result as? ConfigurationResult.Found)?.configuration?.authorizationEndpoint?.takeIf {
             BrowserEndpoints.failure(it, "authorizationEndpoint", request.dangerouslyAllowInsecureHttpRequests) == null
           }
-        platform.warmUp(endpoint, request.androidAllowCustomBrowsers)
+        // A discovery that answers after invalidate() must not bind a browser again. The check and
+        // the warm-up hold the lock invalidate() releases under, so the release cannot fall between them.
+        synchronized(lifecycle) {
+          if (!invalidated) platform.warmUp(endpoint, request.androidAllowCustomBrowsers)
+        }
       }
       when (result) {
         is ConfigurationResult.Found -> reply.settle(Settlement.Success(true))
@@ -320,12 +323,15 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
   /** The browser of the flow whose request carries [state] could not be opened. */
   fun onBrowserLaunchFailed(state: String, failure: LaunchFailure) = run(coordinator.launchFailed(state, failure))
 
-  @Volatile private var invalidated = false
+  private val lifecycle = Any()
+  private var invalidated = false
 
   /** The module is going away: release the warm-up, and start no new one from a late discovery. */
   fun invalidate() {
-    invalidated = true
-    platform.release()
+    synchronized(lifecycle) {
+      invalidated = true
+      platform.release()
+    }
   }
 
   private fun start(
