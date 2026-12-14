@@ -291,7 +291,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Android discovery cache
 
-- **What changed:** an explicit `serviceConfiguration` is always used, even when a discovery document for the issuer is cached, and a document fetched by an insecure call is never served to a secure call. Endpoints passed to `prefetchConfiguration` are not remembered for its `issuer`: a later call that passes only that `issuer` runs discovery and checks `iss`, as on iOS.
+- **What changed:** an explicit `serviceConfiguration` is always used, even when a discovery document for the issuer is cached, and a document fetched by an insecure call is never served to a secure call. Endpoints passed to `prefetchConfiguration` are not remembered for its `issuer`: a later call that passes only that `issuer` runs discovery and checks `iss`, as on iOS. A discovery that sends headers (`additionalHeaders`, or `customHeaders.authorize`) neither uses nor fills the cache; 9.x cached it and served it to calls with other headers or none. iOS has no discovery cache.
 - **Who is affected:** apps mixing explicit endpoints, prefetch and discovery.
 - **What to do:** nothing.
 

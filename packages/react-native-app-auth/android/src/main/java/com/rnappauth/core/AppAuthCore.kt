@@ -37,8 +37,9 @@ internal fun interface Reply {
  * parsed request and a [Reply]. Interactive flows go through the [FlowCoordinator]; everything a call
  * needs (headers, timeout, insecure mode, client secret, exchange options) comes from its own
  * request and travels with it, so no call can change another (I6). The only shared state is the
- * discovery cache, keyed by issuer and insecure mode, which an explicit `serviceConfiguration`
- * bypasses: a document fetched by an insecure call is never served to a secure one.
+ * discovery cache, keyed by issuer and insecure mode, which an explicit `serviceConfiguration` and
+ * a discovery with headers bypass: a document fetched by an insecure call is never served to a
+ * secure one, nor one fetched with headers to any call.
  *
  * Thread safety: methods may be called from any thread. Commands run on the thread of the event
  * that produced them, after the coordinator's lock is released.
@@ -371,7 +372,9 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
 
   /**
    * Explicit endpoints win, then the cache, then discovery, whose result is cached per issuer and
-   * insecure mode, so a secure call always fetches over https itself.
+   * insecure mode, so a secure call always fetches over https itself. A discovery that sends a
+   * header neither reads nor fills the cache: the document can depend on the header (a tenant, an
+   * API gateway key), and the key holds no header values.
    */
   private fun configuration(
     issuer: String?,
@@ -385,6 +388,10 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
     }
     if (issuer == null) {
       done(ConfigurationResult.Failed(Failure(CONFIGURATION_ERROR, "Pass an issuer or a serviceConfiguration")))
+      return
+    }
+    if (connection.headers.isNotEmpty()) {
+      platform.fetchConfiguration(issuer, connection, done)
       return
     }
     val key = CacheKey(issuer, connection.allowInsecureHttp)
