@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Which dynamic client registration replies a register call accepts. `client_id` must be a non-empty string. AppAuth also requires `client_secret_expires_at` with `client_secret`, and `registration_access_token` and `registration_client_uri` together; an expiry of 0 (the secret does not expire) is valid. A rejected reply fails the call with registration_failed and the message `The registration response has no valid <field>` (`rejects` names the field), and the call settles once. A reply with `error` stays as it is. Rows with `iosAppAuth: true` are checked inside AppAuth-iOS, which fails the call with its own registration error, so the Swift reader skips them. Readers: RegistrationRepliesTest (Kotlin: the reply body Android checks before AppAuth parses it) and RegistrationRepliesTests (Swift: the fields iOS reads after AppAuth parsed it).",
+  "rows": [
+    { "id": "client-id-only", "reply": { "client_id": "c" }, "clientId": "c" },
+    { "id": "secret-with-zero-expiry", "reply": { "client_id": "c", "client_secret": "s", "client_secret_expires_at": 0 }, "clientId": "c" },
+    { "id": "registration-token-and-uri", "reply": { "client_id": "c", "registration_access_token": "t", "registration_client_uri": "https://idp.example/clients/c" }, "clientId": "c" },
+    { "id": "client-id-absent", "reply": { "client_secret": "s", "client_secret_expires_at": 0 }, "rejects": "client_id" },
+    { "id": "client-id-empty", "reply": { "client_id": "" }, "rejects": "client_id" },
+    { "id": "client-id-null", "reply": { "client_id": null }, "rejects": "client_id" },
+    { "id": "client-id-number", "reply": { "client_id": 5 }, "rejects": "client_id" },
+    { "id": "secret-without-expiry", "reply": { "client_id": "c", "client_secret": "s" }, "rejects": "client_secret_expires_at", "iosAppAuth": true },
+    { "id": "registration-token-without-uri", "reply": { "client_id": "c", "registration_access_token": "t" }, "rejects": "registration_client_uri", "iosAppAuth": true },
+    { "id": "registration-uri-without-token", "reply": { "client_id": "c", "registration_client_uri": "https://idp.example/clients/c" }, "rejects": "registration_access_token", "iosAppAuth": true }
+  ]
+}

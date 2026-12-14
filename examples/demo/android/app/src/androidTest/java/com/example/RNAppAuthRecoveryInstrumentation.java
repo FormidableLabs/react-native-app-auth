@@ -366,6 +366,38 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         }
     }
 
+    // ---- 25: a registration reply AppAuth would drop without a callback settles the call ----
+
+    private void malformedRegistrationReply() throws Exception {
+        RNAppAuthModule registrar = module();
+        try (TokenEndpoint bad = new TokenEndpoint("{\"client_id\":\"fixture-client\",\"client_secret\":\"fixture-secret\"}")) {
+            Result failed = register(registrar, bad.port());
+            failed.waitForSettlement();
+            check("registration_failed".equals(failed.error) &&
+                            "The registration response has no valid client_secret_expires_at".equals(failed.message) &&
+                            failed.settlements.get() == 1,
+                    "25 a registration reply with client_secret and no expiry rejects registration_failed once");
+        }
+        try (TokenEndpoint good = new TokenEndpoint(
+                "{\"client_id\":\"fixture-client\",\"client_secret\":\"fixture-secret\",\"client_secret_expires_at\":0}")) {
+            ReadableMap registered = (ReadableMap) register(registrar, good.port()).await();
+            check("fixture-client".equals(registered.getString("clientId")), "25 the next registration, with an expiry of 0, resolves");
+        }
+    }
+
+    private Result register(RNAppAuthModule module, int port) {
+        JavaOnlyMap request = JavaOnlyMap.of(
+                "serviceConfiguration", JavaOnlyMap.of(
+                        "authorizationEndpoint", "http://127.0.0.1:9/authorize",
+                        "tokenEndpoint", "http://127.0.0.1:9/token",
+                        "registrationEndpoint", "http://127.0.0.1:" + port + "/register"),
+                "redirectUrls", com.facebook.react.bridge.JavaOnlyArray.of(REDIRECT),
+                "dangerouslyAllowInsecureHttpRequests", true);
+        Result result = new Result();
+        module.registerClient(request, result.promise);
+        return result;
+    }
+
     /** An authorization whose code the flow exchanges at the token endpoint on [port]. */
     private Result exchange(RNAppAuthModule module, String state, int port) {
         JavaOnlyMap request = JavaOnlyMap.of(
@@ -1405,6 +1437,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         }
 
         malformedTokenRepliesRecoveredAndRefresh();
+        malformedRegistrationReply();
 
         seed(redirect(issRequiredConfiguration(), true, ""));
         Result missingIss = resume(module(), true, null, "basic", null, null);

@@ -14,11 +14,11 @@ internal object Failures {
 
   /**
    * The OAuth error is the code when the provider sent one; otherwise [fallbackCode]. The message is
-   * AppAuth's, and the cause's message becomes `error.nativeError` in JS. A [MalformedTokenReply]
+   * AppAuth's, and the cause's message becomes `error.nativeError` in JS. A [MalformedReply]
    * gives [fallbackCode] and its own message.
    */
   fun from(error: AuthorizationException, fallbackCode: String): Failure {
-    val malformed = error.cause as? MalformedTokenReply
+    val malformed = error.cause as? MalformedReply
     if (malformed != null) return Failure(fallbackCode, malformed.message, error)
     return Failure(
       code = error.error ?: fallbackCode,

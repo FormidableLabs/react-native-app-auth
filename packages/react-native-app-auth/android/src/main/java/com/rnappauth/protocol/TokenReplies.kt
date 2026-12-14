@@ -16,11 +16,11 @@ import java.security.Permission
  * `token_type` that is absent, null or empty becomes "Bearer" (RFC 6750), and an `expires_in` that is
  * no number or numeric string is removed. AppAuth throws on an empty token field, outside the call's
  * callback, and reads JSON null as the string "null", so a bad `access_token`, `refresh_token`,
- * `id_token` or non-string `token_type` throws [MalformedTokenReply] here instead, which AppAuth hands to the callback. A null or
+ * `id_token` or non-string `token_type` throws [MalformedReply] here instead, which AppAuth hands to the callback. A null or
  * empty `refresh_token` counts as absent. A reply with `error`, or one that is no JSON object, stays
  * as it is.
  */
-internal object TokenReplies {
+internal object TokenReplies : ReplyReader {
   const val DEFAULT_TOKEN_TYPE = "Bearer"
   private const val TOKEN_TYPE = "token_type"
   private const val EXPIRES_IN = "expires_in"
@@ -28,8 +28,9 @@ internal object TokenReplies {
   private const val REFRESH_TOKEN = "refresh_token"
   private const val ID_TOKEN = "id_token"
   private const val ERROR = "error"
+  private const val RESPONSE = "token"
 
-  fun read(body: String): String {
+  override fun read(body: String): String {
     val json =
       try {
         JSONObject(body)
@@ -37,7 +38,7 @@ internal object TokenReplies {
         return body
       }
     if (json.has(ERROR)) return body
-    if (!json.isNonEmptyString(ACCESS_TOKEN)) throw MalformedTokenReply(ACCESS_TOKEN)
+    if (!json.isNonEmptyString(ACCESS_TOKEN)) throw MalformedReply(RESPONSE, ACCESS_TOKEN)
     var changed = false
     when (val refresh = json.opt(REFRESH_TOKEN)) {
       null -> Unit
@@ -45,15 +46,15 @@ internal object TokenReplies {
         json.remove(REFRESH_TOKEN)
         changed = true
       }
-      !is String -> throw MalformedTokenReply(REFRESH_TOKEN)
+      !is String -> throw MalformedReply(RESPONSE, REFRESH_TOKEN)
     }
-    if (json.has(ID_TOKEN) && !json.isNonEmptyString(ID_TOKEN)) throw MalformedTokenReply(ID_TOKEN)
+    if (json.has(ID_TOKEN) && !json.isNonEmptyString(ID_TOKEN)) throw MalformedReply(RESPONSE, ID_TOKEN)
     val tokenType = json.opt(TOKEN_TYPE)
     if (tokenType == null || tokenType == JSONObject.NULL || tokenType == "") {
       json.put(TOKEN_TYPE, DEFAULT_TOKEN_TYPE)
       changed = true
     } else if (tokenType !is String) {
-      throw MalformedTokenReply(TOKEN_TYPE)
+      throw MalformedReply(RESPONSE, TOKEN_TYPE)
     }
     if (json.has(EXPIRES_IN) && !readsAsSeconds(json.opt(EXPIRES_IN))) {
       json.remove(EXPIRES_IN)
@@ -76,17 +77,57 @@ internal object TokenReplies {
     }
 }
 
-/** A token reply whose [field] breaks the rule; the message holds nothing of the reply. */
-internal class MalformedTokenReply(val field: String) : IOException("The token response has no valid $field")
+/** Reads a reply body before AppAuth parses it: returns the body AppAuth reads, or throws [MalformedReply]. */
+internal fun interface ReplyReader {
+  fun read(body: String): String
+}
 
 /**
- * The token endpoint's connection, as AppAuth's token request uses it: every call goes to [inner],
- * and the reply body AppAuth reads is the one [TokenReplies] rewrote.
+ * The registration reply rule (test-fixtures/registration-replies.json), checked before AppAuth
+ * parses the reply. AppAuth's registration task throws on an empty `client_id` outside its callback,
+ * and when a required pair is incomplete it returns without calling back, so the call never settled:
+ * `client_id` must be a non-empty string, `client_secret` needs `client_secret_expires_at`, and
+ * `registration_access_token` and `registration_client_uri` come together.
  */
-internal class TokenReplyConnection(private val inner: HttpURLConnection) : HttpURLConnection(inner.url) {
+internal object RegistrationReplies : ReplyReader {
+  private const val RESPONSE = "registration"
+  private const val CLIENT_ID = "client_id"
+  private const val CLIENT_SECRET = "client_secret"
+  private const val CLIENT_SECRET_EXPIRES_AT = "client_secret_expires_at"
+  private const val REGISTRATION_ACCESS_TOKEN = "registration_access_token"
+  private const val REGISTRATION_CLIENT_URI = "registration_client_uri"
+  private const val ERROR = "error"
+
+  override fun read(body: String): String {
+    val json =
+      try {
+        JSONObject(body)
+      } catch (_: JSONException) {
+        return body
+      }
+    if (json.has(ERROR)) return body
+    if ((json.opt(CLIENT_ID) as? String).isNullOrEmpty()) throw MalformedReply(RESPONSE, CLIENT_ID)
+    if (json.has(CLIENT_SECRET) && !json.has(CLIENT_SECRET_EXPIRES_AT)) throw MalformedReply(RESPONSE, CLIENT_SECRET_EXPIRES_AT)
+    if (json.has(REGISTRATION_ACCESS_TOKEN) && !json.has(REGISTRATION_CLIENT_URI)) throw MalformedReply(RESPONSE, REGISTRATION_CLIENT_URI)
+    if (json.has(REGISTRATION_CLIENT_URI) && !json.has(REGISTRATION_ACCESS_TOKEN)) throw MalformedReply(RESPONSE, REGISTRATION_ACCESS_TOKEN)
+    return body
+  }
+}
+
+/**
+ * A reply whose [field] breaks the rule. AppAuth's request tasks hand an IOException from the
+ * connection to the call's callback; the message holds nothing of the reply.
+ */
+internal class MalformedReply(response: String, val field: String) : IOException("The $response response has no valid $field")
+
+/**
+ * The connection of a token or registration request, as AppAuth's request uses it: every call goes
+ * to [inner], and the reply body AppAuth reads is the one [reader] returned.
+ */
+internal class ReplyConnection(private val inner: HttpURLConnection, private val reader: ReplyReader) : HttpURLConnection(inner.url) {
   override fun getInputStream(): InputStream {
     val body = inner.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-    return ByteArrayInputStream(TokenReplies.read(body).toByteArray(Charsets.UTF_8))
+    return ByteArrayInputStream(reader.read(body).toByteArray(Charsets.UTF_8))
   }
 
   override fun connect() = inner.connect()

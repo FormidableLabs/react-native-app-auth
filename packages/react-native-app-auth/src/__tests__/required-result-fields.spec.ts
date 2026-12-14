@@ -1,12 +1,17 @@
 // A native result without a field RFC 6749 requires rejects, the same way on both platforms,
 // instead of resolving with the field undefined.
 import { TurboModuleRegistry } from 'react-native';
-import { authorize, refresh, resumePendingAuthorize } from '../index';
+import { authorize, refresh, register, resumePendingAuthorize } from '../index';
 import type { AnyAuthConfiguration, AuthConfiguration } from '../types';
 import { setPlatform } from './helpers';
 
 jest.mock('react-native', () => {
-  const RNAppAuth = { authorize: jest.fn(), refresh: jest.fn(), resumePendingAuthorize: jest.fn() };
+  const RNAppAuth = {
+    authorize: jest.fn(),
+    refresh: jest.fn(),
+    registerClient: jest.fn(),
+    resumePendingAuthorize: jest.fn(),
+  };
   return {
     TurboModuleRegistry: { get: (name: string) => (name === 'RNAppAuth' ? RNAppAuth : null) },
     Platform: { OS: 'ios' },
@@ -83,6 +88,31 @@ describe.each(['ios', 'android'] as const)('required result fields on %s', (plat
   it('resolves a complete refresh result unchanged', async () => {
     native.refresh!.mockResolvedValue(refreshed);
     await expect(refresh(config, { refreshToken: 'fixture-refresh' })).resolves.toBe(refreshed);
+  });
+});
+
+describe('required fields of a registration result', () => {
+  const registration = { clientId: 'fixture-client', additionalParameters: {} };
+  const registerConfig = { issuer: 'https://fixture.example', redirectUrls: ['com.fixture:/callback'] };
+
+  beforeEach(() => {
+    native.registerClient!.mockReset();
+  });
+
+  it.each([
+    ['without clientId', without(registration, 'clientId')],
+    ['with an empty clientId', { ...registration, clientId: '' }],
+  ])('rejects a registration result %s', async (_, result) => {
+    native.registerClient!.mockResolvedValue(result);
+    await expect(register(registerConfig)).rejects.toMatchObject({
+      code: 'registration_failed',
+      message: 'The registration response has no clientId',
+    });
+  });
+
+  it('resolves a registration result with a clientId unchanged', async () => {
+    native.registerClient!.mockResolvedValue(registration);
+    await expect(register(registerConfig)).resolves.toBe(registration);
   });
 });
 

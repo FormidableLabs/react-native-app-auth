@@ -52,6 +52,16 @@ extension ResultMaps {
   }
 }
 
+extension ResultMaps {
+  /// The rejection for a registration reply without a non-empty string `client_id`
+  /// (test-fixtures/registration-replies.json). AppAuth-iOS checks the required pairs itself, but
+  /// accepts a reply without `client_id`. The message holds nothing of the reply.
+  static func registrationFailure(_ fields: RegistrationFields) -> Failure? {
+    guard fields.clientId?.isEmpty ?? true else { return nil }
+    return Failure(code: ErrorMapping.registrationFailed, message: "The registration response has no valid client_id")
+  }
+}
+
 extension TokenFields {
   /// The token reply rule both platforms follow (test-fixtures/token-replies.json). AppAuth-iOS keeps
   /// a `token_type` that is no string, and an `expires_in` that is no number, in the additional

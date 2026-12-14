@@ -11,8 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.IOException
-import java.net.ServerSocket
-import kotlin.concurrent.thread
 
 /**
  * Every row of test-fixtures/token-replies.json, on the wire: the token connection the library gives
@@ -20,45 +18,10 @@ import kotlin.concurrent.thread
  * type and an `expires_in` AppAuth reads as the row's seconds, or none.
  */
 class TokenRepliesTest {
-  /** A server that answers every request with [status] and [body]. */
-  private class Server(private val status: Int, private val body: String) : AutoCloseable {
-    private val socket = ServerSocket(0)
-    val url = "http://127.0.0.1:${socket.localPort}/token"
-    private val worker =
-      thread(isDaemon = true) {
-        try {
-          while (true) {
-            socket.accept().use { client ->
-              val input = client.getInputStream().bufferedReader()
-              var length = 0
-              while (true) {
-                val line = input.readLine() ?: break
-                if (line.isEmpty()) break
-                if (line.lowercase().startsWith("content-length:")) length = line.substringAfter(':').trim().toInt()
-              }
-              repeat(length) { input.read() }
-              val bytes = body.toByteArray()
-              client.getOutputStream().write(
-                ("HTTP/1.1 $status Status\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n" +
-                  "Connection: close\r\n\r\n").toByteArray() + bytes,
-              )
-            }
-          }
-        } catch (_: Exception) {
-          // Closed.
-        }
-      }
-
-    override fun close() {
-      socket.close()
-      worker.join(1000)
-    }
-  }
-
   /** The body AppAuth reads, with the calls its token request makes on the connection. */
   private fun replyAsAppAuthReadsIt(status: Int, reply: String, tokenReplies: Boolean = true): String =
-    Server(status, reply).use { server ->
-      val connection = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 5_000, true), tokenReplies).open(server.url)
+    ReplyServer(status, reply).use { server ->
+      val connection = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 5_000, true), if (tokenReplies) TokenReplies else null).open(server.url)
       connection.requestMethod = "POST"
       connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
       if (connection.getRequestProperty("Accept").isNullOrEmpty()) connection.setRequestProperty("Accept", "application/json")

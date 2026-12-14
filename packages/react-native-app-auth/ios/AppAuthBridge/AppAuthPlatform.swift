@@ -300,7 +300,12 @@ final class AppAuthPlatform: Platform {
             done(.rejected(ErrorMapping.failure(ErrorFields(error), fallback: ErrorMapping.registrationFailed)))
             return
           }
-          done(.success(ResultMaps.register(RegistrationFields(response))))
+          let registration = RegistrationFields(response)
+          if let failure = ResultMaps.registrationFailure(registration) {
+            done(.rejected(failure))
+            return
+          }
+          done(.success(ResultMaps.register(registration)))
         }
       }
     }

@@ -185,7 +185,11 @@ export const register = async (config: RegistrationConfiguration): Promise<Regis
   validateOptionalString(config.subjectType, 'subjectType');
   validateOptionalString(config.tokenEndpointAuthMethod, 'tokenEndpointAuthMethod');
 
-  return callNative(module => module.registerClient(request));
+  const result = await callNative<RegistrationResponse>(module => module.registerClient(request));
+  if (!hasString(result, 'clientId')) {
+    throw resultError('registration_failed', 'The registration response has no clientId');
+  }
+  return result;
 };
 
 // The config type selects the flow and so the result type.
