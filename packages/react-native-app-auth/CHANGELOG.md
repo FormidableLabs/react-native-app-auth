@@ -1,5 +1,27 @@
 # react-native-app-auth
 
+## 10.0.0-next.1
+
+### Minor Changes
+
+- The Expo config plugin now registers the scheme of every URL in `redirectUrls`, not only the first. On iOS each scheme goes into `Info.plist`. On Android the later schemes go into an intent filter of the library's redirect activity in the app's manifest. The plugin marks that entry with a `com.rnappauth.expo-plugin` meta-data item, and leaves any declaration of the activity without the marker, from the app or another plugin, as it is. Before, a redirect URL with a second scheme failed on Android with `configuration_error` and did not reach an iOS app. `ios.urlScheme` and `android.appAuthRedirectScheme` replace the first URL's scheme only, and later `http` or `https` URLs are skipped. A later entry with no valid scheme, such as `oauthredirect`, stops the prebuild with an error. ([#1165](https://github.com/FormidableLabs/react-native-app-auth/pull/1165))
+
+* Support Swift Package Manager on iOS. The library ships `ios/Package.swift`, which React Native's SwiftPM autolinking (React Native 0.87 and later) uses as is, and declares its SwiftPM name, `ReactNativeAppAuth`, in `package.json` (`swiftpmConfig`). SwiftPM fetches AppAuth-iOS from its own package, 3.0.0 up to 4.0.0, and so resolves the latest 3.x release; CocoaPods stays on AppAuth-iOS 3.0.0, its last CocoaPods release. A Swift AppDelegate in a SwiftPM app can `import ReactNativeAppAuth` instead of using a bridging header. CocoaPods and Expo apps are unchanged. The package needs React Native's local binaries, the default of `react-native spm add`; React Native's remote package mode is not supported. ([#1165](https://github.com/FormidableLabs/react-native-app-auth/pull/1165))
+
+### Patch Changes
+
+- Android: `claims` and `claims_locales` in `authorize`'s `additionalParameters` now reach the authorization request. Before, AppAuth-Android refused them and the sign-in failed. Like the other browser-only parameters, they are no longer sent with the code exchange on Android. On both platforms, `authorize` now rejects a `claims` value that is not a JSON object with `configuration_error`. ([#1165](https://github.com/FormidableLabs/react-native-app-auth/pull/1165))
+
+* A `serviceConfiguration` endpoint must be an absolute URL with a scheme and a non-empty host. One that is not, such as `oauth/token` or `https://:8443/token`, now rejects with `configuration_error` (`serviceConfiguration.<key> is not a URL`) before any network or browser step, on both platforms. Before, Android accepted any string and the call failed later, at the step that used the endpoint, with that step's code, and iOS accepted a relative path, and from iOS 17 nearly any string. Hosts such as `keycloak_dev`, `例え.jp` and `[::1]` are accepted on both; on iOS 16 and earlier, pass a non-ASCII host in punycode. Android still rejects a URL that `java.net.URI` cannot parse, such as a path with a space, which iOS accepts. ([#1165](https://github.com/FormidableLabs/react-native-app-auth/pull/1165))
+
+- On Android, endpoints passed to `prefetchConfiguration` together with an `issuer` are no longer remembered for that issuer. A later call that passes only the `issuer` now runs discovery and checks the authorization response's `iss`, as on iOS. Before, it used the prefetched endpoints and skipped the check. ([#1165](https://github.com/FormidableLabs/react-native-app-auth/pull/1165))
+
+* Android: after `prefetchConfiguration` with `warmAndPrefetchChrome: true`, the next Custom Tab that opens in the warmed-up browser uses the warm-up's session, so it can use the connection the warm-up prepared. Before, the tab opened on no session. The Auth Tab is unchanged. A warm-up that was released or replaced while its service callback ran no longer offers its session. ([#1165](https://github.com/FormidableLabs/react-native-app-auth/pull/1165))
+
+- `customHeaders: {}` is now accepted as no custom headers, as its type allows. Before, it rejected with `configuration_error`. A `customHeaders` value that is not an object, such as a number or an array, still rejects. ([#1165](https://github.com/FormidableLabs/react-native-app-auth/pull/1165))
+
+* Both platforms now read `token_type` and `expires_in` in a token response the same way. A missing or empty `token_type` gives `tokenType: "Bearer"` (RFC 6750) instead of rejecting with `token_exchange_failed` or `token_refresh_failed`; on Android an empty one no longer crashes the app. An `expires_in` sent as a string that holds only a decimal number, such as `"3600"`, now gives `accessTokenExpirationDate` on iOS too. Any other `expires_in` value gives no date (a JSON boolean on iOS still reads as 0 or 1 second, in AppAuth-iOS), and neither key stays in the additional parameters. ([#1165](https://github.com/FormidableLabs/react-native-app-auth/pull/1165))
+
 ## 10.0.0-next.0
 
 ### Major Changes
