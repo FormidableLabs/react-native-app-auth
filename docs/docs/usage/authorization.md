@@ -113,7 +113,7 @@ In both cases the call rejects with `authentication_error` and the code is never
 - On Android, the authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales`, `response_mode`, `claims` and `claims_locales`. On iOS they are not.
 - On iOS with `iosCustomBrowser`, see [Cancelling a flow](#cancelling-a-flow) for what `cancel()` can do.
 
-`dangerouslyAllowInsecureHttpRequests` works the same on both platforms: it covers discovery and the code exchange, not the `authorizationEndpoint` page the browser opens ([network options](./config#network-options)).
+`dangerouslyAllowInsecureHttpRequests` works the same on both platforms: it covers discovery, the code exchange, and the `authorizationEndpoint` and `endSessionEndpoint` pages the browser opens. Without it, an `http://` page rejects with `configuration_error` before the browser opens ([network options](./config#network-options)).
 
 ### Android browser
 
@@ -151,6 +151,6 @@ Call it before you start any new `authorize()`. A new authorize or logout discar
 
 :::
 
-Pass the same configuration as the interrupted `authorize`. The library does not save the client secret or the exchange options with the browser result, so your app supplies them again. `additionalParameters`, `clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`, `customHeaders`, `additionalHeaders` and `connectionTimeoutSeconds` mean the same as in `authorize`. On iOS, `resumePendingAuthorize` checks the configuration, then resolves `null`; an invalid configuration rejects with `configuration_error` on every platform. With `skipCodeExchange: true`, recovery returns the authorization code, the original PKCE verifier and nonce without exchanging the code.
+Pass the same configuration as the interrupted `authorize`. The library does not save the client secret or the exchange options with the browser result, so your app supplies them again. If your app signs in with more than one provider, restore the provider it used for that sign-in before you call `resumePendingAuthorize`, because these options supply that provider's credentials. `additionalParameters`, `clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`, `customHeaders`, `additionalHeaders` and `connectionTimeoutSeconds` mean the same as in `authorize`. On iOS, `resumePendingAuthorize` checks the configuration, then resolves `null`; an invalid configuration rejects with `configuration_error` on every platform. With `skipCodeExchange: true`, recovery returns the authorization code, the original PKCE verifier and nonce without exchanging the code.
 
 A waiting result is claimed once: later calls resolve `null`, even after a failed exchange. If recovery fails, start a new sign-in. A running `authorize()` receives its own result; `resumePendingAuthorize` does not touch it.
