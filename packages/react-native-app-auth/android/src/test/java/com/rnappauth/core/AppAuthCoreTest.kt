@@ -417,6 +417,18 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun aDiscoveryThatAnswersAfterInvalidateStartsNoWarmUp() {
+    platform.holdDiscovery = true
+    val probe = Probe("warm")
+    core.prefetchConfiguration(prefetch(warm = true), probe::settle)
+    core.invalidate()
+    platform.answer(platform.fetches.single())
+    assertTrue(platform.warmUps.isEmpty())
+    assertEquals(1, platform.releases)
+    assertEquals(true, probe.value)
+  }
+
+  @Test
   fun prefetchPreloadsNoAuthorizationEndpointThatAuthorizeWouldReject() {
     val http = ServiceConfigurationRequest("http://explicit.example/authorize", "http://explicit.example/token", null, null)
     val secure = Probe("secure")
