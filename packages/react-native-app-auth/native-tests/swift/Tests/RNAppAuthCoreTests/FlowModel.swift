@@ -208,15 +208,13 @@ final class FlowModel {
     let failure: String?
     if event.name == "userCancel" {
       failure = Self.userCancelled
-    } else if let error = event.params["error"] {
-      // I4: an error parameter wins over the state check.
-      failure = error
     } else if (event.params["state"] ?? "match") != "match" {
       failure = target.kind == .authorize ? Self.authenticationError : Self.endSessionFailed
-    } else if target.kind == .authorize {
-      failure = issuerFailure(target, event.params["iss"])
+    } else if target.kind == .authorize, let issuer = issuerFailure(target, event.params["iss"]) {
+      failure = issuer
     } else {
-      failure = nil
+      // I4: an error parameter counts only after the state and issuer checks.
+      failure = event.params["error"]
     }
     if let failure {
       settle(target, failure)

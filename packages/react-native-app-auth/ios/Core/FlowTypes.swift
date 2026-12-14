@@ -72,8 +72,9 @@ struct RedirectError {
   }
 }
 
-/// A redirect back from the provider. `error` is its error parameter, which wins over the state
-/// check. `state` is the redirect's `state`, which the flow compares with the state it sent (I4).
+/// A redirect back from the provider. `error` is its error parameter, which counts only after the
+/// state check and the issuer check. `state` is the redirect's `state`, which the flow compares
+/// with the state it sent (I4).
 /// `result` is the mapped result for skipCodeExchange and logout; `response` is the platform's
 /// parsed response, which the code exchange uses.
 struct Redirect {

@@ -56,7 +56,8 @@ internal class RedirectError(
 /** A result of the browser step, classified before it reaches the coordinator. */
 internal sealed interface RedirectOutcome {
   /**
-   * The provider redirected back. [error] is its error parameter, which wins over the state check.
+   * The provider redirected back. [error] is its error parameter, which counts only after the state
+   * check and the issuer check.
    * [state] is the redirect's `state`; the live flow compares it with the state it sent (I4).
    * [stateMatches] says whether it matched the request the redirect was parsed against, which is
    * what a recovered flow, which sent nothing in this process, relies on. [requestPolicy] is the

@@ -110,7 +110,7 @@ enum ErrorMapping {
       return .failed(RedirectError(code: ErrorCode.flowCancelled, message: message(error), nativeError: error.underlying))
     }
     if error.domain == authorizationDomain, let code = oauthCode(error) {
-      // The provider's error parameter, which wins over the state check.
+      // The provider's error parameter, which counts only after the coordinator's state and issuer checks.
       return .redirect(
         Redirect(
           error: RedirectError(code: code, message: message(error), nativeError: error.underlying),
@@ -118,7 +118,7 @@ enum ErrorMapping {
     }
     if error.domain == authorizationDomain && error.code == oauthClientError {
       // AppAuth's state check failed: hand the coordinator the state the redirect carried, and its
-      // error, which wins over the state check.
+      // error, so the coordinator checks them in its own order.
       let redirectError = error.redirectError.flatMap { code in
         code.isEmpty ? nil : RedirectError(code: code, message: error.redirectErrorDescription ?? code)
       }
@@ -129,7 +129,7 @@ enum ErrorMapping {
 
   /// The end-session redirect AppAuth reported as a response. AppAuth-iOS builds a response even
   /// when the redirect carries an OAuth `error`, so that error is read here, as Android reads it,
-  /// and wins over the state check like an authorization error.
+  /// and counts only after the state check, like an authorization error.
   static func endSessionRedirect(_ fields: EndSessionFields) -> Redirect {
     if let code = fields.additionalParameters["error"], !code.isEmpty {
       let message = fields.additionalParameters["error_description"] ?? code

@@ -16,8 +16,8 @@ internal data class AwaitedRedirect(val state: String, val redirectUrl: String?,
  * nothing is forwarded before the launch's browser has opened, since no redirect can be its own yet.
  * After that only a redirect to the launch's redirect URL ([sameEndpoint]) is forwarded, and only
  * when it carries that launch's `state`, once, or no `state` (with no known redirect URL, only the
- * `state` decides). With no `state` the flow rejects it: the provider's `error`, or a state
- * mismatch, as on the Auth Tab path. Anything else, such as another
+ * `state` decides). With no `state` the flow rejects it with the state mismatch, also when it
+ * carries the provider's `error`, as on the Auth Tab path. Anything else, such as another
  * path on the same scheme or a late redirect of a cancelled sign-in, is dropped and the flow keeps
  * waiting. iOS resumes a session by the same rule, except for the path differences [sameEndpoint]
  * lists. With no such flow (the process died or JS reloaded
