@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.app.Instrumentation;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -16,6 +17,7 @@ import androidx.browser.auth.AuthTabIntent;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.browser.customtabs.CustomTabsService;
+import androidx.browser.customtabs.CustomTabsServiceConnection;
 import androidx.browser.customtabs.TrustedWebUtils;
 
 import com.facebook.react.bridge.BridgeReactContext;
@@ -143,6 +145,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             check(receivers().equals(Collections.singletonList(RECEIVER)), "g the migrated manifest sends the redirect to RNAppAuthRedirectActivity only");
             liveFlows();
             cancelThenAuthorize();
+            claimsReachTheBrowser();
         }
         appAuthManagementActivity();
         if (!legacy) trustedWebActivity();
@@ -288,6 +291,11 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
     }
 
     private Result authorize(RNAppAuthModule module, String state, boolean skip, String redirectUrl, boolean authTab, boolean trustedWebActivity) {
+        return authorize(module, state, skip, redirectUrl, authTab, trustedWebActivity, JavaOnlyMap.of("state", state));
+    }
+
+    private Result authorize(RNAppAuthModule module, String state, boolean skip, String redirectUrl, boolean authTab, boolean trustedWebActivity,
+                             JavaOnlyMap additionalParameters) {
         JavaOnlyMap request = JavaOnlyMap.of(
                 "androidTrustedWebActivity", trustedWebActivity,
                 "serviceConfiguration", JavaOnlyMap.of(
@@ -297,7 +305,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 "redirectUrl", redirectUrl,
                 "androidUseAuthTab", authTab,
                 "scopes", com.facebook.react.bridge.JavaOnlyArray.of("profile"),
-                "additionalParameters", JavaOnlyMap.of("state", state),
+                "additionalParameters", additionalParameters,
                 "dangerouslyAllowInsecureHttpRequests", true,
                 "usePKCE", true,
                 "useNonce", true,
@@ -708,6 +716,13 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             Intent fallback = interceptedLaunch(trustedLaunch("twa-fake-state", FAKE_BROWSER), intercepted, recorder);
             check(fallback.getExtras() == null || fallback.getExtras().getBinder(CustomTabsIntent.EXTRA_SESSION) == null,
                     "o a browser without a Custom Tabs service still opens, as a plain Custom Tab");
+            if (chromeService) {
+                warmedCustomTab(intercepted, recorder);
+                staleWarmupCallbacks();
+            } else {
+                skip("t a Custom Tab opens on the warm-up's session (no Chrome Custom Tabs service)");
+                skip("u a warm-up callback for a released or replaced binding offers no session (no Chrome Custom Tabs service)");
+            }
             recreatedWhileBinding(intercepted, recorder);
         } finally {
             removeMonitor(monitor);
@@ -934,6 +949,128 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 browser, true, false, true, null);
     }
 
+    // ---- (t): a plain Custom Tab opens on the warm-up's session, once ----
+
+    private void warmedCustomTab(List<Intent> intercepted, Recorder recorder) throws Exception {
+        RNAppAuthModule warmed = module();
+        Result prefetch = new Result();
+        warmed.prefetchConfiguration(JavaOnlyMap.of(
+                "serviceConfiguration", JavaOnlyMap.of(
+                        "authorizationEndpoint", "http://127.0.0.1:9/authorize",
+                        "tokenEndpoint", "http://127.0.0.1:9/token"),
+                "clientId", "fixture-client",
+                "redirectUrl", REDIRECT,
+                "warmAndPrefetchChrome", true,
+                "androidAllowCustomBrowsers", com.facebook.react.bridge.JavaOnlyArray.of("chromeCustomTab"),
+                "dangerouslyAllowInsecureHttpRequests", true), prefetch.promise);
+        check(Boolean.TRUE.equals(prefetch.await()) && waitFor(this::warmSessionHeld), "t prefetchConfiguration warms up Chrome and holds its session");
+        // The module took the sink; the launches below belong to no flow of it.
+        sink.listen(recorder);
+        Intent sent = interceptedLaunch(plainLaunch("warm-chrome-state", CHROME), intercepted, recorder);
+        Intent next = interceptedLaunch(plainLaunch("unwarmed-chrome-state", CHROME), intercepted, recorder);
+        check(sent.getExtras() != null && sent.getExtras().getBinder(CustomTabsIntent.EXTRA_SESSION) != null &&
+                        !sent.getBooleanExtra(TrustedWebUtils.EXTRA_LAUNCH_AS_TRUSTED_WEB_ACTIVITY, false) &&
+                        (next.getExtras() == null || next.getExtras().getBinder(CustomTabsIntent.EXTRA_SESSION) == null),
+                "t the next Custom Tab in Chrome opens on the warm-up's session, as no TWA, and only that one");
+        warmed.invalidate();
+    }
+
+    // ---- (u): a warm-up callback that finishes after its binding was released or replaced ----
+
+    private void staleWarmupCallbacks() throws Exception {
+        Class<?> warmupClass = Class.forName("com.rnappauth.browser.CustomTabsWarmup");
+        Object warmup = warmupClass.getDeclaredConstructor(Context.class).newInstance(getTargetContext());
+        java.lang.reflect.Method warmUp = warmupClass.getMethod("warmUp", String.class, List.class);
+        java.lang.reflect.Method release = warmupClass.getMethod("release");
+        java.lang.reflect.Field connection = warmupClass.getDeclaredField("connection");
+        connection.setAccessible(true);
+        List<String> chromeTab = Collections.singletonList("chromeCustomTab");
+        String url = "http://127.0.0.1:9/authorize";
+
+        // A client of Chrome's Custom Tabs service, to run a binding's callback by hand.
+        CountDownLatch connected = new CountDownLatch(1);
+        CustomTabsClient[] client = new CustomTabsClient[1];
+        ComponentName[] component = new ComponentName[1];
+        CustomTabsServiceConnection own = new CustomTabsServiceConnection() {
+            @Override
+            public void onCustomTabsServiceConnected(ComponentName name, CustomTabsClient tabsClient) {
+                component[0] = name;
+                client[0] = tabsClient;
+                connected.countDown();
+            }
+
+            @Override
+            public void onServiceDisconnected(ComponentName name) {}
+        };
+        check(CustomTabsClient.bindCustomTabsService(getTargetContext(), CHROME, own) && connected.await(10, TimeUnit.SECONDS),
+                "u a client of Chrome's Custom Tabs service connects");
+        try {
+            clearWarmSession();
+            runOnMainSync(() -> invoke(warmUp, warmup, url, chromeTab));
+            CustomTabsServiceConnection released = (CustomTabsServiceConnection) connection.get(warmup);
+            runOnMainSync(() -> invoke(release, warmup));
+            clearWarmSession();
+            runOnMainSync(() -> released.onCustomTabsServiceConnected(component[0], client[0]));
+            check(released != null && !warmSessionHeld(), "u a callback that finishes after release() offers no session");
+
+            runOnMainSync(() -> invoke(warmUp, warmup, url, chromeTab));
+            CustomTabsServiceConnection replaced = (CustomTabsServiceConnection) connection.get(warmup);
+            runOnMainSync(() -> invoke(warmUp, warmup, url, chromeTab));
+            Object current = connection.get(warmup);
+            boolean currentOffered = waitFor(() -> {
+                try {
+                    return current != null && warmSessionOwner() == current;
+                } catch (ReflectiveOperationException error) {
+                    throw new AssertionError(error);
+                }
+            });
+            runOnMainSync(() -> replaced.onCustomTabsServiceConnected(component[0], client[0]));
+            check(replaced != null && currentOffered && warmSessionOwner() == current,
+                    "u a callback that finishes after its binding was replaced offers no session");
+        } finally {
+            runOnMainSync(() -> invoke(release, warmup));
+            getTargetContext().unbindService(own);
+            clearWarmSession();
+        }
+    }
+
+    private static void invoke(java.lang.reflect.Method method, Object target, Object... args) {
+        try {
+            method.invoke(target, args);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
+    private void clearWarmSession() throws ReflectiveOperationException {
+        Class<?> holder = Class.forName("com.rnappauth.browser.WarmSession");
+        holder.getMethod("take", String.class).invoke(holder.getField("INSTANCE").get(null), CHROME);
+    }
+
+    private Object warmSessionOwner() throws ReflectiveOperationException {
+        Class<?> holder = Class.forName("com.rnappauth.browser.WarmSession");
+        java.lang.reflect.Field owner = holder.getDeclaredField("owner");
+        owner.setAccessible(true);
+        return owner.get(holder.getField("INSTANCE").get(null));
+    }
+
+    private boolean warmSessionHeld() {
+        try {
+            Class<?> holder = Class.forName("com.rnappauth.browser.WarmSession");
+            java.lang.reflect.Field session = holder.getDeclaredField("session");
+            session.setAccessible(true);
+            return session.get(holder.getField("INSTANCE").get(null)) != null;
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
+    private BrowserLaunch plainLaunch(String state, String browser) {
+        AuthorizationRequest request = request(fixtureConfiguration(9), state, "stay", null);
+        return new BrowserLaunch(FlowKind.Authorize, request.jsonSerializeString(), request.state, BrowserPath.CustomTabs,
+                browser, true, false, false, null);
+    }
+
     /** Starts [launch], returns the browser intent RNAppAuthActivity sent, and ends the launch. */
     private Intent interceptedLaunch(BrowserLaunch launch, List<Intent> intercepted, Recorder recorder) throws Exception {
         int before = intercepted.size();
@@ -988,6 +1125,46 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 }
             }
             return false;
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
+    // ---- (s): claims and claims_locales go to the authorization request ----
+
+    private void claimsReachTheBrowser() throws Exception {
+        clearStash();
+        RNAppAuthModule module = module();
+        String state = "claims-state";
+        String claims = "{\"id_token\":{\"acr\":{\"essential\":true}}}";
+        Result signIn = authorize(module, state, true, REDIRECT, false, false,
+                JavaOnlyMap.of("state", state, "claims", claims, "claims_locales", "en fr"));
+        if (!waitFor(() -> opened(state))) {
+            signIn.waitForSettlement();
+            throw new AssertionError("The browser did not open: " + signIn.error + ": " + signIn.message);
+        }
+        Uri sent = launchFor(state).browserUri();
+        redirect(state, "claims-code");
+        check("claims-code".equals(((ReadableMap) signIn.await()).getString("authorizationCode")) &&
+                        new org.json.JSONObject(claims).toString().equals(new org.json.JSONObject(sent.getQueryParameter("claims")).toString()) &&
+                        "en fr".equals(sent.getQueryParameter("claims_locales")),
+                "s claims and claims_locales in additionalParameters reach the authorization request");
+        waitFor(this::noBrowserStep);
+        activities.skipCreated();
+        module.invalidate();
+    }
+
+    private BrowserLaunch launchFor(String state) {
+        try {
+            java.lang.reflect.Field launch = RNAppAuthActivity.class.getDeclaredField("launch");
+            launch.setAccessible(true);
+            synchronized (activities.created) {
+                for (RNAppAuthActivity activity : activities.created) {
+                    BrowserLaunch current = (BrowserLaunch) launch.get(activity);
+                    if (current != null && state.equals(current.getState())) return current;
+                }
+            }
+            throw new AssertionError("No launch for " + state);
         } catch (ReflectiveOperationException error) {
             throw new AssertionError(error);
         }
@@ -1123,6 +1300,22 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             wrongNonce.waitForSettlement();
             check("token_exchange_failed".equals(wrongNonce.error) && endpoint.requests.get() == 1,
                     "19 an ID token with another nonce rejects token_exchange_failed");
+        }
+
+        // AppAuth fails a reply without token_type and throws on an empty one; the library reads both as Bearer.
+        try (TokenEndpoint endpoint = new TokenEndpoint("{\"access_token\":\"fixture-access-token\",\"expires_in\":\"3600\"}")) {
+            seed(redirect(fixtureConfiguration(endpoint.port()), true, null));
+            ReadableMap tokens = (ReadableMap) resume(module(), false, null, "basic", null, null).await();
+            check("Bearer".equals(tokens.getString("tokenType")) && tokens.getString("accessTokenExpirationDate") != null &&
+                    !tokens.getMap("tokenAdditionalParameters").hasKey("expires_in"),
+                    "20 a reply without token_type and with a string expires_in reads as Bearer with a date");
+        }
+
+        try (TokenEndpoint endpoint = new TokenEndpoint("{\"access_token\":\"fixture-access-token\",\"token_type\":\"\",\"expires_in\":\"soon\"}")) {
+            seed(redirect(fixtureConfiguration(endpoint.port()), true, null));
+            ReadableMap tokens = (ReadableMap) resume(module(), false, null, "basic", null, null).await();
+            check("Bearer".equals(tokens.getString("tokenType")) && !tokens.hasKey("accessTokenExpirationDate"),
+                    "21 a reply with an empty token_type and a non-numeric expires_in reads as Bearer without a date");
         }
 
         seed(redirect(issRequiredConfiguration(), true, ""));
@@ -1428,6 +1621,12 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
             this(fail, null);
         }
         TokenEndpoint(boolean fail, String idToken) throws Exception {
+            this(fail, idToken, null);
+        }
+        TokenEndpoint(String reply) throws Exception {
+            this(false, null, reply);
+        }
+        TokenEndpoint(boolean fail, String idToken, String reply) throws Exception {
             Thread worker = new Thread(() -> {
                 try (Socket socket = server.accept()) {
                     socket.setSoTimeout(10000);
@@ -1449,7 +1648,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                     }
                     captured = request.append(body).toString();
                     requests.incrementAndGet();
-                    String response = fail ? "{\"error\":\"invalid_grant\"}" :
+                    String response = reply != null ? reply : fail ? "{\"error\":\"invalid_grant\"}" :
                             "{\"access_token\":\"fixture-access-token\",\"token_type\":\"Bearer\",\"expires_in\":3600" +
                                     (idToken == null ? "" : ",\"id_token\":\"" + idToken + "\"") + "}";
                     byte[] bytes = response.getBytes(StandardCharsets.UTF_8);

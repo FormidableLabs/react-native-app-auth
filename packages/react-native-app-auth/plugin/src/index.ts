@@ -1,9 +1,9 @@
 import { configPlugins } from './config-plugins';
-import { AppAuthConfigPlugin, AppAuthProps } from './types';
+import { AppAuthConfigPlugin } from './types';
 import { assertSupportedExpoSdk } from './expo-version';
 import { resolveOptions } from './options';
 import { withUrlSchemes } from './ios';
-import { withAppAuthAppBuildGradle } from './android';
+import { withAppAuthAppBuildGradle, withRedirectActivitySchemes } from './android';
 
 export { getRedirectUrlScheme } from './options';
 
@@ -12,11 +12,7 @@ const packageJson = require('../../package.json');
 
 const withAppAuth: AppAuthConfigPlugin = (config, props) => {
   assertSupportedExpoSdk(config);
-  const { iosUrlScheme, androidRedirectScheme } = resolveOptions(props);
-  const platformProps: AppAuthProps = {
-    ios: { urlScheme: iosUrlScheme },
-    android: { appAuthRedirectScheme: androidRedirectScheme },
-  };
+  const platformProps = resolveOptions(props);
 
   return withPlugins(config, [
     // iOS: an Expo AppDelegate subscriber in the ExpoAdapterRNAppAuth pod forwards redirect URLs.
@@ -24,6 +20,7 @@ const withAppAuth: AppAuthConfigPlugin = (config, props) => {
 
     // Android
     [withAppAuthAppBuildGradle, platformProps],
+    [withRedirectActivitySchemes, platformProps],
   ]);
 };
 

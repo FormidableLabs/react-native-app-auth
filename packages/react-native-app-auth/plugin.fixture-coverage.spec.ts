@@ -8,6 +8,11 @@ import withAppAuth, { getRedirectUrlScheme } from './plugin/src/index';
 import { applyAppAuthRedirectSchemeManifestPlaceholder } from './plugin/src/android/app-build-gradle';
 import { addUrlScheme, withUrlSchemes } from './plugin/src/ios/info-plist';
 
+const iosSchemes = (...urlSchemes: string[]) => ({
+  ios: { urlSchemes },
+  android: { appAuthRedirectScheme: 'com.example', extraRedirectSchemes: [] },
+});
+
 const countOccurrences = (source: string, pattern: string): number =>
   source.split(pattern).length - 1;
 
@@ -123,7 +128,7 @@ describe('Expo config plugin fixture coverage', () => {
   );
 
   it('leaves the native plist unchanged when no OAuth URL scheme is configured', async () => {
-    const config = withUrlSchemes({ name: 'Example', slug: 'example' }, {});
+    const config = withUrlSchemes({ name: 'Example', slug: 'example' }, iosSchemes());
     const nativePlist = { CFBundleDisplayName: 'Native app' };
     const result = await config.mods!.ios!.infoPlist!({
       ...config,
@@ -141,7 +146,7 @@ describe('Expo config plugin fixture coverage', () => {
       CFBundleDisplayName: 'Native app',
       CFBundleURLTypes: [{ CFBundleURLName: 'existing', CFBundleURLSchemes: ['com.example.existing'] }],
     }));
-    let config = withUrlSchemes({ name: 'Example', slug: 'example' }, { ios: { urlScheme: 'com.example.auth' } });
+    let config = withUrlSchemes({ name: 'Example', slug: 'example' }, iosSchemes('com.example.auth'));
     if (replacePlist) {
       // A mod may return a new plist object rather than mutate the provider's object.
       config = withMod(config, {
@@ -161,7 +166,7 @@ describe('Expo config plugin fixture coverage', () => {
     ]);
     expect(first.CFBundleDisplayName).toBe('Native app');
     if (replacePlist) expect(first.OtherPluginValue).toBe('preserved');
-    await compileModsAsync(withUrlSchemes({ name: 'Example', slug: 'example' }, { ios: { urlScheme: 'com.example.auth' } }), { projectRoot: tempDir, platforms: ['ios'] });
+    await compileModsAsync(withUrlSchemes({ name: 'Example', slug: 'example' }, iosSchemes('com.example.auth')), { projectRoot: tempDir, platforms: ['ios'] });
     expect(plist.parse(fs.readFileSync(plistPath, 'utf8'))).toEqual(first);
   });
 

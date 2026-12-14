@@ -24,6 +24,7 @@ import com.rnappauth.requests.RegisterRequest
 import com.rnappauth.requests.ResumePendingAuthorizeRequest
 import com.rnappauth.requests.RevokeRequest
 import com.rnappauth.requests.ServiceConfigurationRequest
+import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 
 /** Where a call's result goes: the module adapts it to a React Native promise. */
@@ -88,18 +89,8 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
         is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
       }
     }
-    val explicit = request.serviceConfiguration
-    val issuer = request.issuer
-    if (explicit != null) {
-      // As in 9.x, endpoints given to prefetch are remembered for the issuer when it has none yet.
-      val result = explicitConfiguration(explicit, issuer)
-      if (result is ConfigurationResult.Found && issuer != null) {
-        configurations.putIfAbsent(CacheKey(issuer, request.dangerouslyAllowInsecureHttpRequests), result.configuration)
-      }
-      done(result)
-    } else {
-      configuration(issuer, null, connection, done)
-    }
+    // Explicit endpoints are not cached: they skip the `iss` check, so an issuer-only call discovers.
+    configuration(request.issuer, request.serviceConfiguration, connection, done)
   }
 
   fun register(request: RegisterRequest, reply: Reply) {
@@ -165,8 +156,7 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
       platform.revoke(cached, request, connection, reply::settle)
       return
     }
-    // A cached entry without one may hold endpoints prefetch remembered, which name no revocation
-    // endpoint: discover, and keep that entry for the issuer's other calls.
+    // A cached document without one: discover again, and keep the cached entry for the other calls.
     platform.fetchConfiguration(issuer, connection) { result ->
       when (result) {
         is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
@@ -393,12 +383,41 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
     }
   }
 
-  private fun explicitConfiguration(explicit: ServiceConfigurationRequest, issuer: String?): ConfigurationResult =
-    try {
+  private fun explicitConfiguration(explicit: ServiceConfigurationRequest, issuer: String?): ConfigurationResult {
+    malformedEndpoint(explicit)?.let { key ->
+      return ConfigurationResult.Failed(Failure(CONFIGURATION_ERROR, "serviceConfiguration.$key is not a URL"))
+    }
+    return try {
       ConfigurationResult.Found(platform.configurationFrom(explicit, issuer))
     } catch (error: IllegalArgumentException) {
       ConfigurationResult.Failed(Failure(CONFIGURATION_ERROR, error.message, error))
     }
+  }
+
+  /**
+   * The first endpoint that is not an absolute URL with a scheme and a host
+   * (test-fixtures/endpoint-urls.json). AppAuth's `Uri.parse` accepts any string, so without this
+   * check a bad endpoint fails later, at the step that uses it.
+   */
+  private fun malformedEndpoint(explicit: ServiceConfigurationRequest): String? =
+    listOf(
+      "authorizationEndpoint" to explicit.authorizationEndpoint,
+      "tokenEndpoint" to explicit.tokenEndpoint,
+      "registrationEndpoint" to explicit.registrationEndpoint,
+      "endSessionEndpoint" to explicit.endSessionEndpoint,
+    ).firstOrNull { (_, value) -> value != null && hostOf(value).isNullOrEmpty() }?.first
+
+  /**
+   * The host of an absolute URL. `URI.host` is null for a host it cannot name (`keycloak_dev`,
+   * `例え.jp`), so the host is then read from the authority, without user info and port.
+   */
+  private fun hostOf(value: String): String? {
+    val uri = runCatching { URI(value) }.getOrNull() ?: return null
+    if (uri.scheme == null) return null
+    uri.host?.let { return it }
+    val authority = uri.rawAuthority?.substringAfterLast('@') ?: return null
+    return if (authority.startsWith("[")) authority else authority.substringBeforeLast(':', authority)
+  }
 
   private fun run(commands: List<FlowCommand<Call>>) {
     for (command in commands) {

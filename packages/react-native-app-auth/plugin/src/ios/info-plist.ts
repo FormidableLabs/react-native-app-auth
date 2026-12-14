@@ -1,6 +1,6 @@
 import type { ConfigPlugin, InfoPlist } from '@expo/config-plugins';
 import { configPlugins } from '../config-plugins';
-import { AppAuthProps } from '../types';
+import { PlatformProps } from '../types';
 
 const { withInfoPlist } = configPlugins;
 
@@ -30,9 +30,11 @@ export const addUrlScheme = (
   return infoPlist;
 };
 
-export const withUrlSchemes: ConfigPlugin<AppAuthProps | undefined> = (config, props) => {
+export const withUrlSchemes: ConfigPlugin<PlatformProps> = (config, props) => {
   return withInfoPlist(config, cfg => {
-    cfg.modResults = addUrlScheme(cfg.modResults, props?.ios?.urlScheme);
+    for (const urlScheme of props.ios.urlSchemes) {
+      cfg.modResults = addUrlScheme(cfg.modResults, urlScheme);
+    }
 
     return cfg;
   });

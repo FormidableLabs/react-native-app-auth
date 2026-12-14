@@ -28,6 +28,30 @@ struct TokenFields {
   }
 }
 
+extension TokenFields {
+  /// The token reply rule both platforms follow (test-fixtures/token-replies.json). AppAuth-iOS keeps
+  /// a `token_type` that is no string, and an `expires_in` that is no number, in the additional
+  /// parameters. A missing or empty token type reads as "Bearer" (RFC 6750); a numeric-string
+  /// `expires_in` gives the date from `now`; neither key stays in the additional parameters.
+  func readingReply(at now: Date = Date()) -> TokenFields {
+    var fields = self
+    var extra = additionalParameters ?? [:]
+    if fields.tokenType?.isEmpty ?? true {
+      fields.tokenType = "Bearer"
+      extra.removeValue(forKey: "token_type")
+    }
+    if let raw = extra.removeValue(forKey: "expires_in"), fields.accessTokenExpirationDate == nil,
+      let text = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+      text.range(of: #"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$"#, options: .regularExpression) != nil,
+      let seconds = Double(text), seconds.isFinite
+    {
+      fields.accessTokenExpirationDate = now.addingTimeInterval(seconds.rounded(.towardZero))
+    }
+    fields.additionalParameters = additionalParameters == nil && extra.isEmpty ? nil : extra
+    return fields
+  }
+}
+
 /// The fields of an `OIDAuthorizationResponse` and of the request it answers.
 struct AuthorizationFields {
   var authorizationCode: String?

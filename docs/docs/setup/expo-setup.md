@@ -45,9 +45,11 @@ Add the plugin to `app.json` (or `app.config.js`):
 }
 ```
 
-- `redirectUrls` (required): an array of your OAuth redirect URLs. The plugin registers the scheme (the part before `:`) of the **first** URL on iOS and Android. Later entries are not registered, so put the redirect URL your app uses first.
+- `redirectUrls` (required): an array of your OAuth redirect URLs. The plugin registers the scheme (the part before `:`) of every URL on iOS and Android. The first URL must have a custom scheme. A later URL with an `http` or `https` scheme is not registered (see [Limits](#limits)).
 - Example: for `"com.myapp://oauth"`, the scheme is `com.myapp`.
-- `ios.urlScheme` and `android.appAuthRedirectScheme` (optional): a different scheme for one platform. Each one replaces the scheme from `redirectUrls` on its platform only.
+- `ios.urlScheme` and `android.appAuthRedirectScheme` (optional): a different scheme for one platform. Each one replaces the scheme of the first URL in `redirectUrls`, on its platform only.
+
+On Android, the first scheme goes into the `appAuthRedirectScheme` manifest placeholder, and the later schemes into an intent filter of `com.rnappauth.RNAppAuthRedirectActivity` in the app's `AndroidManifest.xml`. The plugin marks its own entry with a `com.rnappauth.expo-plugin` meta-data item. If your manifest, or another plugin, declares that activity without the marker, the plugin leaves that declaration alone and warns about the schemes it did not add.
 
 The plugin checks its options when prebuild starts, and stops with an error when:
 
@@ -55,7 +57,7 @@ The plugin checks its options when prebuild starts, and stops with an error when
 - `redirectUrls` is not an array of strings;
 - an option name is unknown;
 - a scheme is not a valid URL scheme: it must start with a letter and hold only letters, digits, `+`, `-` and `.`;
-- a scheme is `http` or `https` (see [Limits](#limits)).
+- the first scheme, or a platform scheme, is `http` or `https` (see [Limits](#limits)).
 
 Use a lower-case scheme. Android matches schemes case-sensitively, so the plugin warns about upper-case letters.
 
@@ -112,8 +114,8 @@ npx expo prebuild --clean
 
 The plugin:
 
-- **iOS:** adds the URL scheme to `Info.plist`. It does not change `AppDelegate.swift`. Expo autolinking installs the library's `ExpoAdapterRNAppAuth` pod, whose AppDelegate subscriber receives redirect URLs and universal links from Expo's AppDelegate and scene delegate.
-- **Android:** sets the `appAuthRedirectScheme` manifest placeholder in `android/app/build.gradle`. `MainActivity` needs no changes.
+- **iOS:** adds the URL schemes to `Info.plist`. It does not change `AppDelegate.swift`. Expo autolinking installs the library's `ExpoAdapterRNAppAuth` pod, whose AppDelegate subscriber receives redirect URLs and universal links from Expo's AppDelegate and scene delegate.
+- **Android:** sets the `appAuthRedirectScheme` manifest placeholder in `android/app/build.gradle`, and adds any later schemes to `AndroidManifest.xml`. `MainActivity` needs no changes.
 
 Use `--clean` whenever you change the plugin's options or upgrade the library, so the plugin starts from fresh native projects.
 
@@ -219,4 +221,4 @@ The message names the `ExpoAdapterRNAppAuth` pod: the app has no redirect forwar
 
 - Expo SDK 57 or later. For Expo SDK 56 or earlier, use the 8.x release line. 9.x has the same minimums as 10.0.
 - Development builds only. Expo Go is not supported, because sign-in needs native configuration.
-- The plugin registers one custom redirect scheme. It refuses a first redirect URL with an `http` or `https` scheme, or with none. For several schemes or an https redirect on Android, see [Manual setup](./manual-setup#several-schemes-or-an-https-app-links-redirect); in an Expo app that means writing your own config plugin.
+- The plugin registers custom redirect schemes only. It refuses a first redirect URL with an `http` or `https` scheme, or with none, skips later `http` and `https` URLs, and refuses a later URL without a valid scheme. For an https redirect on Android, see [Manual setup](./manual-setup#several-schemes-or-an-https-app-links-redirect); in an Expo app that means writing your own config plugin.

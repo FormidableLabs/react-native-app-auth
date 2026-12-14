@@ -36,7 +36,7 @@ yarn add react-native-app-auth
 Then set up the native projects:
 
 - **Expo:** add the config plugin and run `npx expo prebuild`. See [Expo setup](./usage/expo-setup).
-- **React Native without Expo:** run `pod install`, then register your redirect URL scheme on iOS and Android. See [Manual setup](./usage/manual-setup).
+- **React Native without Expo:** run `pod install` (or set up Swift Package Manager), then register your redirect URL scheme on iOS and Android. See [Manual setup](./usage/manual-setup).
 
 ## Sign in
 

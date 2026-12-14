@@ -4,3 +4,6 @@
 .npmignore
 Pods/
 build/
+.build/
+.swiftpm/
+Package.resolved

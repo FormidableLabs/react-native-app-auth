@@ -12,6 +12,9 @@ Pod::Spec.new do |s|
   s.platform     = :ios, '15.1'
   s.source       = { :git => 'https://github.com/FormidableLabs/react-native-app-auth.git', :tag => "v#{s.version}" }
   s.source_files  = 'ios/**/*.{h,m,mm,swift}'
+  # Swift Package Manager only: the manifest, and the bridge RNAppAuth.mm uses when SwiftPM builds the
+  # Swift core as a module of its own.
+  s.exclude_files = 'ios/Package.swift', 'ios/SwiftPM/**/*'
   # Apps import RNAppAuth.h and the two flow manager headers; the presenter lookup and the redirect
   # router are internal. The Expo adapter pod declares the router's C functions itself.
   s.private_header_files = 'ios/RNAppAuthPresentation.h', 'ios/RNAppAuthRedirects.h'

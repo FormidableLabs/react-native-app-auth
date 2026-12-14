@@ -290,6 +290,10 @@ final class AppAuthCore {
     _ done: @escaping (ConfigurationResult) -> Void
   ) {
     if let explicit {
+      if let key = explicit.malformedEndpoint {
+        done(.failed(Failure(code: ErrorCode.configurationError, message: "serviceConfiguration.\(key) is not a URL")))
+        return
+      }
       do {
         done(.found(try platform.configuration(from: explicit, issuer: issuer)))
       } catch let error as ConfigurationError {
@@ -351,5 +355,22 @@ final class AppAuthCore {
       self.endWork(work)
       self.run(self.coordinator.exchangeFinished(flow, settlement: settlement))
     }
+  }
+}
+
+extension ServiceConfigurationRequest {
+  /// The first endpoint that is not an absolute URL with a scheme and a host
+  /// (test-fixtures/endpoint-urls.json). `URL(string:)` alone accepts a relative path, and from
+  /// iOS 17 nearly any string.
+  var malformedEndpoint: String? {
+    let endpoints = [
+      ("authorizationEndpoint", authorizationEndpoint), ("tokenEndpoint", tokenEndpoint),
+      ("registrationEndpoint", registrationEndpoint), ("endSessionEndpoint", endSessionEndpoint),
+    ]
+    return endpoints.first { _, value in
+      guard let value else { return false }
+      guard let url = URL(string: value), url.scheme?.isEmpty == false, url.host?.isEmpty == false else { return true }
+      return false
+    }?.0
   }
 }

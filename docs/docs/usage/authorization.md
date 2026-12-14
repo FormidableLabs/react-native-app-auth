@@ -24,17 +24,17 @@ const result = await authorize(config);
 By default `authorize` exchanges the authorization code for tokens and resolves an `AuthorizeTokenResult`:
 
 - **accessToken** - (`string`) the access token
-- **accessTokenExpirationDate** - (`string`, optional) the token expiration date. Absent when the token response has no `expires_in`. If the provider sends `expires_in` as a string instead of a number, Android reads it, but iOS leaves the date out and puts the value in `tokenAdditionalParameters`.
+- **accessTokenExpirationDate** - (`string`, optional) the token expiration date. Absent when the token response has no `expires_in`. A string that holds only a decimal number, such as `"3600"`, counts as a number on both platforms. Any other `expires_in` value gives no date, except a JSON boolean on iOS, which AppAuth-iOS reads as 0 or 1 second.
 - **authorizeAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the authorization response. Always present; empty when there were none.
 - **tokenAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response. Always present; empty when there were none.
 - **idToken** - (`string`, optional) the ID token. Absent when the provider returned none, for example without the `openid` scope.
 - **refreshToken** - (`string`, optional) the refresh token. Absent when the provider issued none, for example without `offline_access`.
-- **tokenType** - (`string`) the token type, for example `Bearer`
+- **tokenType** - (`string`) the token type, for example `Bearer`. `Bearer` when the token response has no `token_type`, or an empty one (RFC 6750).
 - **scopes** - (`string[]`) the authorization response's `scope` value, split on spaces. It is `[]` when that response has no `scope`, so it is not a reliable list of the scopes the user granted. A comma-separated value stays one element.
 
 A value the provider did not return is left out of the result on both platforms; it is never `""` or `null`. The additional-parameter maps hold strings only: a value that is not a string arrives as JSON text.
 
-`accessToken`, `tokenType` (here and in the [refresh result](./refresh)) and `authorizationCode` are always present, because RFC 6749 requires them. A token response without `access_token` or `token_type` rejects `authorize` with `token_exchange_failed` and `refresh` with `token_refresh_failed`. With `skipCodeExchange: true`, a redirect without `code` rejects with `authentication_failed`. Both platforms behave the same, and `resumePendingAuthorize` applies the same rule.
+`accessToken`, `tokenType` (here and in the [refresh result](./refresh)) and `authorizationCode` are always present. A token response without `access_token` rejects `authorize` with `token_exchange_failed` and `refresh` with `token_refresh_failed`. With `skipCodeExchange: true`, a redirect without `code` rejects with `authentication_failed`. Both platforms behave the same, and `resumePendingAuthorize` applies the same rule.
 
 With `skipCodeExchange: true`, `authorize` resolves an `AuthorizeCodeResult` instead, and your app exchanges the code itself:
 
@@ -106,11 +106,11 @@ When the configuration comes from discovery, the authorization response's `iss` 
 - If discovery advertises `authorization_response_iss_parameter_supported`, the response must carry `iss`.
 - A response whose `iss` differs from the discovered issuer is rejected.
 
-In both cases the call rejects with `authentication_error` and the code is never exchanged. The check is on by default and has no switch. With an explicit `serviceConfiguration` (no discovery) there is no issuer to compare with, and `iss` is not checked. One exception on Android: endpoints passed to `prefetchConfiguration` together with an `issuer` are remembered for that issuer, unless a discovered configuration is already cached for it, and a later call that passes only that `issuer` uses them without the check.
+In both cases the call rejects with `authentication_error` and the code is never exchanged. The check is on by default and has no switch. With an explicit `serviceConfiguration` (no discovery) there is no issuer to compare with, and `iss` is not checked.
 
 ## Platform differences
 
-- On Android, the authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales` and `response_mode`. On iOS they are not.
+- On Android, the authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales`, `response_mode`, `claims` and `claims_locales`. On iOS they are not.
 - On iOS with `iosCustomBrowser`, see [Cancelling a flow](#cancelling-a-flow) for what `cancel()` can do.
 
 `dangerouslyAllowInsecureHttpRequests` works the same on both platforms: it covers discovery and the code exchange, not the `authorizationEndpoint` page the browser opens ([network options](./config#network-options)).

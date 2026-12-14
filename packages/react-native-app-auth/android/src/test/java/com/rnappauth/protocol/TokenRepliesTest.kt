@@ -1,0 +1,110 @@
+package com.rnappauth.protocol
+
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.net.ServerSocket
+import kotlin.concurrent.thread
+
+/**
+ * Every row of test-fixtures/token-replies.json, on the wire: the token connection the library gives
+ * AppAuth, used as AppAuth's token request uses it, hands AppAuth a reply body with the row's token
+ * type and an `expires_in` AppAuth reads as the row's seconds, or none.
+ */
+class TokenRepliesTest {
+  /** A server that answers every request with [status] and [body]. */
+  private class Server(private val status: Int, private val body: String) : AutoCloseable {
+    private val socket = ServerSocket(0)
+    val url = "http://127.0.0.1:${socket.localPort}/token"
+    private val worker =
+      thread(isDaemon = true) {
+        try {
+          while (true) {
+            socket.accept().use { client ->
+              val input = client.getInputStream().bufferedReader()
+              var length = 0
+              while (true) {
+                val line = input.readLine() ?: break
+                if (line.isEmpty()) break
+                if (line.lowercase().startsWith("content-length:")) length = line.substringAfter(':').trim().toInt()
+              }
+              repeat(length) { input.read() }
+              val bytes = body.toByteArray()
+              client.getOutputStream().write(
+                ("HTTP/1.1 $status Status\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n" +
+                  "Connection: close\r\n\r\n").toByteArray() + bytes,
+              )
+            }
+          }
+        } catch (_: Exception) {
+          // Closed.
+        }
+      }
+
+    override fun close() {
+      socket.close()
+      worker.join(1000)
+    }
+  }
+
+  /** The body AppAuth reads, with the calls its token request makes on the connection. */
+  private fun replyAsAppAuthReadsIt(status: Int, reply: String, tokenReplies: Boolean = true): String =
+    Server(status, reply).use { server ->
+      val connection = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 5_000, true), tokenReplies).open(server.url)
+      connection.requestMethod = "POST"
+      connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+      if (connection.getRequestProperty("Accept").isNullOrEmpty()) connection.setRequestProperty("Accept", "application/json")
+      connection.doOutput = true
+      connection.outputStream.use { it.write("grant_type=refresh_token".toByteArray()) }
+      val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+      stream.use { it.readBytes().toString(Charsets.UTF_8) }
+    }
+
+  /** `expires_in` as AppAuth's `JsonUtil.getLongIfDefined` reads it (Android's `JSONObject.getLong`). */
+  private fun seconds(value: JsonElement): Long? {
+    val primitive = value.takeIf { it.isJsonPrimitive }?.asJsonPrimitive ?: return null
+    return when {
+      primitive.isNumber -> primitive.asNumber.toLong()
+      primitive.isString -> primitive.asString.toDoubleOrNull()?.toLong()
+      else -> null
+    }
+  }
+
+  private val rows: List<JsonObject> =
+    JsonParser.parseString(File(System.getProperty("rnappauth.tokenReplies") ?: error("rnappauth.tokenReplies is not set")).readText())
+      .asJsonObject.getAsJsonArray("rows").map { it.asJsonObject }
+
+  @Test
+  fun everyRowReachesAppAuthAsOnIos() {
+    assertTrue(rows.isNotEmpty())
+    for (row in rows) {
+      val id = row.get("id").asString
+      val read = JsonParser.parseString(replyAsAppAuthReadsIt(200, row.get("reply").toString())).asJsonObject
+      val tokenType = read.get("token_type")
+      assertTrue(id, tokenType != null && tokenType.isJsonPrimitive && tokenType.asJsonPrimitive.isString)
+      assertEquals(id, row.get("tokenType").asString, tokenType.asString)
+      val expected = row.get("expiresInSeconds").takeUnless { it.isJsonNull }?.asLong
+      if (expected == null) {
+        assertFalse(id, read.has("expires_in"))
+      } else {
+        assertEquals(id, expected, seconds(read.get("expires_in")))
+      }
+      assertEquals(id, "a", read.get("access_token").asString)
+    }
+  }
+
+  @Test
+  fun errorRepliesAndOtherCallsStayAsSent() {
+    val error = """{"error":"invalid_grant"}"""
+    assertEquals(error, replyAsAppAuthReadsIt(200, error))
+    assertEquals(error, replyAsAppAuthReadsIt(400, error))
+    assertEquals("not json", replyAsAppAuthReadsIt(200, "not json"))
+    val registration = """{"client_id":"c"}"""
+    assertEquals(registration, replyAsAppAuthReadsIt(200, registration, tokenReplies = false))
+  }
+}

@@ -58,10 +58,16 @@ describe('the redirect scheme', () => {
     }
   );
 
-  it('only checks the first redirect URL, the one it registers', () => {
+  it('skips a later http or https redirect URL, which needs the manual App Links setup', () => {
     expect(() =>
       withAppAuth(config(), { redirectUrls: ['com.example.app:/oauth', 'https://app.example.com/callback'] })
     ).not.toThrow();
+  });
+
+  it.each(['com example:/cb', ':/cb', '', 'oauthredirect'])('refuses the later redirect URL %j, which has no valid scheme', redirectUrl => {
+    expect(() => withAppAuth(config(), { redirectUrls: ['com.example.app:/oauth', redirectUrl] })).toThrow(
+      'react-native-app-auth config plugin: redirectUrls entry'
+    );
   });
 });
 
@@ -98,6 +104,117 @@ describe('the plugin options', () => {
       fs.rmSync(projectRoot, { recursive: true, force: true });
     }
   };
+
+  const REDIRECT_ACTIVITY = 'com.rnappauth.RNAppAuthRedirectActivity';
+  const templateManifest = () => ({
+    manifest: {
+      $: { 'xmlns:android': 'http://schemas.android.com/apk/res/android' },
+      application: [{ $: { 'android:name': '.MainApplication' }, activity: [{ $: { 'android:name': '.MainActivity' } }] }],
+    },
+  });
+
+  const androidManifest = async (props: unknown, manifest: any = templateManifest()): Promise<any> => {
+    const result = await plugin(props).mods!.android!.manifest!({
+      ...config(),
+      modResults: manifest,
+      modRequest: { projectRoot: __dirname, platformProjectRoot: __dirname, platform: 'android', modName: 'manifest' },
+    } as any);
+    return result.modResults;
+  };
+  const redirectActivities = (manifest: any) =>
+    manifest.manifest.application[0].activity.filter((activity: any) => activity.$['android:name'] === REDIRECT_ACTIVITY);
+  const schemesOf = (activity: any): string[] =>
+    activity['intent-filter'].flatMap((filter: any) => filter.data.map((data: any) => data.$['android:scheme']));
+
+  it('registers the scheme of every redirect URL on iOS', async () => {
+    const props = { redirectUrls: ['com.example:/cb', 'com.example.second:/cb', 'com.example:/other'] };
+    expect(await iosScheme(props)).toEqual(['com.example', 'com.example.second']);
+  });
+
+  it('registers the later schemes on Android as an intent filter of the redirect activity', async () => {
+    const props = { redirectUrls: ['com.example:/cb', 'com.example.second:/cb', 'com.example.third:/cb'] };
+    expect(await androidGradle(props)).toContain("manifestPlaceholders.appAuthRedirectScheme = 'com.example'");
+    const manifest = await androidManifest(props);
+    const [activity] = redirectActivities(manifest);
+    expect(redirectActivities(manifest)).toHaveLength(1);
+    expect(activity.$['android:exported']).toBe('true');
+    expect(activity['meta-data']).toEqual([{ $: { 'android:name': 'com.rnappauth.expo-plugin', 'android:value': 'true' } }]);
+    expect(schemesOf(activity)).toEqual(['com.example.second', 'com.example.third']);
+    expect(activity['intent-filter'][0].action[0].$['android:name']).toBe('android.intent.action.VIEW');
+    expect(activity['intent-filter'][0].category.map((c: any) => c.$['android:name'])).toEqual([
+      'android.intent.category.DEFAULT',
+      'android.intent.category.BROWSABLE',
+    ]);
+  });
+
+  it('gives the same manifest when it runs on its own output, and drops its entry when the later URLs go', async () => {
+    const props = { redirectUrls: ['com.example:/cb', 'com.example.second:/cb'] };
+    const once = await androidManifest(props);
+    const twice = await androidManifest(props, JSON.parse(JSON.stringify(once)));
+    expect(twice).toEqual(once);
+    const fewer = await androidManifest({ redirectUrls: ['com.example:/cb'] }, JSON.parse(JSON.stringify(once)));
+    expect(fewer).toEqual(templateManifest());
+  });
+
+  it('adds nothing to the manifest for one scheme, or for a later URL with the same scheme', async () => {
+    expect(await androidManifest({ redirectUrls: ['com.example:/cb'] })).toEqual(templateManifest());
+    expect(await androidManifest({ redirectUrls: ['com.example:/cb', 'com.example:/other'] })).toEqual(templateManifest());
+    expect(await androidManifest({ redirectUrls: ['com.example:/cb', 'https://app.example.com/cb'] })).toEqual(
+      templateManifest()
+    );
+  });
+
+  it('leaves a redirect activity the app declares itself, and warns about the schemes it did not add', async () => {
+    const warn = jest.spyOn(WarningAggregator, 'addWarningAndroid').mockImplementation(() => {});
+    try {
+      const manifest = templateManifest() as any;
+      const own = { $: { 'android:name': REDIRECT_ACTIVITY, 'android:exported': 'true', 'tools:node': 'replace' } };
+      manifest.manifest.application[0].activity.push(own);
+      const result = await androidManifest({ redirectUrls: ['com.example:/cb', 'com.example.second:/cb'] }, manifest);
+      expect(redirectActivities(result)).toEqual([own]);
+      expect(warn).toHaveBeenCalledWith('react-native-app-auth', expect.stringContaining('com.example.second'));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('leaves an app declaration in the shape the plugin writes, with one scheme or several', async () => {
+    const warn = jest.spyOn(WarningAggregator, 'addWarningAndroid').mockImplementation(() => {});
+    try {
+      const own = {
+        $: { 'android:name': REDIRECT_ACTIVITY, 'android:exported': 'true' },
+        'intent-filter': [
+          {
+            action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+            category: [
+              { $: { 'android:name': 'android.intent.category.DEFAULT' } },
+              { $: { 'android:name': 'android.intent.category.BROWSABLE' } },
+            ],
+            data: [{ $: { 'android:scheme': 'com.example.app-owned' } }],
+          },
+        ],
+      };
+      for (const redirectUrls of [['com.example:/cb'], ['com.example:/cb', 'com.example.second:/cb']]) {
+        const manifest = templateManifest() as any;
+        manifest.manifest.application[0].activity.push(JSON.parse(JSON.stringify(own)));
+        const result = await androidManifest({ redirectUrls }, manifest);
+        expect(redirectActivities(result)).toEqual([own]);
+      }
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('lets a platform scheme replace the scheme of the first redirect URL only', async () => {
+    const props = {
+      redirectUrls: ['com.example:/cb', 'com.example.second:/cb'],
+      ios: { urlScheme: 'com.example.ios' },
+      android: { appAuthRedirectScheme: 'com.example.android' },
+    };
+    expect(await iosScheme(props)).toEqual(['com.example.ios', 'com.example.second']);
+    expect(await androidGradle(props)).toContain("manifestPlaceholders.appAuthRedirectScheme = 'com.example.android'");
+    expect(schemesOf(redirectActivities(await androidManifest(props))[0])).toEqual(['com.example.second']);
+  });
 
   it.each([
     ['no options', undefined],

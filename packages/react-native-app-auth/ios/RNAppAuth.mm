@@ -3,10 +3,16 @@
 #import "RNAppAuthPresentation.h"
 #import "RNAppAuthRedirects.h"
 #import <RNAppAuthSpec/RNAppAuthSpec.h>
+#ifdef SWIFT_PACKAGE
+#import "SwiftPM/RNAppAuthSwiftBridge.h"
+typedef id<RNAppAuthCoreBridging> RNAppAuthCoreRef;
+#else
 #if __has_include(<react_native_app_auth/react_native_app_auth-Swift.h>)
 #import <react_native_app_auth/react_native_app_auth-Swift.h>
 #else
 #import "react_native_app_auth-Swift.h"
+#endif
+typedef RNAppAuthCoreBridge *RNAppAuthCoreRef;
 #endif
 
 // The TurboModule spec is adopted here rather than in RNAppAuth.h, so the header imports without C++.
@@ -28,7 +34,7 @@ static void RNAppAuthReject(RCTPromiseRejectBlock reject, NSString *code, NSStri
 }
 
 @implementation RNAppAuth {
-    RNAppAuthCoreBridge *_core;
+    RNAppAuthCoreRef _core;
 }
 
 RCT_EXPORT_MODULE(RNAppAuth)
@@ -46,18 +52,24 @@ RCT_EXPORT_MODULE(RNAppAuth)
 
 /*! @brief The Swift core, made on the main queue on first use.
  */
-- (RNAppAuthCoreBridge *)core
+- (RNAppAuthCoreRef)core
 {
     if (_core == nil) {
         __weak RNAppAuth *weakSelf = self;
-        _core = [[RNAppAuthCoreBridge alloc] initWithPresenter:^UIViewController * {
+        UIViewController * (^presenter)(void) = ^UIViewController * {
             return RNAppAuthPresentingViewController(UIApplication.sharedApplication);
-        } redirectForwarding:^BOOL {
+        };
+        BOOL (^redirectForwarding)(void) = ^BOOL {
             // Looked up per launch. A forwarding AppDelegate or an Expo AppDelegate subscriber
             // passes the redirect of a custom browser to this module; the default path needs neither.
             RNAppAuth *module = weakSelf;
             return module != nil && RNAppAuthRouteRedirectsTo(module, UIApplication.sharedApplication.delegate);
-        }];
+        };
+#ifdef SWIFT_PACKAGE
+        _core = RNAppAuthMakeCoreBridge(presenter, redirectForwarding);
+#else
+        _core = [[RNAppAuthCoreBridge alloc] initWithPresenter:presenter redirectForwarding:redirectForwarding];
+#endif
     }
     return _core;
 }

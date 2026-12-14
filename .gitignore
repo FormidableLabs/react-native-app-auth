@@ -72,3 +72,6 @@ examples/expo-cng/*.tsbuildinfo
 
 # Logs of native-tests/run-all.sh
 packages/react-native-app-auth/native-tests/logs/
+
+# Written when ios/Package.swift resolves AppAuth-iOS on its own
+packages/react-native-app-auth/ios/Package.resolved
