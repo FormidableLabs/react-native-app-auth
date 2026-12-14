@@ -397,9 +397,9 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Native error details
 
-- **What changed:** on iOS the native `NSError` domain is `RNAppAuth`, with the original error in `userInfo.nativeError`; JavaScript's `error.nativeError` is unchanged. Android discovery errors now carry `nativeError`.
-- **Who is affected:** native code that inspects the error domain.
-- **What to do:** nothing in JavaScript.
+- **What changed:** on iOS the native `NSError` domain is `RNAppAuth`, with the original error in `userInfo.nativeError`. Android discovery errors now carry `nativeError`. On iOS, when the provider answers discovery, the token request or registration with an HTTP error, `error.nativeError` is `HTTP status <code>` instead of the response body, which can hold tokens or session data; an OAuth error still gives its code and `error_description`.
+- **Who is affected:** native code that inspects the error domain, and apps that read the response body from `error.nativeError` on iOS.
+- **What to do:** nothing in JavaScript, unless you logged or parsed the body from `nativeError`.
 
 ### Importing without the native module
 

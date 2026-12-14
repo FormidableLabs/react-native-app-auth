@@ -39,7 +39,7 @@ internal object Failures {
       nativeError = error?.cause?.localizedMessage,
     )
 
-  /** An OAuth error from a redirect: its code and AppAuth's message, which win over the state check. */
+  /** An OAuth error from a redirect: its code and AppAuth's message, used once the state and issuer checks pass. */
   fun redirectError(error: AuthorizationException): RedirectError =
     RedirectError(
       code = error.error,

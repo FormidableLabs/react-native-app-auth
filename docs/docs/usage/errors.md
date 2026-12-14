@@ -8,7 +8,7 @@ A rejected call rejects with an `Error` that has:
 
 - **code** - (`string`) one of the codes below, or an error code from your provider
 - **message** - (`string`) a description of what went wrong
-- **nativeError** - (`string`, optional) the underlying platform error, when there is one
+- **nativeError** - (`string`, optional) the underlying platform error, when there is one. On iOS, an HTTP error from the provider gives `HTTP status <code>` here, never the response body
 
 Use `isAppAuthError` to narrow a caught value in TypeScript:
 

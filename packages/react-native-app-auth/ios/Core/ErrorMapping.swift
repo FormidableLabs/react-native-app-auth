@@ -9,7 +9,8 @@ struct ErrorFields: Equatable {
   /// The OAuth error response (`OIDOAuthErrorResponseErrorKey`): its `error` and `error_description`.
   var oauthError: String?
   var oauthErrorDescription: String?
-  /// `NSUnderlyingErrorKey`'s `localizedDescription`, which JS exposes as `error.nativeError`.
+  /// `NSUnderlyingErrorKey`'s `localizedDescription`, which JS exposes as `error.nativeError`
+  /// (`ErrorMapping.nativeError`).
   var underlying: String?
   /// `NSUnderlyingErrorKey`'s domain and code: AppAuth wraps every `ASWebAuthenticationSession`
   /// error as a user cancel, and only these tell them apart.
@@ -82,14 +83,14 @@ enum ErrorMapping {
   /// it sent one, else `fallback`. An ID token that fails AppAuth's checks (nonce, issuer, audience,
   /// expiry, `iat`) is not an OAuth error, so the exchange rejects `token_exchange_failed`.
   static func failure(_ error: ErrorFields, fallback: String) -> Failure {
-    Failure(code: oauthCode(error) ?? fallback, message: message(error), nativeError: error.underlying)
+    Failure(code: oauthCode(error) ?? fallback, message: message(error), nativeError: nativeError(error))
   }
 
   /// Discovery failed: always `service_configuration_fetch_error`, whatever AppAuth reported.
   static func discovery(_ error: ErrorFields?) -> Failure {
     Failure(
       code: serviceConfigurationFetchError, message: error.map(message) ?? "Failed to fetch configuration",
-      nativeError: error?.underlying)
+      nativeError: error.flatMap(nativeError))
   }
 
   /// What a session's error callback means for its flow. The coordinator decides the rest: a
@@ -107,13 +108,13 @@ enum ErrorMapping {
       return .userCancelled(message: message(error))
     }
     if error.domain == generalDomain && error.code == programCanceledAuthorizationFlow {
-      return .failed(RedirectError(code: ErrorCode.flowCancelled, message: message(error), nativeError: error.underlying))
+      return .failed(RedirectError(code: ErrorCode.flowCancelled, message: message(error), nativeError: nativeError(error)))
     }
     if error.domain == authorizationDomain, let code = oauthCode(error) {
       // The provider's error parameter, which counts only after the coordinator's state and issuer checks.
       return .redirect(
         Redirect(
-          error: RedirectError(code: code, message: message(error), nativeError: error.underlying),
+          error: RedirectError(code: code, message: message(error), nativeError: nativeError(error)),
           state: error.redirectState, iss: error.redirectIss, result: nil))
     }
     if error.domain == authorizationDomain && error.code == oauthClientError {
@@ -141,7 +142,7 @@ enum ErrorMapping {
   /// The browser step failed: `authentication_failed`, or `end_session_failed` for logout.
   static func launchFailure(_ error: ErrorFields, kind: FlowKind) -> RedirectOutcome {
     let code = kind == .authorize ? ErrorCode.authenticationFailed : ErrorCode.endSessionFailed
-    return .failed(RedirectError(code: code, message: message(error), nativeError: error.underlying))
+    return .failed(RedirectError(code: code, message: message(error), nativeError: nativeError(error)))
   }
 
   /// The OAuth `error` of an error in one of the OAuth domains.
@@ -150,8 +151,24 @@ enum ErrorMapping {
     return code
   }
 
-  /// The provider's `error_description` when it sent one, else AppAuth's description (9.x).
+  /// The provider's `error_description` when it sent one, else AppAuth's description (9.x). An
+  /// error of AppAuth's HTTP domain has the response body as its description, so it gets
+  /// `httpSummary` instead.
   static func message(_ error: ErrorFields) -> String? {
-    error.oauthErrorDescription ?? error.description ?? error.oauthError
+    if let description = error.oauthErrorDescription { return description }
+    if error.domain == httpDomain { return httpSummary(error.code) }
+    return error.description ?? error.oauthError
+  }
+
+  /// What JS gets as `error.nativeError`: the underlying error's description, except for an
+  /// underlying error of AppAuth's HTTP domain, which holds the whole response body (it can hold
+  /// tokens or session data), so only its status goes out.
+  static func nativeError(_ error: ErrorFields) -> String? {
+    if error.underlyingDomain == httpDomain, let status = error.underlyingCode { return httpSummary(status) }
+    return error.underlying
+  }
+
+  static func httpSummary(_ status: Int) -> String {
+    "HTTP status \(status)"
   }
 }
