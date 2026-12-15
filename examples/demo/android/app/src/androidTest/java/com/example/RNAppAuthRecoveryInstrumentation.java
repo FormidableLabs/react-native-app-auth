@@ -195,6 +195,8 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         check(!stash.getHasPending() && resume(module, true, null, "basic", null, null).await() == null,
                 "8 a live result settles once and leaves nothing to claim");
 
+        malformedTokenReplyLive(module);
+
         Result wrongState = authorize(module, "sent-state", true);
         RNAppAuthActivity wrongStateBrowser = awaitBrowser();
         int received = activities.receivers.get();
@@ -313,6 +315,144 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                 "skipCodeExchange", skip);
         Result result = new Result();
         module.authorize(request, result.promise);
+        return result;
+    }
+
+    // ---- 22-24: a malformed token reply rejects through AppAuth's callback, and a retry works ----
+
+    private void malformedTokenReplyLive(RNAppAuthModule module) throws Exception {
+        try (TokenEndpoint bad = new TokenEndpoint("{\"access_token\":\"\",\"token_type\":\"Bearer\"}")) {
+            Result live = exchange(module, "bad-reply-state", bad.port());
+            awaitBrowser();
+            redirect("bad-reply-state", "bad-reply-code");
+            live.waitForSettlement();
+            check("token_exchange_failed".equals(live.error) && "The token response has no valid access_token".equals(live.message) &&
+                            live.settlements.get() == 1 && bad.requests.get() == 1,
+                    "22 a code exchange with an empty access_token rejects token_exchange_failed, naming the field");
+        }
+        try (TokenEndpoint bad = new TokenEndpoint(400, "{\"access_token\":\"\",\"token_type\":\"Bearer\"}")) {
+            Result live = exchange(module, "bad-status-state", bad.port());
+            awaitBrowser();
+            redirect("bad-status-state", "bad-status-code");
+            live.waitForSettlement();
+            check("token_exchange_failed".equals(live.error) && "HTTP status 400".equals(live.message) &&
+                            live.settlements.get() == 1 && bad.requests.get() == 1,
+                    "22 a code exchange answered 400 without an OAuth error rejects token_exchange_failed with the status");
+        }
+        try (TokenEndpoint good = new TokenEndpoint(false)) {
+            Result retry = exchange(module, "good-reply-state", good.port());
+            awaitBrowser();
+            redirect("good-reply-state", "good-reply-code");
+            check("fixture-access-token".equals(((ReadableMap) retry.await()).getString("accessToken")),
+                    "22 the app stays responsive: the next code exchange resolves");
+        }
+    }
+
+    private void malformedTokenRepliesRecoveredAndRefresh() throws Exception {
+        try (TokenEndpoint bad = new TokenEndpoint("{\"access_token\":null,\"token_type\":\"Bearer\"}")) {
+            seed(redirect(fixtureConfiguration(bad.port()), true, null));
+            Result failed = resume(module(), false, null, "basic", null, null);
+            failed.waitForSettlement();
+            check("token_exchange_failed".equals(failed.error) && "The token response has no valid access_token".equals(failed.message) &&
+                            failed.settlements.get() == 1, "23 a resumed exchange with a null access_token rejects token_exchange_failed");
+        }
+        try (TokenEndpoint bad = new TokenEndpoint(500, "{\"access_token\":\"\",\"token_type\":\"Bearer\"}")) {
+            seed(redirect(fixtureConfiguration(bad.port()), true, null));
+            Result failed = resume(module(), false, null, "basic", null, null);
+            failed.waitForSettlement();
+            check("token_exchange_failed".equals(failed.error) && "HTTP status 500".equals(failed.message) &&
+                            failed.settlements.get() == 1, "23 a resumed exchange answered 500 rejects token_exchange_failed with the status");
+        }
+        try (TokenEndpoint good = new TokenEndpoint("{\"access_token\":\"fixture-access-token\",\"token_type\":\"Bearer\",\"refresh_token\":null}")) {
+            seed(redirect(fixtureConfiguration(good.port()), true, null));
+            ReadableMap tokens = (ReadableMap) resume(module(), false, null, "basic", null, null).await();
+            check("fixture-access-token".equals(tokens.getString("accessToken")) && !tokens.hasKey("refreshToken"),
+                    "23 the next resumed exchange resolves, and a null refresh_token counts as absent");
+        }
+        RNAppAuthModule refresher = module();
+        try (TokenEndpoint bad = new TokenEndpoint("{\"access_token\":\"fixture-access-token\",\"token_type\":\"Bearer\",\"id_token\":\"\"}")) {
+            Result failed = refresh(refresher, bad.port());
+            failed.waitForSettlement();
+            check("token_refresh_failed".equals(failed.error) && "The token response has no valid id_token".equals(failed.message) &&
+                            failed.settlements.get() == 1, "24 a refresh with an empty id_token rejects token_refresh_failed");
+        }
+        try (TokenEndpoint bad = new TokenEndpoint(400, "{\"access_token\":\"\",\"token_type\":\"Bearer\"}")) {
+            Result failed = refresh(refresher, bad.port());
+            failed.waitForSettlement();
+            check("token_refresh_failed".equals(failed.error) && "HTTP status 400".equals(failed.message) &&
+                            failed.settlements.get() == 1, "24 a refresh answered 400 without an OAuth error rejects token_refresh_failed with the status");
+        }
+        try (TokenEndpoint good = new TokenEndpoint(false)) {
+            ReadableMap tokens = (ReadableMap) refresh(refresher, good.port()).await();
+            check("fixture-access-token".equals(tokens.getString("accessToken")), "24 the next refresh resolves");
+        }
+    }
+
+    // ---- 25: a registration reply AppAuth would drop without a callback settles the call ----
+
+    private void malformedRegistrationReply() throws Exception {
+        RNAppAuthModule registrar = module();
+        try (TokenEndpoint bad = new TokenEndpoint("{\"client_id\":\"fixture-client\",\"client_secret\":\"fixture-secret\"}")) {
+            Result failed = register(registrar, bad.port());
+            failed.waitForSettlement();
+            check("registration_failed".equals(failed.error) &&
+                            "The registration response has no valid client_secret_expires_at".equals(failed.message) &&
+                            failed.settlements.get() == 1,
+                    "25 a registration reply with client_secret and no expiry rejects registration_failed once");
+        }
+        try (TokenEndpoint good = new TokenEndpoint(
+                "{\"client_id\":\"fixture-client\",\"client_secret\":\"fixture-secret\",\"client_secret_expires_at\":0}")) {
+            ReadableMap registered = (ReadableMap) register(registrar, good.port()).await();
+            check("fixture-client".equals(registered.getString("clientId")), "25 the next registration, with an expiry of 0, resolves");
+        }
+    }
+
+    private Result register(RNAppAuthModule module, int port) {
+        JavaOnlyMap request = JavaOnlyMap.of(
+                "serviceConfiguration", JavaOnlyMap.of(
+                        "authorizationEndpoint", "http://127.0.0.1:9/authorize",
+                        "tokenEndpoint", "http://127.0.0.1:9/token",
+                        "registrationEndpoint", "http://127.0.0.1:" + port + "/register"),
+                "redirectUrls", com.facebook.react.bridge.JavaOnlyArray.of(REDIRECT),
+                "dangerouslyAllowInsecureHttpRequests", true);
+        Result result = new Result();
+        module.registerClient(request, result.promise);
+        return result;
+    }
+
+    /** An authorization whose code the flow exchanges at the token endpoint on [port]. */
+    private Result exchange(RNAppAuthModule module, String state, int port) {
+        JavaOnlyMap request = JavaOnlyMap.of(
+                "serviceConfiguration", JavaOnlyMap.of(
+                        "authorizationEndpoint", "http://127.0.0.1:9/authorize",
+                        "tokenEndpoint", "http://127.0.0.1:" + port + "/token"),
+                "clientId", "fixture-client",
+                "redirectUrl", REDIRECT,
+                "scopes", com.facebook.react.bridge.JavaOnlyArray.of("profile"),
+                "additionalParameters", JavaOnlyMap.of("state", state),
+                "dangerouslyAllowInsecureHttpRequests", true,
+                "usePKCE", true,
+                "clientAuthMethod", "basic",
+                "skipCodeExchange", false);
+        Result result = new Result();
+        module.authorize(request, result.promise);
+        return result;
+    }
+
+    private Result refresh(RNAppAuthModule module, int port) {
+        JavaOnlyMap request = JavaOnlyMap.of(
+                "serviceConfiguration", JavaOnlyMap.of(
+                        "authorizationEndpoint", "http://127.0.0.1:9/authorize",
+                        "tokenEndpoint", "http://127.0.0.1:" + port + "/token"),
+                "clientId", "fixture-client",
+                "redirectUrl", REDIRECT,
+                "refreshToken", "fixture-refresh-token",
+                "scopes", com.facebook.react.bridge.JavaOnlyArray.of("profile"),
+                "additionalParameters", JavaOnlyMap.of(),
+                "dangerouslyAllowInsecureHttpRequests", true,
+                "clientAuthMethod", "basic");
+        Result result = new Result();
+        module.refresh(request, result.promise);
         return result;
     }
 
@@ -1318,6 +1458,9 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                     "21 a reply with an empty token_type and a non-numeric expires_in reads as Bearer without a date");
         }
 
+        malformedTokenRepliesRecoveredAndRefresh();
+        malformedRegistrationReply();
+
         seed(redirect(issRequiredConfiguration(), true, ""));
         Result missingIss = resume(module(), true, null, "basic", null, null);
         missingIss.waitForSettlement();
@@ -1626,7 +1769,13 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
         TokenEndpoint(String reply) throws Exception {
             this(false, null, reply);
         }
+        TokenEndpoint(int status, String reply) throws Exception {
+            this(status, false, null, reply);
+        }
         TokenEndpoint(boolean fail, String idToken, String reply) throws Exception {
+            this(fail ? 400 : 200, fail, idToken, reply);
+        }
+        private TokenEndpoint(int status, boolean fail, String idToken, String reply) throws Exception {
             Thread worker = new Thread(() -> {
                 try (Socket socket = server.accept()) {
                     socket.setSoTimeout(10000);
@@ -1652,7 +1801,7 @@ public class RNAppAuthRecoveryInstrumentation extends Instrumentation {
                             "{\"access_token\":\"fixture-access-token\",\"token_type\":\"Bearer\",\"expires_in\":3600" +
                                     (idToken == null ? "" : ",\"id_token\":\"" + idToken + "\"") + "}";
                     byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
-                    socket.getOutputStream().write(("HTTP/1.1 " + (fail ? "400 Bad Request" : "200 OK") +
+                    socket.getOutputStream().write(("HTTP/1.1 " + status + (status < 300 ? " OK" : " Error") +
                             "\r\nContent-Type: application/json\r\nContent-Length: " + bytes.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
                     socket.getOutputStream().write(bytes);
                     socket.getOutputStream().flush();

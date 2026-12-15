@@ -237,11 +237,9 @@ internal class FlowModel(private val android: Boolean) {
         "resultCode" -> redirectFailure(target)
         else ->
           when {
-            // I4: an error parameter wins over the state check.
-            event.params["error"] != null -> event.params["error"]
             (event.params["state"] ?: "match") != "match" -> redirectFailure(target)
-            target.kind == FlowKind.Authorize -> issuerFailure(target, event.params["iss"])
-            else -> null
+            // I4: an error parameter counts only after the state and issuer checks.
+            else -> (if (target.kind == FlowKind.Authorize) issuerFailure(target, event.params["iss"]) else null) ?: event.params["error"]
           }
       }
     when {

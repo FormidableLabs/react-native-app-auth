@@ -276,16 +276,22 @@ internal class FlowSequenceRunner(
       val error = params["error"]
       val iss = params["iss"]
       when {
-        error != null -> {
-          // I4: an error parameter maps to its OAuth code and never reaches the exchange.
-          check(newExchanges == 0) { "I4: $at with error=$error started an exchange" }
-          check(settledNow.all { it.code == error }) { "I4: $at with error=$error settled $settledNow" }
-        }
         (params["state"] ?: "match") != "match" -> {
           check(newExchanges == 0) { "I4: $at with state=${params["state"]} started an exchange" }
           check(settledNow.all { it.code == FlowModel.AUTHENTICATION_ERROR || it.code == FlowModel.END_SESSION_FAILED }) {
             "I4: $at with state=${params["state"]} settled $settledNow"
           }
+        }
+        error != null -> {
+          // I4: an error parameter never reaches the exchange, and maps to its OAuth code only once
+          // the state and, for authorize, the issuer (I8) pass.
+          val issuerFails =
+            delivered.kind == FlowKind.Authorize &&
+              ((iss == "mismatch" && delivered.policy.expectedIssuer != null) ||
+                ((iss == null || iss == "absent") && delivered.policy.required))
+          val expected = if (issuerFails) FlowModel.AUTHENTICATION_ERROR else error
+          check(newExchanges == 0) { "I4: $at with error=$error started an exchange" }
+          check(settledNow.all { it.code == expected }) { "I4: $at with error=$error settled $settledNow" }
         }
         delivered.kind != FlowKind.Authorize -> Unit
         iss == "mismatch" && delivered.policy.expectedIssuer != null -> {

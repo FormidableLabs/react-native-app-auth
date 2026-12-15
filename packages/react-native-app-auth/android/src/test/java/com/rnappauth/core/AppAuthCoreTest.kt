@@ -109,6 +109,43 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun refreshAndRegisterDiscoverWithoutTheirEndpointHeaders() {
+    val custom =
+      CustomHeaders(
+        mapOf("X-Endpoint" to "authorize"),
+        mapOf("X-Endpoint" to "token", "X-Token" to "t"),
+        mapOf("X-Endpoint" to "register", "X-Register" to "r"),
+      )
+    val additional = mapOf("X-Every" to "e", "X-Endpoint" to "additional")
+    core.refresh(
+      refresh(issuer = "https://refresh.example", customHeaders = custom, timeoutSeconds = 7.0, insecure = true)
+        .copy(additionalHeaders = additional),
+      Probe("refresh")::settle,
+    )
+    core.register(
+      register(customHeaders = custom).copy(
+        issuer = "https://register.example",
+        additionalHeaders = additional,
+        connectionTimeoutMillis = 7000.0,
+        dangerouslyAllowInsecureHttpRequests = true,
+      ),
+      Probe("register")::settle,
+    )
+
+    assertEquals(listOf("https://refresh.example", "https://register.example"), platform.fetches.map { it.issuer })
+    val discovery = ConnectionOptions(additional, 7000, true)
+    assertEquals(listOf(discovery, discovery), platform.fetches.map { it.connection })
+    assertEquals(
+      ConnectionOptions(mapOf("X-Every" to "e", "X-Endpoint" to "token", "X-Token" to "t"), 7000, true),
+      platform.refreshes.single().connection,
+    )
+    assertEquals(
+      ConnectionOptions(mapOf("X-Every" to "e", "X-Endpoint" to "register", "X-Register" to "r"), 7000, true),
+      platform.registrations.single().connection,
+    )
+  }
+
+  @Test
   fun theExchangeUsesTheAuthorizeTimeout() {
     // 9.x ignored connectionTimeoutSeconds on the live exchange and used 15 s connect, 10 s read.
     core.authorize(authorize(timeoutSeconds = 3.0), Probe("authorize")::settle)
@@ -377,6 +414,18 @@ class AppAuthCoreTest {
     assertEquals(listOf<String?>("https://issuer.example/authorize"), platform.warmUps)
     core.invalidate()
     assertEquals(1, platform.releases)
+  }
+
+  @Test
+  fun aDiscoveryThatAnswersAfterInvalidateStartsNoWarmUp() {
+    platform.holdDiscovery = true
+    val probe = Probe("warm")
+    core.prefetchConfiguration(prefetch(warm = true), probe::settle)
+    core.invalidate()
+    platform.answer(platform.fetches.single())
+    assertTrue(platform.warmUps.isEmpty())
+    assertEquals(1, platform.releases)
+    assertEquals(true, probe.value)
   }
 
   @Test
@@ -873,6 +922,46 @@ class AppAuthCoreTest {
   }
 
   @Test
+  fun aDiscoveryWithHeadersNeitherFillsTheCache() {
+    // The header call first: its document is not cached, so the header-free call and revoke after
+    // it fetch their own, and revoke then reads the header-free call's document.
+    core.refresh(refresh(additionalHeaders = mapOf("X-Tenant" to "a")), Probe("headers")::settle)
+    core.refresh(refresh(), Probe("no headers")::settle)
+    assertEquals(listOf(mapOf("X-Tenant" to "a"), emptyMap()), platform.fetches.map { it.connection.headers })
+    core.revoke(revoke(), Probe("revoke")::settle)
+    assertEquals(2, platform.fetches.size)
+    assertEquals("https://issuer.example/revoke", platform.revocations.single().endpoint)
+  }
+
+  @Test
+  fun aDiscoveryWithHeadersNeverReadsTheCache() {
+    // The header-free call first fills the cache; each call that sends a header discovers again,
+    // with its own headers, whichever option carries them.
+    core.refresh(refresh(), Probe("no headers")::settle)
+    core.refresh(refresh(additionalHeaders = mapOf("X-Tenant" to "b")), Probe("additionalHeaders")::settle)
+    val authorizeHeaders = CustomHeaders(mapOf("X-Authorize" to "c"), null, null)
+    core.prefetchConfiguration(
+      prefetch().copy(customHeaders = authorizeHeaders),
+      Probe("customHeaders.authorize")::settle,
+    )
+    assertEquals(
+      listOf(emptyMap(), mapOf("X-Tenant" to "b"), mapOf("X-Authorize" to "c")),
+      platform.fetches.map { it.connection.headers },
+    )
+    // The cached document is still the header-free call's.
+    core.refresh(refresh(), Probe("no headers again")::settle)
+    assertEquals(3, platform.fetches.size)
+  }
+
+  @Test
+  fun revokeDiscoversItselfWhenOnlyAHeaderCallDiscovered() {
+    core.prefetchConfiguration(prefetch().copy(additionalHeaders = mapOf("X-Tenant" to "a")), Probe("prefetch")::settle)
+    core.revoke(revoke(), Probe("revoke")::settle)
+    assertEquals(listOf(mapOf("X-Tenant" to "a"), emptyMap()), platform.fetches.map { it.connection.headers })
+    assertEquals("https://issuer.example/revoke", platform.revocations.single().endpoint)
+  }
+
+  @Test
   fun revokeUsesTheDocumentPrefetchCached() {
     core.prefetchConfiguration(prefetch(), Probe("prefetch")::settle)
     core.revoke(revoke(), Probe("revoke")::settle)
@@ -965,11 +1054,12 @@ class AppAuthCoreTest {
     insecure: Boolean = false,
     clientSecret: String? = null,
     clientAuthMethod: String = "basic",
+    additionalHeaders: Map<String, String>? = null,
   ) = RefreshRequest(
     issuer = issuer,
     serviceConfiguration = serviceConfiguration,
     customHeaders = customHeaders,
-    additionalHeaders = null,
+    additionalHeaders = additionalHeaders,
     connectionTimeoutMillis = timeoutSeconds * 1000,
     dangerouslyAllowInsecureHttpRequests = insecure,
     clientId = "client",

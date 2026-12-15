@@ -85,9 +85,11 @@ export type AuthOptions = BaseAuthConfiguration & {
   redirectUrl: string;
   additionalParameters?: BuiltInParameters & { [name: string]: string };
   clientAuthMethod?: ClientAuthMethod;
-  /** 10.0: allows plain `http://` only, on both platforms (iOS refused nothing in 9.x). Browser
-   *  pages are not checked. The trust-all TLS mode is gone; use a network security config
-   *  (Android) or ATS exception (iOS) for self-signed development certificates. */
+  /** 10.0: allows plain `http://` only, on both platforms (iOS refused nothing in 9.x). It also
+   *  covers the browser pages `authorizationEndpoint` and `endSessionEndpoint`: without it, an
+   *  `http://` page rejects with `configuration_error` before the browser opens. The trust-all TLS
+   *  mode is gone; use a network security config (Android) or ATS exception (iOS) for self-signed
+   *  development certificates. */
   dangerouslyAllowInsecureHttpRequests?: boolean;
   customHeaders?: CustomHeaders;
   additionalHeaders?: AdditionalHeaders;
@@ -302,6 +304,7 @@ export type ErrorCode =
 export interface AppAuthError extends Error {
   /** One of the codes in `ErrorCode`, or any other `error` string the provider returned. */
   code: ErrorCode | (string & {});
+  /** The underlying platform error, when there is one. Never the provider's response body: on iOS an HTTP error gives `HTTP status <code>`; on Android a token request answered with an HTTP error that is not an OAuth error response gives `HTTP status <code>`, and a reply that is not JSON gives `The response is not valid JSON`. */
   nativeError?: string;
 }
 

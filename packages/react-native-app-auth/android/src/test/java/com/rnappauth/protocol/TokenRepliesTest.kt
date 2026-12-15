@@ -3,13 +3,14 @@ package com.rnappauth.protocol
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import net.openid.appauth.AuthorizationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.net.ServerSocket
-import kotlin.concurrent.thread
+import java.io.IOException
 
 /**
  * Every row of test-fixtures/token-replies.json, on the wire: the token connection the library gives
@@ -17,45 +18,10 @@ import kotlin.concurrent.thread
  * type and an `expires_in` AppAuth reads as the row's seconds, or none.
  */
 class TokenRepliesTest {
-  /** A server that answers every request with [status] and [body]. */
-  private class Server(private val status: Int, private val body: String) : AutoCloseable {
-    private val socket = ServerSocket(0)
-    val url = "http://127.0.0.1:${socket.localPort}/token"
-    private val worker =
-      thread(isDaemon = true) {
-        try {
-          while (true) {
-            socket.accept().use { client ->
-              val input = client.getInputStream().bufferedReader()
-              var length = 0
-              while (true) {
-                val line = input.readLine() ?: break
-                if (line.isEmpty()) break
-                if (line.lowercase().startsWith("content-length:")) length = line.substringAfter(':').trim().toInt()
-              }
-              repeat(length) { input.read() }
-              val bytes = body.toByteArray()
-              client.getOutputStream().write(
-                ("HTTP/1.1 $status Status\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n" +
-                  "Connection: close\r\n\r\n").toByteArray() + bytes,
-              )
-            }
-          }
-        } catch (_: Exception) {
-          // Closed.
-        }
-      }
-
-    override fun close() {
-      socket.close()
-      worker.join(1000)
-    }
-  }
-
   /** The body AppAuth reads, with the calls its token request makes on the connection. */
   private fun replyAsAppAuthReadsIt(status: Int, reply: String, tokenReplies: Boolean = true): String =
-    Server(status, reply).use { server ->
-      val connection = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 5_000, true), tokenReplies).open(server.url)
+    ReplyServer(status, reply).use { server ->
+      val connection = HttpConnectionBuilder(ConnectionOptions(emptyMap(), 5_000, true), if (tokenReplies) TokenReplies else null).open(server.url)
       connection.requestMethod = "POST"
       connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
       if (connection.getRequestProperty("Accept").isNullOrEmpty()) connection.setRequestProperty("Accept", "application/json")
@@ -84,6 +50,20 @@ class TokenRepliesTest {
     assertTrue(rows.isNotEmpty())
     for (row in rows) {
       val id = row.get("id").asString
+      if (row.has("rejects")) {
+        val field = row.get("rejects").asString
+        val thrown = runCatching { replyAsAppAuthReadsIt(200, row.get("reply").toString()) }.exceptionOrNull()
+        assertTrue("$id: $thrown", thrown is IOException)
+        // AppAuth's token request turns an IOException from the connection into this callback error.
+        val error = AuthorizationException.fromTemplate(AuthorizationException.GeneralErrors.NETWORK_ERROR, thrown)
+        for (code in listOf(Failures.TOKEN_EXCHANGE_FAILED, Failures.TOKEN_REFRESH_FAILED)) {
+          val failure = Failures.from(error, code)
+          assertEquals(id, code, failure.code)
+          assertEquals(id, "The token response has no valid $field", failure.message)
+          assertNull(id, failure.nativeError)
+        }
+        continue
+      }
       val read = JsonParser.parseString(replyAsAppAuthReadsIt(200, row.get("reply").toString())).asJsonObject
       val tokenType = read.get("token_type")
       assertTrue(id, tokenType != null && tokenType.isJsonPrimitive && tokenType.asJsonPrimitive.isString)
@@ -95,6 +75,40 @@ class TokenRepliesTest {
         assertEquals(id, expected, seconds(read.get("expires_in")))
       }
       assertEquals(id, "a", read.get("access_token").asString)
+      if (row.has("refreshToken")) {
+        val refresh = row.get("refreshToken").takeUnless { it.isJsonNull }?.asString
+        assertEquals(id, refresh, read.get("refresh_token")?.takeUnless { it.isJsonNull }?.asString)
+        if (refresh == null) assertFalse(id, read.has("refresh_token"))
+      }
+    }
+  }
+
+  @Test
+  fun otherErrorStatusRepliesRejectWithTheirStatus() {
+    // AppAuth reads the body of any error status, and one without `error` as a token response.
+    val emptyToken = """{"token_type":"Bearer","access_token":""}"""
+    val replies =
+      listOf(
+        400 to emptyToken,
+        500 to emptyToken,
+        500 to """{"access_token":"a","token_type":"Bearer"}""",
+        400 to """{"error":42}""",
+        400 to """{"error":null}""",
+        400 to """{"error":""}""",
+        500 to """{"error":"invalid_grant"}""",
+        502 to "<html>Bad gateway</html>",
+        503 to "",
+      )
+    for ((status, reply) in replies) {
+      val thrown = runCatching { replyAsAppAuthReadsIt(status, reply) }.exceptionOrNull()
+      assertTrue("$status $reply: $thrown", thrown is IOException)
+      val error = AuthorizationException.fromTemplate(AuthorizationException.GeneralErrors.NETWORK_ERROR, thrown)
+      for (code in listOf(Failures.TOKEN_EXCHANGE_FAILED, Failures.TOKEN_REFRESH_FAILED)) {
+        val failure = Failures.from(error, code)
+        assertEquals("$status $reply", code, failure.code)
+        assertEquals("$status $reply", "HTTP status $status", failure.message)
+        assertEquals("$status $reply", "HTTP status $status", failure.nativeError)
+      }
     }
   }
 
@@ -103,6 +117,8 @@ class TokenRepliesTest {
     val error = """{"error":"invalid_grant"}"""
     assertEquals(error, replyAsAppAuthReadsIt(200, error))
     assertEquals(error, replyAsAppAuthReadsIt(400, error))
+    val clientError = """{"error":"invalid_client","error_description":"Unknown client"}"""
+    assertEquals(clientError, replyAsAppAuthReadsIt(401, clientError))
     assertEquals("not json", replyAsAppAuthReadsIt(200, "not json"))
     val registration = """{"client_id":"c"}"""
     assertEquals(registration, replyAsAppAuthReadsIt(200, registration, tokenReplies = false))

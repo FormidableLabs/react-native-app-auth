@@ -219,13 +219,15 @@ internal class FlowCoordinator<C>(private val stash: RecoveryStash<Delivery>) {
       when (val outcome = delivery.outcome) {
         is RedirectOutcome.UserCancelled -> Failure(USER_CANCELLED, outcome.message)
         is RedirectOutcome.Failed -> outcome.error.toFailure(flow)
+        // I4 against the request this flow sent, then the issuer (RFC 9207 section 2.4): a provider
+        // error counts only from a response that passed both.
         is RedirectOutcome.Redirect ->
           when {
-            outcome.error != null -> outcome.error.toFailure(flow)
             !flow.accepts(outcome) ->
               Failure(flow.redirectFailureCode(), "The state in the response does not match the request")
-            flow.kind == FlowKind.Authorize -> issuerFailure(flow, outcome)
-            else -> null
+            else ->
+              (if (flow.kind == FlowKind.Authorize) issuerFailure(flow, outcome) else null)
+                ?: outcome.error?.toFailure(flow)
           }
       }
     if (failure != null) {

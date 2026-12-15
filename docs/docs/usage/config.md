@@ -68,8 +68,8 @@ Anyone can extract a `clientSecret` from the app binary. Read [client secrets](.
 
 - **customHeaders** - (`object`) headers for the requests to one kind of endpoint:
   - **authorize** - (`{ [name: string]: string }`) requests made before the browser opens, such as discovery.
-  - **token** - (`{ [name: string]: string }`) token requests: the code exchange and refresh.
-  - **register** - (`{ [name: string]: string }`) registration requests.
+  - **token** - (`{ [name: string]: string }`) token requests: the code exchange and refresh. Discovery for `refresh` does not get them.
+  - **register** - (`{ [name: string]: string }`) registration requests. Discovery for `register` does not get them.
 - **additionalHeaders** - (`{ [name: string]: string }`) headers for every request the call makes. When both options set the same header, `customHeaders` wins.
 - Header names must be HTTP tokens (letters, digits and ``!#$%&'*+-.^_`|~``), and values must not contain control characters other than tab. Otherwise the call rejects with `configuration_error` (see [Errors](./errors)) before it sends any request.
 - Requests do not follow HTTP redirects on either platform, so headers and credentials never go to another address. A 3xx response fails the call; for [`revoke`](./revoke) it rejects with `revoke_failed`. If your provider redirects an endpoint (for example to add a trailing slash), configure the final URL, such as `serviceConfiguration.revocationEndpoint` for `revoke`.

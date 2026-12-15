@@ -37,8 +37,9 @@ internal fun interface Reply {
  * parsed request and a [Reply]. Interactive flows go through the [FlowCoordinator]; everything a call
  * needs (headers, timeout, insecure mode, client secret, exchange options) comes from its own
  * request and travels with it, so no call can change another (I6). The only shared state is the
- * discovery cache, keyed by issuer and insecure mode, which an explicit `serviceConfiguration`
- * bypasses: a document fetched by an insecure call is never served to a secure one.
+ * discovery cache, keyed by issuer and insecure mode, which an explicit `serviceConfiguration` and
+ * a discovery with headers bypass: a document fetched by an insecure call is never served to a
+ * secure one, nor one fetched with headers to any call.
  *
  * Thread safety: methods may be called from any thread. Commands run on the thread of the event
  * that produced them, after the coordinator's lock is released.
@@ -82,7 +83,11 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
           (result as? ConfigurationResult.Found)?.configuration?.authorizationEndpoint?.takeIf {
             BrowserEndpoints.failure(it, "authorizationEndpoint", request.dangerouslyAllowInsecureHttpRequests) == null
           }
-        platform.warmUp(endpoint, request.androidAllowCustomBrowsers)
+        // A discovery that answers after invalidate() must not bind a browser again. The check and
+        // the warm-up hold the lock invalidate() releases under, so the release cannot fall between them.
+        synchronized(lifecycle) {
+          if (!invalidated) platform.warmUp(endpoint, request.androidAllowCustomBrowsers)
+        }
       }
       when (result) {
         is ConfigurationResult.Found -> reply.settle(Settlement.Success(true))
@@ -93,6 +98,8 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
     configuration(request.issuer, request.serviceConfiguration, connection, done)
   }
 
+  // Refresh and register discover with the call's additional headers, timeout and http rule; their
+  // endpoint's customHeaders group goes only on the POST.
   fun register(request: RegisterRequest, reply: Reply) {
     val connection =
       ConnectionOptions.of(
@@ -102,7 +109,15 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
         request.connectionTimeoutMillis,
         request.dangerouslyAllowInsecureHttpRequests,
       )
-    configuration(request.issuer, request.serviceConfiguration, connection) { result ->
+    val discovery =
+      ConnectionOptions.of(
+        null,
+        null,
+        request.additionalHeaders,
+        request.connectionTimeoutMillis,
+        request.dangerouslyAllowInsecureHttpRequests,
+      )
+    configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
       when (result) {
         is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
         is ConfigurationResult.Found -> platform.register(result.configuration, request, connection, reply::settle)
@@ -119,7 +134,15 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
         request.connectionTimeoutMillis,
         request.dangerouslyAllowInsecureHttpRequests,
       )
-    configuration(request.issuer, request.serviceConfiguration, connection) { result ->
+    val discovery =
+      ConnectionOptions.of(
+        null,
+        null,
+        request.additionalHeaders,
+        request.connectionTimeoutMillis,
+        request.dangerouslyAllowInsecureHttpRequests,
+      )
+    configuration(request.issuer, request.serviceConfiguration, discovery) { result ->
       when (result) {
         is ConfigurationResult.Failed -> reply.settle(Settlement.Rejected(result.failure))
         is ConfigurationResult.Found -> platform.refresh(result.configuration, request, connection, reply::settle)
@@ -300,7 +323,16 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
   /** The browser of the flow whose request carries [state] could not be opened. */
   fun onBrowserLaunchFailed(state: String, failure: LaunchFailure) = run(coordinator.launchFailed(state, failure))
 
-  fun invalidate() = platform.release()
+  private val lifecycle = Any()
+  private var invalidated = false
+
+  /** The module is going away: release the warm-up, and start no new one from a late discovery. */
+  fun invalidate() {
+    synchronized(lifecycle) {
+      invalidated = true
+      platform.release()
+    }
+  }
 
   private fun start(
     kind: FlowKind,
@@ -353,7 +385,9 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
 
   /**
    * Explicit endpoints win, then the cache, then discovery, whose result is cached per issuer and
-   * insecure mode, so a secure call always fetches over https itself.
+   * insecure mode, so a secure call always fetches over https itself. A discovery that sends a
+   * header neither reads nor fills the cache: the document can depend on the header (a tenant, an
+   * API gateway key), and the key holds no header values.
    */
   private fun configuration(
     issuer: String?,
@@ -367,6 +401,10 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
     }
     if (issuer == null) {
       done(ConfigurationResult.Failed(Failure(CONFIGURATION_ERROR, "Pass an issuer or a serviceConfiguration")))
+      return
+    }
+    if (connection.headers.isNotEmpty()) {
+      platform.fetchConfiguration(issuer, connection, done)
       return
     }
     val key = CacheKey(issuer, connection.allowInsecureHttp)
@@ -409,14 +447,24 @@ internal class AppAuthCore(private val platform: Platform, stash: RecoveryStash<
 
   /**
    * The host of an absolute URL. `URI.host` is null for a host it cannot name (`keycloak_dev`,
-   * `例え.jp`), so the host is then read from the authority, without user info and port.
+   * `例え.jp`), so the host is then read from the authority, without user info and a port of digits;
+   * any other port makes the endpoint malformed.
    */
   private fun hostOf(value: String): String? {
     val uri = runCatching { URI(value) }.getOrNull() ?: return null
     if (uri.scheme == null) return null
     uri.host?.let { return it }
     val authority = uri.rawAuthority?.substringAfterLast('@') ?: return null
-    return if (authority.startsWith("[")) authority else authority.substringBeforeLast(':', authority)
+    val hostEnd =
+      if (authority.startsWith("[")) {
+        authority.indexOf(']') + 1
+      } else {
+        authority.lastIndexOf(':').takeIf { it >= 0 } ?: authority.length
+      }
+    if (hostEnd <= 0) return null
+    val port = authority.substring(hostEnd)
+    if (port.isNotEmpty() && !(port.startsWith(":") && port.drop(1).all { it in '0'..'9' })) return null
+    return authority.substring(0, hostEnd)
   }
 
   private fun run(commands: List<FlowCommand<Call>>) {

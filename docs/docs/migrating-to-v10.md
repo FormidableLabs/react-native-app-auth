@@ -193,7 +193,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Every redirect URL scheme is registered
 
-- **What changed:** the plugin registers the scheme of every URL in `redirectUrls`, not only the first. On iOS each scheme goes into `Info.plist`. On Android the later schemes go into an intent filter of the library's redirect activity, unless the app's manifest declares that activity itself. 9.x registered only the first scheme. Later `http` or `https` URLs are skipped, and a later entry with no valid scheme, such as `oauthredirect`, stops the prebuild.
+- **What changed:** the plugin registers the scheme of every URL in `redirectUrls`, not only the first. On iOS each scheme goes into `Info.plist`. On Android the later schemes go into an intent filter of the library's redirect activity, unless the app's manifest declares that activity itself. 9.x registered only the first scheme. Later `http` or `https` URLs are skipped. Every entry is read the same way: the scheme is the text before the first `:`, or the whole entry when it has none, so a bare `oauthredirect` registers the `oauthredirect` scheme in any position. A later entry with no valid scheme, such as `:/cb`, stops the prebuild.
 - **Who is affected:** Expo apps with more than one URL in `redirectUrls`.
 - **What to do:** nothing usually. Fix a later entry the prebuild error names.
 
@@ -207,7 +207,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### `iss` is checked
 
-- **What changed:** with discovery, the authorization response's `iss` parameter is checked: it must be present when discovery advertises `authorization_response_iss_parameter_supported`, and must equal the discovered issuer when present. Otherwise the call rejects with `authentication_error` and no code exchange happens. There is no switch. Explicit `serviceConfiguration` endpoints are not checked.
+- **What changed:** with discovery, the authorization response's `iss` parameter is checked: it must be present when discovery advertises `authorization_response_iss_parameter_supported`, and must equal the discovered issuer when present. Otherwise the call rejects with `authentication_error` and no code exchange happens, also when the response carries the provider's `error`. A provider `error` with a missing or mismatched `state` rejects with `authentication_error` (`end_session_failed` for logout) too: 9.x used the unverified `error` as the code. There is no switch. Explicit `serviceConfiguration` endpoints are not checked.
 - **Who is affected:** apps whose provider sends a wrong `iss`.
 - **What to do:** nothing for compliant providers. A provider whose discovery publishes a template issuer, such as Microsoft Entra ID's `common` and `organizations` endpoints (`https://login.microsoftonline.com/{tenantid}/v2.0`), does not send `iss` today, so the check does not apply. If it starts sending the tenant's issuer, a discovery config would reject; use explicit `serviceConfiguration` endpoints for such providers, as the [Microsoft Entra ID page](./providers/microsoft-entra-id#multi-tenant-common-organizations) already recommends. Azure AD B2C publishes a different issuer from the URL you pass; that is fine, see [its page](./providers/azure-active-directory-b2c#the-iss-check).
 
@@ -249,7 +249,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Both header options on both platforms
 
-- **What changed:** `additionalHeaders` now applies on Android and `customHeaders` on iOS. When both set a header, `customHeaders` wins.
+- **What changed:** `additionalHeaders` now applies on Android and `customHeaders` on iOS. When both set a header, `customHeaders` wins. Discovery for `refresh` and `register` gets only `additionalHeaders`: `customHeaders.token` and `customHeaders.register` go only to their endpoint (9.x on Android also sent them to discovery).
 - **Who is affected:** apps that set a header option for one platform only.
 - **What to do:** check those headers are fine on the other platform.
 
@@ -291,7 +291,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Android discovery cache
 
-- **What changed:** an explicit `serviceConfiguration` is always used, even when a discovery document for the issuer is cached, and a document fetched by an insecure call is never served to a secure call. Endpoints passed to `prefetchConfiguration` are not remembered for its `issuer`: a later call that passes only that `issuer` runs discovery and checks `iss`, as on iOS.
+- **What changed:** an explicit `serviceConfiguration` is always used, even when a discovery document for the issuer is cached, and a document fetched by an insecure call is never served to a secure call. Endpoints passed to `prefetchConfiguration` are not remembered for its `issuer`: a later call that passes only that `issuer` runs discovery and checks `iss`, as on iOS. A discovery that sends headers (`additionalHeaders`, or `customHeaders.authorize`) neither uses nor fills the cache; 9.x cached it and served it to calls with other headers or none. iOS has no discovery cache.
 - **Who is affected:** apps mixing explicit endpoints, prefetch and discovery.
 - **What to do:** nothing.
 
@@ -367,7 +367,7 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Configuration errors up front
 
-- **What changed:** values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. A `serviceConfiguration` endpoint that is not an absolute URL with a scheme and a host does too, for example `oauth/token` or `https://:8443/token`. On iOS 16 and earlier, pass a non-ASCII host in punycode (`xn--…`). `null` entries in parameter and header maps are dropped.
+- **What changed:** values of the wrong type and non-string map entries reject with `configuration_error` before any network or browser step. A `serviceConfiguration` endpoint that is not an absolute URL with a scheme, a host and a port of digits only (if any) does too, for example `oauth/token`, `https://:8443/token` or `https://issuer.example:abc/token`. On iOS 16 and earlier, pass a non-ASCII host in punycode (`xn--…`). `null` entries in parameter and header maps are dropped.
 - **Who is affected:** apps passing loosely typed configs.
 - **What to do:** fix the value the error names.
 
@@ -397,9 +397,9 @@ The agent cannot sign in to your provider or check the result on a device. Run t
 
 ### Native error details
 
-- **What changed:** on iOS the native `NSError` domain is `RNAppAuth`, with the original error in `userInfo.nativeError`; JavaScript's `error.nativeError` is unchanged. Android discovery errors now carry `nativeError`.
-- **Who is affected:** native code that inspects the error domain.
-- **What to do:** nothing in JavaScript.
+- **What changed:** on iOS the native `NSError` domain is `RNAppAuth`, with the original error in `userInfo.nativeError`. Android discovery errors now carry `nativeError`. On iOS, when the provider answers discovery, the token request or registration with an HTTP error, `error.nativeError` is `HTTP status <code>` instead of the response body, which can hold tokens or session data, and so is `error.message` when that body was the message (a 4xx reply whose `error` is not a string); on Android, a reply to these requests that is not JSON gives `The response is not valid JSON` instead of a message that quoted the reply. An OAuth error still gives its code and `error_description`.
+- **Who is affected:** native code that inspects the error domain, and apps that read the response body from `error.nativeError`.
+- **What to do:** nothing in JavaScript, unless you logged or parsed the body from `nativeError`.
 
 ### Importing without the native module
 
@@ -426,8 +426,8 @@ The `requireActual` spread also keeps `isAppAuthError` real. `isAppAuthError` is
 
 ### A result without a required field rejects
 
-- **What changed:** a token response without `access_token` rejects `authorize` (and a recovered `resumePendingAuthorize`) with `token_exchange_failed`, and `refresh` with `token_refresh_failed`. A `skipCodeExchange` result without `code` rejects with `authentication_failed`. 9.x resolved with `""` on iOS and `null` on Android. A missing or empty `token_type` gives `tokenType: "Bearer"` on both platforms (9.x: `""` on iOS, and Android rejected the response). An `expires_in` string that holds only a decimal number gives an expiry date on both platforms. The front-channel tokens of a `skipCodeExchange` result stay optional.
-- **Who is affected:** apps whose provider omits `access_token`, which RFC 6749 requires.
+- **What changed:** a token response without `access_token` rejects `authorize` (and a recovered `resumePendingAuthorize`) with `token_exchange_failed`, and `refresh` with `token_refresh_failed`. So does an `access_token` that is empty or not a string, a `refresh_token` that is not a string, and an `id_token` that is null, empty or not a string; the message names the field. A `refresh_token` that is null or empty counts as absent. On Android, 9.x crashed the app on an empty token field and read JSON null as the string `"null"`. A `skipCodeExchange` result without `code` rejects with `authentication_failed`. 9.x resolved with `""` on iOS and `null` on Android. A missing, null or empty `token_type` gives `tokenType: "Bearer"` on both platforms (9.x: `""` on iOS, and Android rejected the response), and a `token_type` that is neither a string nor null, such as a number, rejects. An `expires_in` string that holds only a decimal number gives an expiry date on both platforms. The front-channel tokens of a `skipCodeExchange` result stay optional. A registration response without a non-empty string `client_id`, with `client_secret` but no `client_secret_expires_at`, or with only one of `registration_access_token` and `registration_client_uri`, rejects `register` with `registration_failed`. On Android, 9.x left that promise pending or crashed the app.
+- **Who is affected:** apps whose provider omits `access_token`, which RFC 6749 requires, or sends an incomplete registration response.
 - **What to do:** nothing for a provider that follows RFC 6749. Otherwise, handle the rejection, or fix the provider's response.
 
 ### Result maps are always present

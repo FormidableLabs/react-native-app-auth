@@ -8,7 +8,7 @@ A rejected call rejects with an `Error` that has:
 
 - **code** - (`string`) one of the codes below, or an error code from your provider
 - **message** - (`string`) a description of what went wrong
-- **nativeError** - (`string`, optional) the underlying platform error, when there is one
+- **nativeError** - (`string`, optional) the underlying platform error, when there is one. It never holds the provider's response body: on iOS an HTTP error gives `HTTP status <code>`; on Android a token request answered with an HTTP error that is not an OAuth error response gives `HTTP status <code>`, and a reply that is not JSON gives `The response is not valid JSON`
 
 Use `isAppAuthError` to narrow a caught value in TypeScript:
 
@@ -38,7 +38,7 @@ Provider errors:
 - OAuth access token [error codes](https://tools.ietf.org/html/rfc6749#section-5.2)
 - OpenID Connect registration [error codes](https://openid.net/specs/openid-connect-registration-1_0.html#RegistrationError)
 
-The provider's `error` value becomes the code as it is, so any string your provider returns can appear, for example `mfa_required`. In TypeScript, `code` is `ErrorCode | (string & {})`: the `ErrorCode` union lists the codes the library knows, so your editor suggests them, and comparing with any other string compiles.
+The provider's `error` value becomes the code as it is, so any string your provider returns can appear, for example `mfa_required`. It counts only from a response whose `state` matches the request and, for `authorize`, that passes the [`iss` check](./authorization#the-iss-check). Otherwise the call rejects with that check's code (`authentication_error`, or `end_session_failed` for logout), because such a response does not come from your request. In TypeScript, `code` is `ErrorCode | (string & {})`: the `ErrorCode` union lists the codes the library knows, so your editor suggests them, and comparing with any other string compiles.
 
 Library errors:
 

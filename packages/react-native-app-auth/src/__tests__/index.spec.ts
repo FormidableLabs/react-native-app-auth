@@ -40,7 +40,7 @@ describe('AppAuth', () => {
     const nativeModule = require('react-native').TurboModuleRegistry.get('RNAppAuth');
 
     mockRegister = nativeModule.registerClient;
-    mockRegister.mockReturnValue('REGISTERED');
+    mockRegister.mockReturnValue(completeResult);
 
     mockAuthorize = nativeModule.authorize;
     mockAuthorize.mockReturnValue(completeResult);
@@ -174,7 +174,7 @@ describe('AppAuth', () => {
 
   describe('register', () => {
     beforeEach(() => {
-      mockRegister.mockReset();
+      mockRegister.mockReset().mockReturnValue(completeResult);
       mockAuthorize.mockReset().mockReturnValue(completeResult);
       mockRefresh.mockReset().mockReturnValue(completeResult);
       mockLogout.mockReset();
@@ -421,7 +421,7 @@ describe('AppAuth', () => {
 
   describe('authorize', () => {
     beforeEach(() => {
-      mockRegister.mockReset();
+      mockRegister.mockReset().mockReturnValue(completeResult);
       mockAuthorize.mockReset().mockReturnValue(completeResult);
       mockRefresh.mockReset().mockReturnValue(completeResult);
       mockLogout.mockReset();
@@ -790,7 +790,7 @@ describe('AppAuth', () => {
 
   describe('refresh', () => {
     beforeEach(() => {
-      mockRegister.mockReset();
+      mockRegister.mockReset().mockReturnValue(completeResult);
       mockAuthorize.mockReset().mockReturnValue(completeResult);
       mockRefresh.mockReset().mockReturnValue(completeResult);
       mockLogout.mockReset();
@@ -937,7 +937,7 @@ describe('AppAuth', () => {
 
   describe('end session', () => {
     beforeEach(() => {
-      mockRegister.mockReset();
+      mockRegister.mockReset().mockReturnValue(completeResult);
       mockAuthorize.mockReset().mockReturnValue(completeResult);
       mockRefresh.mockReset().mockReturnValue(completeResult);
       mockLogout.mockReset();

@@ -238,7 +238,12 @@ final class AppAuthPlatform: Platform {
             done(.rejected(ErrorMapping.failure(ErrorFields(error), fallback: ErrorMapping.tokenExchangeFailed)))
             return
           }
-          done(.success(ResultMaps.authorizeTokens(TokenFields(response), AuthorizationFields(authorization))))
+          let tokens = TokenFields(response)
+          if let failure = ResultMaps.tokenReplyFailure(tokens, code: ErrorMapping.tokenExchangeFailed) {
+            done(.rejected(failure))
+            return
+          }
+          done(.success(ResultMaps.authorizeTokens(tokens, AuthorizationFields(authorization))))
         }
       }
     }
@@ -261,7 +266,12 @@ final class AppAuthPlatform: Platform {
             done(.rejected(ErrorMapping.failure(ErrorFields(error), fallback: ErrorMapping.tokenRefreshFailed)))
             return
           }
-          done(.success(ResultMaps.refresh(TokenFields(response))))
+          let tokens = TokenFields(response)
+          if let failure = ResultMaps.tokenReplyFailure(tokens, code: ErrorMapping.tokenRefreshFailed) {
+            done(.rejected(failure))
+            return
+          }
+          done(.success(ResultMaps.refresh(tokens)))
         }
       }
     }
@@ -290,7 +300,12 @@ final class AppAuthPlatform: Platform {
             done(.rejected(ErrorMapping.failure(ErrorFields(error), fallback: ErrorMapping.registrationFailed)))
             return
           }
-          done(.success(ResultMaps.register(RegistrationFields(response))))
+          let registration = RegistrationFields(response)
+          if let failure = ResultMaps.registrationFailure(registration) {
+            done(.rejected(failure))
+            return
+          }
+          done(.success(ResultMaps.register(registration)))
         }
       }
     }

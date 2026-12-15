@@ -184,6 +184,46 @@ final class ErrorMappingTests: XCTestCase {
     XCTAssertEqual(ErrorMapping.failure(bare, fallback: ErrorMapping.tokenExchangeFailed).code, "token_exchange_failed")
   }
 
+  /// AppAuth-iOS puts the whole HTTP response body in the underlying error of the remote-http
+  /// domain (`OIDErrorUtilities HTTPErrorWithHTTPResponse:data:`), for discovery, the token
+  /// request and registration, with or without an OAuth error. For a 4xx reply whose `error` is
+  /// not a string, AppAuth also copies that body into the outer description
+  /// (`OIDErrorUtilities OAuthErrorWithDomain:OAuthResponse:underlyingError:`).
+  func testAnHttpErrorBodyNeverReachesTheRejection() {
+    let marker = "BODY-ONLY-MARKER"
+    let body = "<html>\(marker) session=abc</html>"
+    let server = ErrorFields(
+      domain: ErrorMapping.generalDomain, code: -6, description: "Non-200 HTTP response (502) making token request to 'https://issuer.example/token'.",
+      underlying: body, underlyingDomain: ErrorMapping.httpDomain, underlyingCode: 502)
+    let oauth = ErrorFields(
+      domain: ErrorMapping.tokenDomain, code: -10, description: "bad grant", oauthError: "invalid_grant",
+      oauthErrorDescription: "The code expired", underlying: "{\"error\":\"invalid_grant\",\"hint\":\"\(marker)\"}",
+      underlyingDomain: ErrorMapping.httpDomain, underlyingCode: 400)
+    // The HTTP error itself, with the body as its description.
+    let bare = ErrorFields(domain: ErrorMapping.httpDomain, code: 500, description: body)
+    let nonStringError = "{\"error\":42,\"detail\":\"\(marker)\"}"
+    let notOAuth = ErrorFields(
+      domain: ErrorMapping.generalDomain, code: -5, description: nonStringError,
+      underlying: nonStringError, underlyingDomain: ErrorMapping.httpDomain, underlyingCode: 400)
+    let failures = [
+      ErrorMapping.failure(server, fallback: ErrorMapping.tokenExchangeFailed),
+      ErrorMapping.failure(oauth, fallback: ErrorMapping.tokenRefreshFailed),
+      ErrorMapping.discovery(server),
+      ErrorMapping.failure(bare, fallback: ErrorMapping.registrationFailed),
+      ErrorMapping.failure(notOAuth, fallback: ErrorMapping.tokenRefreshFailed),
+      ErrorMapping.failure(notOAuth, fallback: ErrorMapping.registrationFailed),
+    ]
+    for failure in failures {
+      XCTAssertFalse("\(failure)".contains(marker), "\(failure)")
+    }
+    XCTAssertEqual(failures[0], Failure(code: "token_exchange_failed", message: server.description, nativeError: "HTTP status 502"))
+    XCTAssertEqual(failures[1], Failure(code: "invalid_grant", message: "The code expired", nativeError: "HTTP status 400"))
+    XCTAssertEqual(failures[2].nativeError, "HTTP status 502")
+    XCTAssertEqual(failures[3], Failure(code: "registration_failed", message: "HTTP status 500"))
+    XCTAssertEqual(failures[4], Failure(code: "token_refresh_failed", message: "HTTP status 400", nativeError: "HTTP status 400"))
+    XCTAssertEqual(failures[5], Failure(code: "registration_failed", message: "HTTP status 400", nativeError: "HTTP status 400"))
+  }
+
   func testDiscoveryIsAlwaysAFetchError() {
     let oauth = ErrorFields(domain: ErrorMapping.authorizationDomain, code: -2, description: "bad", oauthError: "invalid_request")
     XCTAssertEqual(ErrorMapping.discovery(oauth).code, "service_configuration_fetch_error")

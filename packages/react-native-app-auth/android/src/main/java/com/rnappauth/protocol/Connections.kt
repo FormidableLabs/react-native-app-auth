@@ -61,8 +61,8 @@ internal data class ConnectionOptions(
  */
 internal class HttpConnectionBuilder(
   val options: ConnectionOptions,
-  /** Whether the connections answer a token request, whose reply [TokenReplies] reads first. */
-  private val tokenReplies: Boolean = false,
+  /** Reads the reply of a token or registration request before AppAuth does; null for discovery. */
+  private val replies: ReplyReader? = null,
 ) : ConnectionBuilder {
   override fun openConnection(uri: Uri): HttpURLConnection = open(uri.toString())
 
@@ -91,7 +91,7 @@ internal class HttpConnectionBuilder(
         throw IOException("The connection refused the header \"$name\" or its value", error)
       }
     }
-    return if (tokenReplies) TokenReplyConnection(connection) else connection
+    return if (replies != null) ReplyConnection(connection, replies) else connection
   }
 
   private companion object {

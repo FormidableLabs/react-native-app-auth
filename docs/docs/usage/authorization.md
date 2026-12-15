@@ -29,7 +29,7 @@ By default `authorize` exchanges the authorization code for tokens and resolves 
 - **tokenAdditionalParameters** - (`{ [name: string]: string }`) additional parameters from the token response. Always present; empty when there were none.
 - **idToken** - (`string`, optional) the ID token. Absent when the provider returned none, for example without the `openid` scope.
 - **refreshToken** - (`string`, optional) the refresh token. Absent when the provider issued none, for example without `offline_access`.
-- **tokenType** - (`string`) the token type, for example `Bearer`. `Bearer` when the token response has no `token_type`, or an empty one (RFC 6750).
+- **tokenType** - (`string`) the token type, for example `Bearer`. `Bearer` when the token response has no `token_type`, or a null or empty one (RFC 6750). A `token_type` that is neither a string nor null rejects with `token_exchange_failed`.
 - **scopes** - (`string[]`) the authorization response's `scope` value, split on spaces. It is `[]` when that response has no `scope`, so it is not a reliable list of the scopes the user granted. A comma-separated value stays one element.
 
 A value the provider did not return is left out of the result on both platforms; it is never `""` or `null`. The additional-parameter maps hold strings only: a value that is not a string arrives as JSON text.
@@ -113,7 +113,7 @@ In both cases the call rejects with `authentication_error` and the code is never
 - On Android, the authorize call's `additionalParameters` are also sent with the code exchange, except `display`, `login_hint`, `prompt`, `state`, `nonce`, `ui_locales`, `response_mode`, `claims` and `claims_locales`. On iOS they are not.
 - On iOS with `iosCustomBrowser`, see [Cancelling a flow](#cancelling-a-flow) for what `cancel()` can do.
 
-`dangerouslyAllowInsecureHttpRequests` works the same on both platforms: it covers discovery and the code exchange, not the `authorizationEndpoint` page the browser opens ([network options](./config#network-options)).
+`dangerouslyAllowInsecureHttpRequests` works the same on both platforms: it covers discovery, the code exchange, and the `authorizationEndpoint` and `endSessionEndpoint` pages the browser opens. Without it, an `http://` page rejects with `configuration_error` before the browser opens ([network options](./config#network-options)).
 
 ### Android browser
 
@@ -151,6 +151,6 @@ Call it before you start any new `authorize()`. A new authorize or logout discar
 
 :::
 
-Pass the same configuration as the interrupted `authorize`. The library does not save the client secret or the exchange options with the browser result, so your app supplies them again. `additionalParameters`, `clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`, `customHeaders`, `additionalHeaders` and `connectionTimeoutSeconds` mean the same as in `authorize`. On iOS, `resumePendingAuthorize` checks the configuration, then resolves `null`; an invalid configuration rejects with `configuration_error` on every platform. With `skipCodeExchange: true`, recovery returns the authorization code, the original PKCE verifier and nonce without exchanging the code.
+Pass the same configuration as the interrupted `authorize`. The library does not save the client secret or the exchange options with the browser result, so your app supplies them again. If your app signs in with more than one provider, restore the provider it used for that sign-in before you call `resumePendingAuthorize`, because these options supply that provider's credentials. `additionalParameters`, `clientSecret`, `clientAuthMethod`, `skipCodeExchange`, `dangerouslyAllowInsecureHttpRequests`, `customHeaders`, `additionalHeaders` and `connectionTimeoutSeconds` mean the same as in `authorize`. On iOS, `resumePendingAuthorize` checks the configuration, then resolves `null`; an invalid configuration rejects with `configuration_error` on every platform. With `skipCodeExchange: true`, recovery returns the authorization code, the original PKCE verifier and nonce without exchanging the code.
 
 A waiting result is claimed once: later calls resolve `null`, even after a failed exchange. If recovery fails, start a new sign-in. A running `authorize()` receives its own result; `resumePendingAuthorize` does not touch it.

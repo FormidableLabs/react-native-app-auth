@@ -15,4 +15,5 @@ export const completeResult = {
   accessToken: 'fixture-access',
   tokenType: 'Bearer',
   authorizationCode: 'fixture-code',
+  clientId: 'fixture-client',
 };

@@ -178,15 +178,21 @@ final class FlowSequenceRunner {
     }
     if let (params, delivered) = handed {
       let iss = params["iss"]
-      if let error = params["error"] {
-        // I4: an error parameter maps to its OAuth code and never reaches the exchange.
-        try require(newExchanges == 0, "I4: \(at) with error=\(error) started an exchange")
-        try require(settledNow.allSatisfy { $0.code == error }, "I4: \(at) with error=\(error) settled \(settledNow)")
-      } else if (params["state"] ?? "match") != "match" {
+      if (params["state"] ?? "match") != "match" {
         try require(newExchanges == 0, "I4: \(at) with state=\(params["state"]!) started an exchange")
         try require(
           settledNow.allSatisfy { $0.code == FlowModel.authenticationError || $0.code == FlowModel.endSessionFailed },
           "I4: \(at) with state=\(params["state"]!) settled \(settledNow)")
+      } else if let error = params["error"] {
+        // I4: an error parameter never reaches the exchange, and maps to its OAuth code only once the
+        // state and, for authorize, the issuer (I8) pass.
+        let issuerFails =
+          delivered.kind == .authorize
+          && ((iss == "mismatch" && delivered.policy.expectedIssuer != nil)
+            || ((iss == nil || iss == "absent") && delivered.policy.required))
+        let expected = issuerFails ? FlowModel.authenticationError : error
+        try require(newExchanges == 0, "I4: \(at) with error=\(error) started an exchange")
+        try require(settledNow.allSatisfy { $0.code == expected }, "I4: \(at) with error=\(error) settled \(settledNow)")
       } else if delivered.kind != .authorize {
       } else if iss == "mismatch" && delivered.policy.expectedIssuer != nil {
         try require(newExchanges == 0, "I8: \(at) with iss=mismatch started an exchange")

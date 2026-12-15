@@ -134,13 +134,14 @@ final class FlowCoordinator<C> {
       failure = self.failure(error, flow)
     case .redirect(let redirect):
       result = redirect.result
-      if let error = redirect.error {
-        failure = self.failure(error, flow)
-      } else if redirect.state != flow.expectedState {
-        // I4 against the request this flow sent.
+      // I4 against the request this flow sent, then the issuer (RFC 9207 section 2.4): a provider
+      // error counts only from a response that passed both.
+      if redirect.state != flow.expectedState {
         failure = Failure(code: redirectFailureCode(flow), message: "The state in the response does not match the request")
-      } else if flow.kind == .authorize {
-        failure = issuerFailure(flow, redirect)
+      } else if flow.kind == .authorize, let issuer = issuerFailure(flow, redirect) {
+        failure = issuer
+      } else if let error = redirect.error {
+        failure = self.failure(error, flow)
       } else {
         failure = nil
       }

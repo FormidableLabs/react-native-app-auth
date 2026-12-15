@@ -43,3 +43,5 @@ The library leaves out `responseTypes`, `grantTypes`, `subjectType` and `tokenEn
 - **registrationAccessToken** - (`string`, optional) the token for `registrationClientUri`. Present when `registrationClientUri` is.
 - **tokenEndpointAuthMethod** - (`string`, optional) the client authentication method the provider assigned
 - **additionalParameters** - (`{ [name: string]: string }`) other parameters from the registration response. Always present; empty when there were none.
+
+A registration response without a non-empty string `client_id`, with `client_secret` but no `client_secret_expires_at`, or with only one of `registration_access_token` and `registration_client_uri`, rejects with `registration_failed` on both platforms.

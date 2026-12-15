@@ -45,7 +45,7 @@ Add the plugin to `app.json` (or `app.config.js`):
 }
 ```
 
-- `redirectUrls` (required): an array of your OAuth redirect URLs. The plugin registers the scheme (the part before `:`) of every URL on iOS and Android. The first URL must have a custom scheme. A later URL with an `http` or `https` scheme is not registered (see [Limits](#limits)).
+- `redirectUrls` (required): an array of your OAuth redirect URLs. The plugin registers the scheme (the part before `:`, or the whole entry when it has no `:`) of every URL on iOS and Android. The first URL must have a custom scheme. A later URL with an `http` or `https` scheme is not registered (see [Limits](#limits)).
 - Example: for `"com.myapp://oauth"`, the scheme is `com.myapp`.
 - `ios.urlScheme` and `android.appAuthRedirectScheme` (optional): a different scheme for one platform. Each one replaces the scheme of the first URL in `redirectUrls`, on its platform only.
 
