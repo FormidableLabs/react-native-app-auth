@@ -1,5 +1,12 @@
 # rnaa-demo
 
+## 1.1.1-next.2
+
+### Patch Changes
+
+- Updated dependencies [[`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee), [`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee), [`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee), [`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee), [`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee), [`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee), [`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee), [`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee), [`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee), [`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee), [`7949839`](https://github.com/FormidableLabs/react-native-app-auth/commit/7949839cc55befb32029f90fc10f29641d9e00ee)]:
+  - react-native-app-auth@10.0.0-next.2
+
 ## 1.1.1-next.1
 
 ### Patch Changes

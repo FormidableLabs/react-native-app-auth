@@ -1,5 +1,31 @@
 # react-native-app-auth
 
+## 10.0.0-next.2
+
+### Patch Changes
+
+- Android: a discovery that sends headers (`additionalHeaders`, or `customHeaders.authorize`) no longer reads or fills the shared discovery cache. Before, a document fetched with one call's headers, such as a tenant header, was served to later calls with other headers or none, and a call with headers could get a document fetched without them. iOS has no discovery cache. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
+* Android: a `serviceConfiguration` endpoint whose port is not digits only, such as `https://issuer.example:abc/token`, now rejects with `configuration_error` before any network or browser step, as on iOS. Before, Android accepted it, and the call failed later. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
+- Android: a token request answered with an HTTP error status now rejects with `token_exchange_failed` or `token_refresh_failed` and the message `HTTP status <code>`, unless the reply is a 4xx JSON object with a string `error` (an OAuth error response), which still gives that `error` as the code. Before, AppAuth-Android read any other error reply as a token response: one with an empty token field crashed the app, and one with tokens resolved the call. A 5xx reply with an OAuth `error`, and a 4xx reply whose `error` is not a string, now give the fallback code, as on iOS. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
+* Android: a `prefetchConfiguration({ warmAndPrefetchChrome: true })` whose discovery answers after the module was invalidated (a JS reload, or the app closing) no longer warms up the browser again, so it no longer binds a browser service that nothing releases. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
+- When `refresh` or `register` discovers the issuer's configuration, the discovery request now gets only `additionalHeaders` (with the call's timeout and `dangerouslyAllowInsecureHttpRequests`), on both platforms. `customHeaders.token` and `customHeaders.register` go only to the token and registration endpoints, as the docs say; before, they also went to the discovery document's host. At the endpoint, `customHeaders` still wins over `additionalHeaders`. `authorize` and `prefetchConfiguration` still send `customHeaders.authorize` to discovery. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
+* Expo config plugin: a later `redirectUrls` entry that is a bare scheme, such as `oauthredirect`, now registers that scheme, as the first entry already did. Before, it stopped the prebuild with an error. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
+- `error.nativeError` no longer holds the provider's response body, which could hold tokens or session data. On iOS, when the provider answers discovery, the token request or registration with an HTTP error, it is `HTTP status <code>`, and so is `error.message` for a 4xx reply whose `error` is not a string, which before was the whole body. On Android, when the reply to one of these requests is not JSON (for example an HTML error page from a proxy), it is `The response is not valid JSON`; before, it quoted the reply. An OAuth error response still gives its `error` as the code and its `error_description` as the message, and other causes (such as a timeout) keep their description. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
+* A provider `error` in the authorization or logout redirect now counts only after the `state` check and, for `authorize`, the `iss` check (RFC 9207). A redirect with an `error` and a missing or mismatched `state` rejects with `authentication_error` (`end_session_failed` for logout), and one that fails the `iss` check rejects with `authentication_error`, on both platforms. Before, the unverified `error` became the rejection code. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
+- `register` now always settles. A registration response without a non-empty string `client_id` rejects with `registration_failed` on both platforms, and so does one with `client_secret` but no `client_secret_expires_at`, or with only one of `registration_access_token` and `registration_client_uri`. On Android these responses left the promise pending forever (AppAuth-Android returned without calling back) or crashed the app on an empty `client_id`; on iOS a response without `client_id` resolved without `clientId`. A `client_secret_expires_at` of `0` stays valid. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
+* A token response whose `access_token` is empty or not a string, whose `refresh_token` is not a string, or whose `id_token` is null, empty or not a string now rejects on both platforms: `authorize` and `resumePendingAuthorize` with `token_exchange_failed`, `refresh` with `token_refresh_failed`. The message names the field and holds nothing of the response. A `refresh_token` that is null or empty counts as absent. Before, on Android an empty token field crashed the app (AppAuth threw outside its callback) and JSON null became the string `"null"`; on iOS a non-string `id_token` was dropped and the exchange resolved without the ID token check. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
+- A `token_type` in a token response that is neither a string nor null, such as a number, now rejects on both platforms: `authorize` and `resumePendingAuthorize` with `token_exchange_failed`, `refresh` with `token_refresh_failed`. Before, it gave `tokenType: "Bearer"`. A missing, null or empty `token_type` still gives `"Bearer"`. ([#1167](https://github.com/FormidableLabs/react-native-app-auth/pull/1167))
+
 ## 10.0.0-next.1
 
 ### Minor Changes
